@@ -15,6 +15,7 @@ d'étiquettes, en pause) : dans ce cas rien n'est envoyé et la file attend.
 from __future__ import annotations
 
 import sys
+import time
 
 # Codes Windows (winspool.h, wingdi.h)
 _DC_PAPERS, _DC_BINS, _DC_BINNAMES, _DC_PAPERNAMES = 2, 6, 12, 16
@@ -215,7 +216,18 @@ def imprimer(nom: str, pages: list, rouleau: str | None = None, format_papier: s
         dpi_x, dpi_y = dc.GetDeviceCaps(_LOGPIXELSX) or 300, dc.GetDeviceCaps(_LOGPIXELSY) or 300
         if largeur < 50 or hauteur < 50:
             raise ErreurDymo("Le pilote annonce une étiquette trop petite : vérifiez le format choisi.")
-        travail = dc.StartDoc(titre, fichier_sortie) if fichier_sortie else dc.StartDoc(titre)
+        # Titre unique : permet de retrouver le travail dans la file Windows si besoin.
+        titre = f"{titre} · {int(time.time() * 1000) % 100_000_000}"
+        # win32print.StartDoc renvoie le numéro du travail Windows (suivi, reprise si la DYMO
+        # est débranchée) ; win32ui.StartDoc ne le renvoie pas : seulement en dernier recours.
+        try:
+            travail = win32print.StartDoc(hdc, (titre, fichier_sortie, None, 0))
+            methode = "win32print"
+        except (AttributeError, TypeError):
+            travail = dc.StartDoc(titre, fichier_sortie) if fichier_sortie else dc.StartDoc(titre)
+            methode = "win32ui"
+        debut_page = (lambda: win32print.StartPage(hdc)) if methode == "win32print" else dc.StartPage
+        fin_page = (lambda: win32print.EndPage(hdc)) if methode == "win32print" else dc.EndPage
         try:
             for dessiner in pages:
                 # Dessin à résolution carrée puis mise à l'échelle exacte (pilotes 300 × 600 dpi).
@@ -227,20 +239,43 @@ def imprimer(nom: str, pages: list, rouleau: str | None = None, format_papier: s
                 if img.size != (largeur, hauteur):
                     from PIL import Image
                     img = img.resize((largeur, hauteur), Image.NEAREST)
-                dc.StartPage()
+                debut_page()
                 ImageWin.Dib(img).draw(dc.GetHandleOutput(), (0, 0, largeur, hauteur))
-                dc.EndPage()
-            dc.EndDoc()
+                fin_page()
+            if methode == "win32print":
+                win32print.EndDoc(hdc)
+            else:
+                dc.EndDoc()
         except Exception:
             try:
-                dc.AbortDoc()
+                win32print.AbortDoc(hdc) if methode == "win32print" else dc.AbortDoc()
             except Exception:
                 pass
             raise
     finally:
         dc.DeleteDC()
-    return {"travail": travail, "rouleau": rouleau_utilise, "format": format_utilise,
+    if not travail:
+        travail = _travail_nomme(nom, titre)
+    return {"travail": travail or None, "rouleau": rouleau_utilise, "format": format_utilise, "methode": methode,
             "taille_mm": (round(largeur / dpi_x * 25.4, 1), round(hauteur / dpi_y * 25.4, 1))}
+
+
+def _travail_nomme(nom: str, titre: str) -> int | None:
+    """Numéro d'un travail d'après son titre (s'il est encore dans la file Windows)."""
+    win32print = _win32()
+    try:
+        h = win32print.OpenPrinter(nom)
+    except Exception:
+        return None
+    try:
+        for job in win32print.EnumJobs(h, 0, 999, 1):
+            if job.get("pDocument") == titre:
+                return job["JobId"]
+    except Exception:
+        return None
+    finally:
+        win32print.ClosePrinter(h)
+    return None
 
 
 def suivre(nom: str, travaux: list[int]) -> dict[int, dict]:
@@ -283,14 +318,16 @@ def supprimer_travail(nom: str, travail: int) -> None:
             win32print.ClosePrinter(h)
 
 
-def verifier_exe(rapport: str) -> int:
+
+def controle_direct() -> dict:
     """Contrôle de fabrication de l'exe : impression réelle par le pilote Windows, sans aucune fenêtre.
 
-    Imprime deux étiquettes de test (QR + code-barres) avec exactement le même code que pour la DYMO,
-    vers « Microsoft Print to PDF » (présente sur tout Windows) dans un fichier, et vérifie le résultat.
+    Imprime deux étiquettes de test (QR, QR + code-barres) avec exactement le même code que pour la
+    DYMO, vers « Microsoft Print to PDF » (présente sur tout Windows) dans un fichier, et suit le
+    travail dans la file Windows jusqu'à sa sortie.
     """
-    import json
     from pathlib import Path
+    import tempfile
 
     from . import etiquettes
     resultat: dict = {"ok": False}
@@ -302,22 +339,22 @@ def verifier_exe(rapport: str) -> int:
         if not cible:
             raise ErreurDymo("Imprimante « Microsoft Print to PDF » absente.")
         resultat["etat"] = etat(cible)
-        sortie = str(Path(rapport).with_suffix(".pdf"))
+        sortie = str(Path(tempfile.mkdtemp(prefix="stockmac-")) / "controle.pdf")
         e = etiquettes.etiquette_test("TEST-GAUCHE")
         pages = [lambda L, H, dpi, m=m: etiquettes.image(e, L, H, dpi, m, True) for m in ("qr", "qr_code128")]
         r = imprimer(cible, pages, rouleau="gauche", titre="Contrôle Stock Mac", fichier_sortie=sortie)
         resultat.update(r)
-        import time
-        taille = 0
+        taille, suivi = 0, {}
         for _ in range(60):  # le spouleur Windows écrit le fichier après la fin du travail
             taille = Path(sortie).stat().st_size if Path(sortie).exists() else 0
-            if taille > 1000 and not suivre(cible, [r["travail"]]).get(r["travail"], {}).get("etat") == "en_cours":
+            suivi = suivre(cible, [r["travail"]]).get(r["travail"], {}) if r.get("travail") else {}
+            if taille > 1000 and suivi.get("etat") == "imprime":
                 break
             time.sleep(1)
-        resultat["file_windows"] = suivre(cible, [r["travail"]])
+        resultat["suivi_du_travail"] = suivi
         resultat["octets"] = taille
-        resultat["ok"] = bool(r.get("travail")) and taille > 1000 and Path(sortie).read_bytes()[:5] == b"%PDF-"
+        resultat["ok"] = (bool(r.get("travail")) and suivi.get("etat") == "imprime" and taille > 1000
+                          and Path(sortie).read_bytes()[:5] == b"%PDF-")
     except Exception as exc:  # noqa: BLE001
         resultat["erreur"] = repr(exc)
-    Path(rapport).write_text(json.dumps(resultat, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
-    return 0 if resultat["ok"] else 1
+    return resultat

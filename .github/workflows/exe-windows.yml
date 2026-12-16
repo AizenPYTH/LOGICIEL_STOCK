@@ -73,6 +73,11 @@ jobs:
       - name: Vérifier l'impression Windows depuis l'exe
         shell: pwsh
         run: |
+          # Pas de DYMO sur ce serveur : une imprimante « DYMO » d'essai avec le pilote PDF de Windows,
+          # qui écrit dans un fichier au lieu d'imprimer (aucune fenêtre ne doit apparaître).
+          $fichier = Join-Path $env:RUNNER_TEMP "dymo-essai.pdf"
+          Add-PrinterPort -Name $fichier
+          Add-Printer -Name "DYMO LabelWriter 450 Twin Turbo (essai PDF)" -DriverName "Microsoft Print To PDF" -PortName $fichier
           Get-Printer | Format-Table Name, DriverName, PortName -AutoSize
           $rapport = Join-Path $env:RUNNER_TEMP "impression.json"
           $p = Start-Process -FilePath dist\LogicielStock.exe -ArgumentList "--verifier-impression", $rapport -PassThru

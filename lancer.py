@@ -62,8 +62,8 @@ def main() -> int:
     args = parser.parse_args()
 
     if args.verifier_impression:  # contrôle de fabrication : impression Windows réelle, sans fenêtre
-        from stock import dymo
-        return dymo.verifier_exe(args.verifier_impression)
+        from stock import impression
+        return impression.verifier_exe(args.verifier_impression)
 
     dossier = dossier_donnees()
     bureau.preparer_journal(dossier)

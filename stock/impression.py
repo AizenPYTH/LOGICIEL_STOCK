@@ -434,3 +434,60 @@ def demarrer(chemin_db) -> threading.Thread:
     _fil = threading.Thread(target=boucle, daemon=True, name="impression-etiquettes")
     _fil.start()
     return _fil
+
+
+# --------------------------------------------------------------------------
+# Contrôle de fabrication de l'exe (lancer.py --verifier-impression)
+# --------------------------------------------------------------------------
+
+def controle_file(nom_imprimante: str) -> dict:
+    """La file d'impression complète, en mode DYMO, sur une base neuve et temporaire :
+    vérification de l'imprimante, envoi par le pilote, suivi du travail Windows, statut « imprimée »."""
+    import tempfile
+    from pathlib import Path
+
+    from . import create_app, db
+    from .services import enregistrer_parametres
+    resultat: dict = {"ok": False, "imprimante": nom_imprimante, "passes": []}
+    dossier = Path(tempfile.mkdtemp(prefix="stockmac-file-"))
+    conn = db.connecter(create_app(dossier).config["CHEMIN_DB"])
+    try:
+        enregistrer_parametres(conn, {"imprimante_mode": "dymo", "dymo_imprimante": nom_imprimante})
+        imprimer_test(conn, "gauche")
+        imprimer_test(conn, "droit")
+        conn.commit()
+        for _ in range(60):
+            bilan = traiter_file(conn)
+            lignes = [dict(x) for x in conn.execute(
+                "SELECT code, rouleau, statut, travail_windows, imprimante, erreur FROM impressions ORDER BY id")]
+            etat_passe = {"bilan": bilan, "statuts": [x["statut"] for x in lignes]}
+            if not resultat["passes"] or resultat["passes"][-1] != etat_passe:
+                resultat["passes"].append(etat_passe)
+            resultat["lignes"] = lignes
+            if all(x["statut"] in ("imprimee", "erreur") for x in lignes):
+                break
+            time.sleep(1)
+        lignes = resultat.get("lignes", [])
+        resultat["ok"] = bool(lignes) and all(x["statut"] == "imprimee" and x["travail_windows"] for x in lignes) \
+            and any(p["statuts"] and set(p["statuts"]) == {"envoyee"} for p in resultat["passes"])
+    except Exception as exc:  # noqa: BLE001
+        resultat["erreur"] = repr(exc)
+    finally:
+        conn.close()
+    return resultat
+
+
+def verifier_exe(rapport: str) -> int:
+    """Impression réelle depuis l'exe : directe (Microsoft Print to PDF), puis par la file en mode DYMO
+    si une imprimante DYMO est installée (sur le serveur de fabrication : une DYMO « d'essai » qui écrit
+    dans un fichier, puisqu'il n'y a pas de vraie DYMO branchée)."""
+    import json
+    from pathlib import Path
+
+    from . import dymo
+    resultat = {"direct": dymo.controle_direct()}
+    nom = dymo.trouver(None)
+    resultat["file"] = controle_file(nom) if nom else {"ok": False, "erreur": "Aucune imprimante DYMO installée."}
+    resultat["ok"] = resultat["direct"]["ok"] and resultat["file"]["ok"]
+    Path(rapport).write_text(json.dumps(resultat, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+    return 0 if resultat["ok"] else 1

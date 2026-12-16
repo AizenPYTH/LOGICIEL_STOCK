@@ -402,7 +402,7 @@ démarrage :
 
 **Vérifié automatiquement** (à chaque modification, sur GitHub) :
 
-- 135 tests : réception (texte, Excel, CSV, PDF, contrôles de couleur, doublons),
+- 138 tests : réception (texte, Excel, CSV, PDF, contrôles de couleur, doublons),
   diagnostic, démontage, ensembles, preuve d'origine, démontage en masse,
   regroupement, annonces par produit, quantités, réservation, préparation au
   Zebra, annulation, file d'impression (doublons, rouleaux, erreurs, relance,
@@ -411,10 +411,13 @@ démarrage :
   8 produits → 8 annonces → vente → colis préparé au Zebra) ;
 - l'exe Windows est fabriqué, démarré, toutes les pages s'ouvrent, la fenêtre
   WebView2 s'ouvre ;
-- **l'impression Windows depuis l'exe** : l'exe imprime deux étiquettes de test
-  par le pilote Windows, sans aucune fenêtre, avec exactement le même code que
-  pour la DYMO, vers « Microsoft Print to PDF » (le serveur de fabrication n'a pas
-  de DYMO), et le résultat est contrôlé.
+- **l'impression Windows depuis l'exe** : le serveur de fabrication n'a pas de
+  DYMO ; l'exe y imprime réellement par le pilote Windows, sans aucune fenêtre et
+  avec exactement le même code que pour la DYMO : directement vers « Microsoft
+  Print to PDF », puis par **la file d'impression complète en mode DYMO** (une
+  imprimante « DYMO » d'essai qui écrit dans un fichier) : vérification de
+  l'imprimante, envoi sur le rouleau gauche puis droit, suivi du travail dans la
+  file Windows jusqu'au statut « imprimée ».
 
 **À essayer sur votre matériel et votre compte** (impossible sans eux) :
 
