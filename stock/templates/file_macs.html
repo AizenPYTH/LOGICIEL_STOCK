@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "macros.html" import badge %}
+{% block titre %}{{ 'Diagnostic' if etape == 'diagnostic' else 'Démontage' }}{% endblock %}
+{% block contenu %}
+{% set diag = etape == 'diagnostic' %}
+{% if diag %}
+  <h1>2. Diagnostic</h1>
+  <p class="sous-titre">Un humain teste ; le logiciel enregistre ses résultats. Scannez le numéro de série du Mac (ou son étiquette MAC-…) pour ouvrir sa fiche de test.</p>
+{% else %}
+  <h1>3. Démontage</h1>
+  <p class="sous-titre">Choisissez uniquement les pièces récupérées pour la vente. Le résultat du diagnostic est recopié sur chaque pièce (« testé avant démontage »).</p>
+{% endif %}
+
+<form class="carte ligne-form" action="{{ url_for('stock.ouvrir_mac') }}" method="get">
+  <input type="hidden" name="etape" value="{{ etape }}">
+  <div>
+    <label for="code">Mac à ouvrir</label>
+    <input id="code" type="text" name="code" placeholder="Scanner le n° de série ou MAC-…" autofocus autocomplete="off" required>
+  </div>
+  <button type="submit" class="grand">Ouvrir</button>
+</form>
+
+<h2>{{ 'Mac à diagnostiquer' if diag else 'Mac diagnostiqués, à démonter' }} ({{ macs|length }})</h2>
+<div class="tableau-conteneur">
+<table>
+  <thead><tr><th>Mac</th><th>N° de série</th><th>Modèle</th><th>Lot</th>{% if not diag %}<th>Diagnostic</th>{% endif %}<th></th></tr></thead>
+  <tbody>
+  {% for m in macs %}
+    <tr>
+      <td><a class="code" href="{{ url_for('stock.mac', code=m.code) }}">{{ m.code }}</a></td>
+      <td class="code">{{ m.numero_serie or '—' }}</td>
+      <td>{{ m.modele or '—' }}</td>
+      <td><a class="code" href="{{ url_for('stock.lot', code=m.lot_code) }}">{{ m.lot_code }}</a> <span class="muet petit">{{ m.fournisseur }}</span></td>
+      {% if not diag %}<td>{{ badge(m.diagnostic, RESULTATS) }}</td>{% endif %}
+      <td>
+        {% if diag %}<a class="bouton" href="{{ url_for('stock.mac_diagnostic', code=m.code) }}">Tester</a>
+        {% else %}<a class="bouton" href="{{ url_for('stock.mac_demontage', code=m.code) }}">Démonter</a>{% endif %}
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="6" class="muet">Rien en attente.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

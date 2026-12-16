@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block titre %}Paramètres{% endblock %}
+{% block contenu %}
+<h1>Paramètres</h1>
+
+<form method="post" class="carte">
+  <h2 style="margin-top:0">Imprimante d'étiquettes</h2>
+  {% set modes = [
+    ('navigateur', "Par la fenêtre d'impression (toutes marques)", "Le logiciel ouvre les étiquettes et la fenêtre d'impression : choisissez votre imprimante d'étiquettes. Fonctionne avec Zebra, Brother, Dymo, TSC… si le pilote Windows est installé et le format d'étiquette réglé dans le pilote."),
+    ('zebra_reseau', "Zebra en réseau (Wi-Fi / Ethernet) — direct", "Envoi du langage ZPL à l'adresse IP de l'imprimante, port 9100. Le plus rapide : aucune fenêtre, l'étiquette sort immédiatement, y compris depuis le téléphone."),
+    ('zebra_windows', "Zebra en USB (installée sous Windows) — direct", "Envoi du ZPL brut à l'imprimante Windows choisie ci-dessous. Aucune fenêtre ; depuis le téléphone, l'impression part aussi sur cette imprimante."),
+  ] %}
+  {% for valeur, titre, aide in modes %}
+    <label class="case" style="align-items:flex-start;margin-top:.7rem">
+      <input type="radio" name="imprimante_mode" value="{{ valeur }}" {{ 'checked' if p.imprimante_mode == valeur }} style="margin-top:.2rem">
+      <span><strong>{{ titre }}</strong><br><span class="aide">{{ aide }}</span></span>
+    </label>
+  {% endfor %}
+
+  <div class="ligne-form" style="margin-top:.8rem">
+    <div><label for="imprimante_ip">Adresse IP (Zebra réseau)</label><input id="imprimante_ip" type="text" name="imprimante_ip" value="{{ p.imprimante_ip }}" placeholder="ex. 192.168.1.50"></div>
+    <div style="flex:0 0 110px"><label for="imprimante_port">Port</label><input id="imprimante_port" type="number" name="imprimante_port" value="{{ p.imprimante_port }}"></div>
+    <div>
+      <label for="imprimante_windows">Imprimante Windows (Zebra USB)</label>
+      {% if imprimantes %}
+        <select id="imprimante_windows" name="imprimante_windows">
+          <option value="">— choisir —</option>
+          {% for i in imprimantes %}<option value="{{ i }}" {{ 'selected' if p.imprimante_windows == i }}>{{ i }}</option>{% endfor %}
+        </select>
+      {% else %}
+        <input id="imprimante_windows" type="text" name="imprimante_windows" value="{{ p.imprimante_windows }}" placeholder="Nom exact, ex. ZDesigner ZD421-203dpi ZPL">
+      {% endif %}
+    </div>
+  </div>
+
+  <h3>Format des étiquettes</h3>
+  <div class="ligne-form">
+    <div><label for="etiquette_largeur_mm">Largeur (mm)</label><input id="etiquette_largeur_mm" type="number" step="0.5" min="15" name="etiquette_largeur_mm" value="{{ p.etiquette_largeur_mm }}"></div>
+    <div><label for="etiquette_hauteur_mm">Hauteur (mm)</label><input id="etiquette_hauteur_mm" type="number" step="0.5" min="10" name="etiquette_hauteur_mm" value="{{ p.etiquette_hauteur_mm }}"></div>
+    <div><label for="etiquette_dpi">Résolution de l'imprimante</label>
+      <select id="etiquette_dpi" name="etiquette_dpi">
+        {% for d in ['203', '300', '600'] %}<option value="{{ d }}" {{ 'selected' if p.etiquette_dpi == d }}>{{ d }} dpi</option>{% endfor %}
+      </select></div>
+    <div><label for="etiquette_code">Type de code</label>
+      <select id="etiquette_code" name="etiquette_code">
+        {% for v, t in [('qr', 'QR code (recommandé)'), ('code128', 'Code-barres (Code 128)'), ('qr_code128', 'QR code + code-barres')] %}
+          <option value="{{ v }}" {{ 'selected' if p.etiquette_code == v }}>{{ t }}</option>
+        {% endfor %}
+      </select></div>
+  </div>
+  <div class="ligne-form">
+    <div><label for="etiquette_decalage_x">Décalage horizontal (points, Zebra)</label><input id="etiquette_decalage_x" type="number" name="etiquette_decalage_x" value="{{ p.etiquette_decalage_x }}"></div>
+    <div><label for="etiquette_decalage_y">Décalage vertical (points, Zebra)</label><input id="etiquette_decalage_y" type="number" name="etiquette_decalage_y" value="{{ p.etiquette_decalage_y }}"></div>
+  </div>
+  <p class="aide">La résolution est écrite sur l'imprimante (203 dpi = 8 points/mm, 300 dpi = 12 points/mm). Le décalage sert si l'impression est décalée sur l'étiquette.</p>
+
+  <div class="actions">
+    <button type="submit">Enregistrer</button>
+    <a class="bouton secondaire" href="{{ url_for('stock.etiquettes_apercu', test=1) }}" target="_blank">Aperçu d'une étiquette</a>
+    <a class="bouton secondaire" href="{{ url_for('stock.etiquettes_zpl', test=1) }}">Télécharger le ZPL de test</a>
+  </div>
+</form>
+<form action="{{ url_for('stock.test_impression') }}" method="post" class="actions">
+  <button type="submit" class="grand">Imprimer une étiquette de test</button>
+  <span class="aide">Enregistrez d'abord les réglages.</span>
+</form>
+
+<form method="post" action="{{ url_for('stock.parametres_categories') }}" class="carte" id="categories">
+  <h2 style="margin-top:0">Catégories de pièces</h2>
+  <p class="aide">Elles servent au diagnostic, au démontage et aux codes des bacs (BAC-ECR-01). Le code ne peut pas changer ; décochez « active » pour masquer une catégorie.</p>
+  <table>
+    <thead><tr><th>Code</th><th>Nom</th><th>Active</th></tr></thead>
+    <tbody>
+    {% for c in categories %}
+      <tr>
+        <td class="code">{{ c.code }}</td>
+        <td><input type="text" name="nom_{{ c.id }}" value="{{ c.nom }}" aria-label="Nom {{ c.code }}"></td>
+        <td><input type="checkbox" name="actif_{{ c.id }}" value="1" {{ 'checked' if c.actif }} aria-label="Active {{ c.code }}"></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <div class="actions"><button type="submit" class="secondaire">Enregistrer les catégories</button></div>
+</form>
+<form method="post" action="{{ url_for('stock.parametres_categories') }}" class="carte ligne-form">
+  <div style="flex:0 0 120px"><label for="nouveau_code">Code</label><input id="nouveau_code" type="text" name="nouveau_code" maxlength="5" placeholder="ex. LEC" required></div>
+  <div><label for="nouveau_nom">Nouvelle catégorie</label><input id="nouveau_nom" type="text" name="nouveau_nom" placeholder="ex. Lecteur optique" required></div>
+  <button type="submit">Ajouter</button>
+</form>
+
+<div class="carte">
+  <h2 style="margin-top:0">Données et sauvegarde</h2>
+  <p>Les données sont dans le dossier : <span class="code">{{ dossier }}</span></p>
+  <p class="aide">Pour une sauvegarde complète (base + documents), téléchargez l'archive et copiez-la sur une clé USB ou un cloud, au moins une fois par semaine.</p>
+  <a class="bouton" href="{{ url_for('stock.sauvegarde') }}">Télécharger une sauvegarde</a>
+</div>
+{% endblock %}

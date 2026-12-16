@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <meta name="theme-color" content="#15304b">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>Scanner — Stock Mac</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='scan.css') }}">
+</head>
+<body class="page-scan">
+  <header class="entete scan-entete">
+    <a class="marque" href="{{ url_for('stock.accueil') }}">Stock Mac</a>
+    <form action="{{ url_for('stock.choisir_operateur') }}" method="post" class="scan-operateur">
+      <input type="hidden" name="retour" value="{{ url_for('stock.scan') }}">
+      <input type="text" name="operateur" value="{{ operateur or '' }}" placeholder="Votre prénom" aria-label="Opérateur"
+             onchange="this.form.submit()" inputmode="text">
+    </form>
+  </header>
+
+  {% if not operateur %}
+    <div class="message info scan-message">Indiquez votre prénom en haut : il sera noté dans l'historique.</div>
+  {% endif %}
+
+  <nav class="modes" aria-label="Que voulez-vous faire ?">
+    <button type="button" data-mode="rechercher">Rechercher</button>
+    <button type="button" data-mode="ranger">Ranger</button>
+    <button type="button" data-mode="deplacer">Déplacer un bac</button>
+    <button type="button" data-mode="sortie">Sortie (vendue)</button>
+  </nav>
+
+  <div class="consigne" id="consigne" aria-live="polite"></div>
+
+  <form id="form-scan" class="zone-scan" autocomplete="off">
+    <input id="scan" name="code" type="text" inputmode="none" autocomplete="off" autocapitalize="characters"
+           spellcheck="false" placeholder="Scannez (gâchette)" aria-label="Code scanné">
+    <button type="button" id="clavier" class="secondaire" title="Afficher le clavier pour taper un code" aria-label="Clavier">⌨</button>
+    <button type="submit" aria-label="Valider">OK</button>
+  </form>
+
+  <div id="panneau-deplacer" class="carte panneau" hidden>
+    <label for="emplacement">Nouvel emplacement du bac <span id="bac-a-deplacer" class="code"></span></label>
+    <input id="emplacement" type="text" list="emplacements" placeholder="ex. Étagère B4" autocomplete="off">
+    <datalist id="emplacements">{% for e in emplacements %}<option value="{{ e }}">{% endfor %}</datalist>
+    <div class="actions">
+      <button type="button" id="valider-deplacement" class="grand">Valider</button>
+      <button type="button" id="annuler-deplacement" class="secondaire">Annuler</button>
+    </div>
+  </div>
+
+  <section id="resultat" aria-live="polite"></section>
+
+  <section class="derniers">
+    <h2>Derniers scans</h2>
+    <ul id="journal-scans" class="journal"></ul>
+  </section>
+
+  <script>
+    window.STOCK = {
+      apiScan: "{{ url_for('stock.api_scan') }}",
+      apiDeplacer: "{{ url_for('stock.api_bac_deplacer') }}",
+      apiImprimer: "{{ url_for('stock.api_imprimer') }}"
+    };
+  </script>
+  <script src="{{ url_for('static', filename='scan.js') }}"></script>
+</body>
+</html>

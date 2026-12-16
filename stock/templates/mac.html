@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% from "macros.html" import badge, bouton_imprimer, journal %}
+{% block titre %}{{ mac.code }}{% endblock %}
+{% block contenu %}
+<h1><span class="code">{{ mac.code }}</span> • Ordinateur</h1>
+<p class="sous-titre">{{ mac.modele or 'Modèle non renseigné' }} — lot <a class="code" href="{{ url_for('stock.lot', code=mac.lot_code) }}">{{ mac.lot_code }}</a> ({{ mac.fournisseur }})</p>
+
+<div class="actions">
+  <a class="bouton {{ '' if mac.statut == 'a_diagnostiquer' else 'secondaire' }}" href="{{ url_for('stock.mac_diagnostic', code=mac.code) }}">
+    {{ 'Diagnostiquer' if mac.statut == 'a_diagnostiquer' else 'Modifier le diagnostic' }}</a>
+  <a class="bouton {{ '' if mac.statut == 'diagnostique' else 'secondaire' }}" href="{{ url_for('stock.mac_demontage', code=mac.code) }}">
+    {{ 'Démonter' if mac.statut != 'demonte' else 'Ajouter des pièces' }}</a>
+  {{ bouton_imprimer(mac.code, "Imprimer l'étiquette du Mac") }}
+  {% if pieces %}{{ bouton_imprimer(pieces|map(attribute='code')|list, "Imprimer les " ~ pieces|length ~ " étiquettes des pièces") }}{% endif %}
+</div>
+
+<div class="grille-2">
+  <section class="carte">
+    <dl class="fiche">
+      <dt>N° de série</dt><dd class="code">{{ mac.numero_serie or '—' }}</dd>
+      <dt>Modèle</dt><dd>{{ mac.modele or '—' }}</dd>
+      <dt>Étape</dt><dd>{{ badge(mac.statut, STATUTS_MAC) }}</dd>
+      <dt>Diagnostic</dt><dd>{{ badge(mac.diagnostic, RESULTATS) }}
+        {% if mac.diagnostic_le %}<span class="muet petit">le {{ mac.diagnostic_le|date_fr }}{% if mac.diagnostic_par %} par {{ mac.diagnostic_par }}{% endif %}</span>{% endif %}</dd>
+      {% if mac.demonte_le %}<dt>Démonté</dt><dd>le {{ mac.demonte_le|date_fr }}{% if mac.demonte_par %} par {{ mac.demonte_par }}{% endif %}</dd>{% endif %}
+      <dt>Remarques</dt><dd>{{ mac.notes or '—' }}</dd>
+    </dl>
+    <form action="{{ url_for('stock.mac_statut', code=mac.code) }}" method="post" class="ligne-form" style="margin-top:1rem">
+      <div>
+        <label for="statut">Changer l'étape (ex. Mac revendu entier)</label>
+        <select id="statut" name="statut">
+          {% for k, v in STATUTS_MAC.items() %}<option value="{{ k }}" {{ 'selected' if k == mac.statut }}>{{ v }}</option>{% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="secondaire">Enregistrer</button>
+    </form>
+  </section>
+
+  <section class="carte">
+    <h2 style="margin-top:0">Résultats des tests</h2>
+    {% if tests %}
+      <table>
+        {% for t in tests %}
+          <tr><td>{{ t.nom }}</td><td>{{ badge(t.resultat, RESULTATS) }}</td><td class="muet petit">{{ t.commentaire or '' }}</td></tr>
+        {% endfor %}
+      </table>
+    {% else %}<p class="muet">Pas encore testé.</p>{% endif %}
+  </section>
+</div>
+
+<h2>Pièces récupérées ({{ pieces|length }})</h2>
+<div class="tableau-conteneur">
+<table>
+  <thead><tr><th>Pièce</th><th>Catégorie</th><th>Test avant démontage</th><th>Dommage</th><th>Bac</th><th>État</th></tr></thead>
+  <tbody>
+  {% for p in pieces %}
+    <tr>
+      <td><a class="code" href="{{ url_for('stock.piece', code=p.code) }}">{{ p.code }}</a></td>
+      <td>{{ p.categorie }}{% if p.description %} <span class="muet petit">{{ p.description }}</span>{% endif %}</td>
+      <td>{{ badge(p.test_avant_demontage, RESULTATS) }}</td>
+      <td>{% if p.dommage %}<span class="badge defectueux">Oui</span> <span class="petit">{{ p.dommage_note or '' }}</span>{% else %}—{% endif %}</td>
+      <td>{% if p.bac_code %}<a class="code" href="{{ url_for('stock.bac', code=p.bac_code) }}">{{ p.bac_code }}</a> <span class="muet petit">{{ p.emplacement or '' }}</span>{% elif p.statut == 'en_stock' %}<span class="badge a_ranger">À ranger</span>{% else %}—{% endif %}</td>
+      <td>{{ badge(p.statut, STATUTS_PIECE) }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="6" class="muet">Aucune pièce récupérée pour l'instant.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+
+<h2>Historique</h2>
+<div class="carte">{{ journal(historique) }}</div>
+{% endblock %}

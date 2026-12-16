@@ -1,0 +1,26 @@
+{% macro badge(valeur, libelles) -%}
+  {%- if valeur -%}<span class="badge {{ valeur }}">{{ libelles.get(valeur, valeur) }}</span>{%- else -%}<span class="muet">—</span>{%- endif -%}
+{%- endmacro %}
+
+{% macro bouton_imprimer(codes, texte="Imprimer l'étiquette", classe="secondaire") -%}
+  <form action="{{ url_for('stock.etiquettes_imprimer') }}" method="post">
+    <input type="hidden" name="codes" value="{{ codes if codes is string else codes|join(',') }}">
+    <input type="hidden" name="retour" value="{{ request.full_path }}">
+    <button type="submit" class="{{ classe }}">{{ texte }}</button>
+  </form>
+{%- endmacro %}
+
+{% macro journal(lignes, avec_objet=False) -%}
+  {% if lignes %}
+  <ul class="journal">
+    {% for h in lignes %}
+      <li>
+        <span class="quand">{{ h.horodatage|date_fr }}{% if h.operateur %} — {{ h.operateur }}{% endif %}</span><br>
+        {% if avec_objet %}<a class="code" href="{{ url_for('stock.aller', code=h.objet) }}">{{ h.objet }}</a> — {% endif %}<strong>{{ h.action }}</strong>{% if h.details %} : {{ h.details }}{% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muet">Aucun événement.</p>
+  {% endif %}
+{%- endmacro %}

@@ -1,0 +1,56 @@
+/* Page « Scanner » : pensée pour l'écran d'un terminal Zebra (5 à 6 pouces) */
+.page-scan { background: var(--fond); padding-bottom: 2rem; }
+.scan-entete { justify-content: space-between; flex-wrap: nowrap; }
+.scan-operateur input { width: 9rem; padding: .35rem .5rem; border-radius: 6px; border: 0; font-size: 1rem; }
+.scan-message { margin: .5rem; }
+
+.modes { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; padding: .5rem; }
+.modes button {
+  background: #fff; color: var(--encre); border: 2px solid var(--trait); padding: .75rem .4rem; font-size: 1rem;
+}
+.modes button.actif { background: var(--encre); color: #fff; border-color: var(--encre); }
+
+.consigne {
+  margin: 0 .5rem; padding: .6rem .8rem; border-radius: var(--rayon); background: var(--bleu-clair);
+  color: var(--encre); font-weight: 600; font-size: 1rem;
+}
+.consigne .bac-actif { display: block; font-weight: 500; margin-top: .25rem; }
+.consigne .bac-actif .code { font-size: 1.15rem; }
+
+.zone-scan { display: flex; gap: .4rem; padding: .5rem; position: sticky; top: 0; background: var(--fond); z-index: 2; }
+.zone-scan input {
+  flex: 1; min-width: 0; font-size: 1.25rem; padding: .7rem; border: 2px solid var(--bleu); border-radius: var(--rayon);
+  font-family: Consolas, "Roboto Mono", monospace; text-transform: uppercase;
+}
+.zone-scan input::placeholder { text-transform: none; font-family: inherit; font-size: 1rem; }
+.zone-scan button { padding: .5rem .8rem; font-size: 1.1rem; }
+.zone-scan button#clavier.actif { background: var(--bleu); color: #fff; }
+
+.panneau { margin: .5rem; }
+
+#resultat { padding: 0 .5rem; }
+.fiche-scan {
+  background: #fff; border: 2px solid var(--trait); border-radius: var(--rayon); padding: .8rem; margin-bottom: .6rem;
+}
+.fiche-scan.succes { border-color: var(--vert); }
+.fiche-scan.echec { border-color: var(--rouge); background: var(--rouge-clair); }
+.fiche-scan .message-scan { font-weight: 700; font-size: 1.1rem; margin-bottom: .4rem; }
+.fiche-scan.succes .message-scan { color: var(--vert); }
+.fiche-scan.echec .message-scan { color: var(--rouge); }
+.fiche-scan h3 { margin: .2rem 0; font-size: 1.15rem; }
+.fiche-scan ul { margin: .3rem 0; padding-left: 1.1rem; }
+.fiche-scan .chaine { margin: .5rem 0; }
+.fiche-scan .maillon { padding: .4rem .6rem; }
+.fiche-scan .actions { margin: .5rem 0 0; }
+.avertissement { color: var(--orange); font-size: .9rem; }
+
+.derniers { padding: 0 .5rem; }
+.derniers h2 { font-size: 1rem; margin: 1rem 0 .3rem; }
+.derniers .ok::before { content: "✔ "; color: var(--vert); }
+.derniers .ko::before { content: "✖ "; color: var(--rouge); }
+
+/* Flash plein écran après un scan */
+body.flash-ok { animation: flash-ok .45s; }
+body.flash-ko { animation: flash-ko .6s; }
+@keyframes flash-ok { 0% { background: #bff0cf; } 100% { background: var(--fond); } }
+@keyframes flash-ko { 0% { background: #ffc9c2; } 100% { background: var(--fond); } }

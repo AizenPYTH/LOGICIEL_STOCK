@@ -1,0 +1,106 @@
+-- Schéma de la base du logiciel de stock (SQLite).
+-- Chaîne de traçabilité : lot -> mac -> piece -> bac (-> emplacement).
+
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS compteurs (
+    nom    TEXT PRIMARY KEY,
+    valeur INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS parametres (
+    cle    TEXT PRIMARY KEY,
+    valeur TEXT
+);
+
+CREATE TABLE IF NOT EXISTS categories (
+    id     INTEGER PRIMARY KEY AUTOINCREMENT,
+    code   TEXT NOT NULL UNIQUE,          -- ex. ECR (sert dans BAC-ECR-01)
+    nom    TEXT NOT NULL,                 -- ex. Écran
+    ordre  INTEGER NOT NULL DEFAULT 0,
+    actif  INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS lots (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    code              TEXT NOT NULL UNIQUE,   -- LOT-001
+    fournisseur       TEXT NOT NULL,
+    date_reception    TEXT NOT NULL,          -- AAAA-MM-JJ
+    quantite_annoncee INTEGER,
+    reference         TEXT,                   -- bon de livraison, facture...
+    notes             TEXT,
+    cree_le           TEXT NOT NULL,
+    cree_par          TEXT
+);
+
+CREATE TABLE IF NOT EXISTS documents (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    lot_id      INTEGER NOT NULL REFERENCES lots(id) ON DELETE CASCADE,
+    nom_origine TEXT NOT NULL,
+    fichier     TEXT NOT NULL,                -- nom du fichier dans le dossier documents
+    ajoute_le   TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS macs (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    code             TEXT NOT NULL UNIQUE,    -- MAC-045
+    lot_id           INTEGER NOT NULL REFERENCES lots(id),
+    numero_serie     TEXT,
+    modele           TEXT,
+    statut           TEXT NOT NULL DEFAULT 'a_diagnostiquer',
+                     -- a_diagnostiquer | diagnostique | demonte | vendu_entier | recycle
+    diagnostic       TEXT,                    -- ok | defectueux | non_teste (résultat global)
+    diagnostic_le    TEXT,
+    diagnostic_par   TEXT,
+    demonte_le       TEXT,
+    demonte_par      TEXT,
+    notes            TEXT,
+    cree_le          TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_macs_serie ON macs(numero_serie);
+CREATE INDEX IF NOT EXISTS idx_macs_lot ON macs(lot_id);
+
+CREATE TABLE IF NOT EXISTS tests (
+    mac_id       INTEGER NOT NULL REFERENCES macs(id) ON DELETE CASCADE,
+    categorie_id INTEGER NOT NULL REFERENCES categories(id),
+    resultat     TEXT NOT NULL,               -- ok | defectueux | non_teste
+    commentaire  TEXT,
+    PRIMARY KEY (mac_id, categorie_id)
+);
+
+CREATE TABLE IF NOT EXISTS bacs (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    code         TEXT NOT NULL UNIQUE,        -- BAC-ECR-01
+    categorie_id INTEGER REFERENCES categories(id),
+    emplacement  TEXT,                        -- ex. Étagère A2
+    notes        TEXT,
+    cree_le      TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS pieces (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    code              TEXT NOT NULL UNIQUE,   -- P-000125
+    mac_id            INTEGER NOT NULL REFERENCES macs(id),
+    categorie_id      INTEGER NOT NULL REFERENCES categories(id),
+    description       TEXT,
+    test_avant_demontage TEXT NOT NULL DEFAULT 'non_teste',  -- copié du diagnostic du Mac
+    dommage           INTEGER NOT NULL DEFAULT 0,             -- dommage constaté à l'extraction
+    dommage_note      TEXT,
+    bac_id            INTEGER REFERENCES bacs(id),
+    statut            TEXT NOT NULL DEFAULT 'en_stock',       -- en_stock | vendue | rebut
+    cree_le           TEXT NOT NULL,
+    cree_par          TEXT,
+    sortie_le         TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_pieces_mac ON pieces(mac_id);
+CREATE INDEX IF NOT EXISTS idx_pieces_bac ON pieces(bac_id);
+
+CREATE TABLE IF NOT EXISTS historique (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    horodatage TEXT NOT NULL,
+    operateur  TEXT,
+    objet      TEXT NOT NULL,                 -- code concerné : LOT-001, MAC-045, P-000125, BAC-ECR-01
+    action     TEXT NOT NULL,
+    details    TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_historique_objet ON historique(objet);

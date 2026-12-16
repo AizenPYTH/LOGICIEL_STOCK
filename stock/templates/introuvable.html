@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block titre %}Introuvable{% endblock %}
+{% block contenu %}
+<h1>Introuvable</h1>
+<p>Cette fiche n'existe pas (ou plus). Vérifiez le code scanné.</p>
+<p><a class="bouton" href="{{ url_for('stock.accueil') }}">Retour au tableau de bord</a></p>
+{% endblock %}

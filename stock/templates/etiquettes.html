@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Étiquettes — Stock Mac</title>
+  <style>
+    @page { size: {{ format.largeur_mm }}mm {{ format.hauteur_mm }}mm; margin: 0; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Arial Narrow", Arial, "Helvetica Neue", sans-serif; color: #000; background: #e9eef3; }
+    .barre {
+      position: sticky; top: 0; background: #15304b; color: #fff; padding: .6rem 1rem; display: flex; gap: .8rem;
+      align-items: center; flex-wrap: wrap; font-family: "Segoe UI", system-ui, sans-serif; font-size: 15px;
+    }
+    .barre button, .barre a {
+      background: #fff; color: #15304b; border: 0; border-radius: 6px; padding: .45rem .9rem; font: inherit;
+      font-weight: 600; cursor: pointer; text-decoration: none;
+    }
+    .barre .aide { font-size: 13px; opacity: .85; }
+    .planche { display: flex; flex-wrap: wrap; gap: 6mm; padding: 6mm; }
+    .etiquette {
+      position: relative; overflow: hidden; background: #fff;
+      width: {{ format.largeur_mm }}mm; height: {{ format.hauteur_mm }}mm;
+      outline: 1px dashed #9fb3c4;
+    }
+    .etiquette > * { position: absolute; }
+    .etiquette svg { display: block; width: 100%; height: 100%; }
+    .etiquette svg path { stroke: #000; }
+    .etiquette svg rect { fill: #000; }
+    .t { white-space: nowrap; overflow: hidden; line-height: 1.24; }
+    .t.gras { font-weight: 700; }
+    .t.centre { text-align: center; }
+    @media print {
+      body { background: #fff; }
+      .barre { display: none; }
+      .planche { display: block; padding: 0; }
+      .etiquette { outline: 0; page-break-after: always; break-after: page; }
+      .etiquette:last-child { page-break-after: auto; break-after: auto; }
+    }
+  </style>
+</head>
+<body>
+  <div class="barre">
+    <button type="button" onclick="window.print()">Imprimer ({{ plans|length }})</button>
+    {% if retour %}<a href="{{ retour }}">Retour</a>{% endif %}
+    <span class="aide">Format {{ format.largeur_mm }} × {{ format.hauteur_mm }} mm — dans la fenêtre d'impression, choisissez l'imprimante d'étiquettes, marges « aucune », échelle 100 %.</span>
+  </div>
+  <div class="planche">
+    {% for e in plans %}
+      <div class="etiquette" aria-label="Étiquette {{ e.code }}">
+        {% if e.qr %}
+          <div style="left:{{ e.qr.x }}mm;top:{{ e.qr.y }}mm;width:{{ e.qr.cote }}mm;height:{{ e.qr.cote }}mm">{{ e.qr.svg|safe }}</div>
+        {% endif %}
+        {% if e.barres %}
+          <div style="left:{{ e.barres.x }}mm;top:{{ e.barres.y }}mm;width:{{ e.barres.largeur }}mm;height:{{ e.barres.hauteur }}mm">{{ e.barres.svg|safe }}</div>
+        {% endif %}
+        {% for t in e.textes %}
+          <div class="t {{ 'gras' if t.gras }} {{ 'centre' if t.centre }}"
+               style="left:{{ t.x }}mm;top:{{ (t.y - t.h * 0.12)|round(2) }}mm;width:{{ t.l }}mm;height:{{ (t.h * 1.24)|round(2) }}mm;font-size:{{ t.h }}mm">{{ t.t }}</div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p>Aucune étiquette à imprimer.</p>
+    {% endfor %}
+  </div>
+  {% if imprimer and plans %}
+  <script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 300); });</script>
+  {% endif %}
+</body>
+</html>

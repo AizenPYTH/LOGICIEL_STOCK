@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "macros.html" import badge %}
+{% block titre %}Recherche{% endblock %}
+{% block contenu %}
+<h1>Recherche</h1>
+<form class="carte ligne-form" method="get">
+  <div><label for="q">Rechercher</label><input id="q" type="search" name="q" value="{{ q }}" autofocus placeholder="Code, n° de série, modèle, fournisseur…"></div>
+  <button type="submit">Chercher</button>
+</form>
+
+{% if resultats %}
+  {% set total = resultats.lots|length + resultats.macs|length + resultats.pieces|length %}
+  {% if total == 0 %}<div class="message erreur">Aucun résultat pour « {{ q }} ».</div>{% endif %}
+
+  {% if resultats.lots %}
+  <h2>Lots</h2>
+  <table><tbody>
+    {% for l in resultats.lots %}<tr><td><a class="code" href="{{ url_for('stock.lot', code=l.code) }}">{{ l.code }}</a></td><td>{{ l.fournisseur }}</td><td>{{ l.date_reception|date_fr }}</td></tr>{% endfor %}
+  </tbody></table>
+  {% endif %}
+
+  {% if resultats.macs %}
+  <h2>Mac</h2>
+  <table><tbody>
+    {% for m in resultats.macs %}<tr><td><a class="code" href="{{ url_for('stock.mac', code=m.code) }}">{{ m.code }}</a></td><td class="code">{{ m.numero_serie or '—' }}</td><td>{{ m.modele or '' }}</td><td>{{ badge(m.statut, STATUTS_MAC) }}</td></tr>{% endfor %}
+  </tbody></table>
+  {% endif %}
+
+  {% if resultats.pieces %}
+  <h2>Pièces</h2>
+  <table><tbody>
+    {% for p in resultats.pieces %}<tr><td><a class="code" href="{{ url_for('stock.piece', code=p.code) }}">{{ p.code }}</a></td><td>{{ p.categorie }}</td><td class="code">{{ p.mac_code }}</td><td>{{ p.bac_code or '' }} {{ p.emplacement or '' }}</td><td>{{ badge(p.statut, STATUTS_PIECE) }}</td></tr>{% endfor %}
+  </tbody></table>
+  {% endif %}
+{% endif %}
+{% endblock %}

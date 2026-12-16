@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block titre %}Réception{% endblock %}
+{% block contenu %}
+<h1>1. Réception des palettes</h1>
+<p class="sous-titre">Créez le lot à l'arrivée du camion. Collez la liste des numéros de série du fournisseur : un Mac est créé par numéro.</p>
+
+<div class="grille-2">
+  <section class="carte">
+    <h2 style="margin-top:0">Nouveau lot</h2>
+    <form method="post" enctype="multipart/form-data">
+      <div class="ligne-form">
+        <div><label for="fournisseur">Fournisseur *</label><input id="fournisseur" type="text" name="fournisseur" required></div>
+        <div><label for="date_reception">Date de réception</label><input id="date_reception" type="date" name="date_reception" value="{{ aujourdhui }}"></div>
+      </div>
+      <div class="ligne-form">
+        <div><label for="quantite">Nombre de Mac annoncé</label><input id="quantite" type="number" min="0" name="quantite"></div>
+        <div><label for="reference">Référence (bon de livraison, facture)</label><input id="reference" type="text" name="reference"></div>
+      </div>
+      <label for="numeros_serie">Numéros de série (facultatif)</label>
+      <textarea id="numeros_serie" name="numeros_serie" placeholder="Un par ligne — copiez la colonne depuis Excel ou scannez-les ici"></textarea>
+      <div class="aide">Vous pourrez aussi les ajouter plus tard depuis la fiche du lot.</div>
+      <label for="modele">Modèle commun (facultatif)</label>
+      <input id="modele" type="text" name="modele" placeholder="ex. MacBook Pro 13&quot; 2017 A1708">
+      <label for="documents">Documents du fournisseur</label>
+      <input id="documents" type="file" name="documents" multiple>
+      <label for="notes">Remarques</label>
+      <textarea id="notes" name="notes" style="min-height:3rem"></textarea>
+      <div class="actions"><button type="submit" class="grand">Créer le lot</button></div>
+    </form>
+  </section>
+
+  <section>
+    <h2 style="margin-top:0">Lots reçus</h2>
+    <div class="tableau-conteneur">
+    <table>
+      <thead><tr><th>Lot</th><th>Fournisseur</th><th>Reçu le</th><th class="nombre">Mac</th><th class="nombre">À diag.</th></tr></thead>
+      <tbody>
+      {% for l in lots %}
+        <tr>
+          <td><a class="code" href="{{ url_for('stock.lot', code=l.code) }}">{{ l.code }}</a></td>
+          <td>{{ l.fournisseur }}</td>
+          <td>{{ l.date_reception|date_fr }}</td>
+          <td class="nombre">{{ l.nb_macs }}{% if l.quantite_annoncee %} / {{ l.quantite_annoncee }}{% endif %}</td>
+          <td class="nombre">{{ l.nb_a_diag or 0 }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5" class="muet">Aucun lot pour l'instant.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

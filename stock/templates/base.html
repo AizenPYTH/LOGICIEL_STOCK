@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titre %}Stock Mac{% endblock %} — Stock Mac</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  {% block tete %}{% endblock %}
+</head>
+<body>
+  <header class="entete">
+    <a class="marque" href="{{ url_for('stock.accueil') }}">Stock Mac &amp; pièces</a>
+    <form class="recherche-entete" action="{{ url_for('stock.aller') }}" method="get" role="search">
+      <input type="search" name="code" placeholder="Scanner ou chercher : P-000125, MAC-045, n° de série…"
+             aria-label="Scanner ou chercher" autocomplete="off" data-scan-global>
+    </form>
+    <form class="operateur-entete" action="{{ url_for('stock.choisir_operateur') }}" method="post">
+      <label for="operateur" style="margin:0;color:#fff;font-weight:500">Opérateur</label>
+      <input id="operateur" type="text" name="operateur" value="{{ operateur or '' }}" placeholder="Votre prénom"
+             onchange="this.form.submit()">
+      <input type="hidden" name="retour" value="{{ request.full_path if request.method == 'GET' else url_for('stock.accueil') }}">
+    </form>
+  </header>
+  {% set page = request.endpoint or '' %}
+  <nav class="navigation" aria-label="Menu principal">
+    <a href="{{ url_for('stock.accueil') }}" class="{{ 'actif' if page == 'stock.accueil' }}">Tableau de bord</a>
+    <a href="{{ url_for('stock.lots') }}" class="{{ 'actif' if page in ('stock.lots', 'stock.lot') }}"><span class="num">1</span>Réception</a>
+    <a href="{{ url_for('stock.diagnostic_liste') }}" class="{{ 'actif' if page in ('stock.diagnostic_liste', 'stock.mac_diagnostic') }}"><span class="num">2</span>Diagnostic</a>
+    <a href="{{ url_for('stock.demontage_liste') }}" class="{{ 'actif' if page in ('stock.demontage_liste', 'stock.mac_demontage') }}"><span class="num">3</span>Démontage</a>
+    <a href="{{ url_for('stock.pieces') }}" class="{{ 'actif' if page in ('stock.pieces', 'stock.piece') }}"><span class="num">4</span>Pièces &amp; étiquettes</a>
+    <a href="{{ url_for('stock.bacs') }}" class="{{ 'actif' if page in ('stock.bacs', 'stock.bac') }}"><span class="num">5</span>Bacs &amp; stock</a>
+    <a href="{{ url_for('stock.scan') }}" class="{{ 'actif' if page == 'stock.scan' }}">Scanner</a>
+    <a href="{{ url_for('stock.historique') }}" class="{{ 'actif' if page == 'stock.historique' }}">Historique</a>
+    <a href="{{ url_for('stock.parametres') }}" class="{{ 'actif' if page == 'stock.parametres' }}">Paramètres</a>
+  </nav>
+  <main>
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for categorie, message in messages %}
+        <div class="message {{ categorie }}" role="status">{{ message }}</div>
+      {% endfor %}
+    {% endwith %}
+    {% block contenu %}{% endblock %}
+  </main>
+  <div class="pied">Logiciel Stock Mac — version {{ version }}</div>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

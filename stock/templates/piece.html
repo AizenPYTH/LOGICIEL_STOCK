@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% from "macros.html" import badge, bouton_imprimer, journal %}
+{% block titre %}{{ piece.code }}{% endblock %}
+{% block contenu %}
+<h1><span class="code">{{ piece.code }}</span> • {{ piece.categorie }}</h1>
+<p class="sous-titre">{{ badge(piece.statut, STATUTS_PIECE) }} {% if piece.description %}— {{ piece.description }}{% endif %}</p>
+
+<div class="actions">
+  {{ bouton_imprimer(piece.code, "Réimprimer l'étiquette") }}
+</div>
+
+<div class="grille-2">
+  <section>
+    <h2 style="margin-top:0">D'où vient cette pièce ?</h2>
+    <div class="chaine">
+      {% for m in trace %}
+        {% if not loop.first %}<div class="fleche" aria-hidden="true">↓</div>{% endif %}
+        {% set lien = url_for('stock.aller', code=m.code) if m.code != 'À RANGER' and m.code != piece.code else None %}
+        {% if lien %}<a class="maillon" href="{{ lien }}">{% else %}<div class="maillon {{ 'actuel' if m.code == piece.code }}">{% endif %}
+          <strong><span class="code">{{ m.code }}</span> • {{ m.titre }}</strong>
+          <span>{{ m.texte }}</span>
+        {% if lien %}</a>{% else %}</div>{% endif %}
+      {% endfor %}
+    </div>
+  </section>
+
+  <section>
+    {% if piece.statut == 'en_stock' %}
+    <div class="carte">
+      <h2 style="margin-top:0">Ranger / changer de bac</h2>
+      <form action="{{ url_for('stock.piece_ranger', code=piece.code) }}" method="post" class="ligne-form">
+        <div>
+          <label for="bac">Bac</label>
+          <input id="bac" type="text" name="bac" list="liste-bacs" placeholder="Scanner le bac (BAC-…)" class="code" required autocomplete="off">
+          <datalist id="liste-bacs">{% for b in bacs %}<option value="{{ b.code }}">{{ b.emplacement or '' }}</option>{% endfor %}</datalist>
+        </div>
+        <button type="submit">Ranger</button>
+      </form>
+      {% if not bacs %}<p class="aide">Aucun bac pour cette catégorie : créez-en un dans « Bacs &amp; stock ».</p>{% endif %}
+    </div>
+    {% endif %}
+
+    <div class="carte">
+      <h2 style="margin-top:0">Fiche</h2>
+      <form method="post">
+        <label for="description">Précision</label>
+        <input id="description" type="text" name="description" value="{{ piece.description or '' }}">
+        <label class="case"><input type="checkbox" name="dommage" value="1" {{ 'checked' if piece.dommage }}> Dommage constaté au démontage</label>
+        <input type="text" name="dommage_note" value="{{ piece.dommage_note or '' }}" placeholder="Description du dommage" aria-label="Description du dommage">
+        <div class="actions"><button type="submit" class="secondaire">Enregistrer</button></div>
+      </form>
+      <p class="petit muet">Créée le {{ piece.cree_le|date_fr }}{% if piece.cree_par %} par {{ piece.cree_par }}{% endif %}.
+        Test avant démontage : {{ badge(piece.test_avant_demontage, RESULTATS) }}</p>
+    </div>
+
+    <div class="carte">
+      <h2 style="margin-top:0">Sortie du stock</h2>
+      {% if piece.statut == 'en_stock' %}
+        <form action="{{ url_for('stock.piece_sortie', code=piece.code) }}" method="post" class="ligne-form">
+          <div><label for="note">Note (n° de commande…)</label><input id="note" type="text" name="note"></div>
+          <button type="submit" name="statut" value="vendue">Vendue</button>
+          <button type="submit" name="statut" value="rebut" class="danger">Rebut</button>
+        </form>
+      {% else %}
+        <p>Sortie le {{ piece.sortie_le|date_fr }} ({{ STATUTS_PIECE[piece.statut] }}).</p>
+        <form action="{{ url_for('stock.piece_remettre', code=piece.code) }}" method="post">
+          <button type="submit" class="secondaire">Remettre en stock</button>
+        </form>
+      {% endif %}
+    </div>
+  </section>
+</div>
+
+<h2>Historique de la pièce</h2>
+<div class="carte">{{ journal(historique) }}</div>
+{% endblock %}

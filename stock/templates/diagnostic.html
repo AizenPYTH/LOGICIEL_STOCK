@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block titre %}Diagnostic {{ mac.code }}{% endblock %}
+{% block contenu %}
+<h1>Diagnostic — <span class="code">{{ mac.code }}</span></h1>
+<p class="sous-titre">Lot <span class="code">{{ mac.lot_code }}</span> ({{ mac.fournisseur }}). Indiquez pour chaque élément : OK, défectueux ou non testé.</p>
+
+<form method="post" id="form-diagnostic">
+  <div class="carte">
+    <div class="ligne-form">
+      <div><label for="numero_serie">N° de série</label><input id="numero_serie" type="text" name="numero_serie" value="{{ mac.numero_serie or '' }}" class="code" autocomplete="off"></div>
+      <div><label for="modele">Modèle</label><input id="modele" type="text" name="modele" value="{{ mac.modele or '' }}" placeholder="ex. MacBook Air 13&quot; M1 2020 A2337"></div>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button type="button" class="secondaire" data-tout="ok">Tout OK</button>
+    <button type="button" class="secondaire" data-tout="non_teste">Tout « non testé »</button>
+  </div>
+
+  <div class="tests">
+    {% for c in categories %}
+      {% set actuel = tests[c.id].resultat if c.id in tests else 'non_teste' %}
+      <div class="test">
+        <strong>{{ c.nom }}</strong>
+        <div class="choix" role="radiogroup" aria-label="{{ c.nom }}">
+          {% for valeur, libelle in RESULTATS.items() %}
+            <input type="radio" id="t{{ c.id }}_{{ valeur }}" name="test_{{ c.id }}" value="{{ valeur }}" {{ 'checked' if actuel == valeur }}>
+            <label for="t{{ c.id }}_{{ valeur }}" class="c-{{ valeur }}">{{ libelle }}</label>
+          {% endfor %}
+        </div>
+        <input type="text" name="commentaire_{{ c.id }}" value="{{ tests[c.id].commentaire if c.id in tests and tests[c.id].commentaire else '' }}"
+               placeholder="Commentaire (facultatif)" aria-label="Commentaire {{ c.nom }}">
+      </div>
+    {% endfor %}
+  </div>
+
+  <div class="carte" style="margin-top:1rem">
+    <div class="ligne-form">
+      <div>
+        <label for="global">Résultat global</label>
+        <select id="global" name="global">
+          <option value="">Automatique (défectueux si un élément est défectueux)</option>
+          {% for valeur, libelle in RESULTATS.items() %}<option value="{{ valeur }}">{{ libelle }}</option>{% endfor %}
+        </select>
+      </div>
+      <div><label for="notes">Remarques</label><input id="notes" type="text" name="notes" value="{{ mac.notes or '' }}"></div>
+    </div>
+    <div class="actions">
+      <button type="submit" name="suite" value="fiche" class="grand">Enregistrer</button>
+      <button type="submit" name="suite" value="suivant" class="grand secondaire">Enregistrer et Mac suivant</button>
+    </div>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+document.querySelectorAll('[data-tout]').forEach(function (b) {
+  b.addEventListener('click', function () {
+    var v = b.getAttribute('data-tout');
+    document.querySelectorAll('#form-diagnostic input[type=radio][value="' + v + '"]').forEach(function (r) { r.checked = true; });
+  });
+});
+</script>
+{% endblock %}
