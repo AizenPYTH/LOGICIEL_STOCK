@@ -69,7 +69,7 @@
         <tr><td><strong>{{ g.nom }}</strong><div class="sous">{{ g.reference or 'toutes références' }}{{ ' · depuis ' ~ g.mac_source if g.mac_source }}</div></td>
           <td class="droite" style="white-space:nowrap">
             <a class="bouton petit" href="{{ url_for('stock.demontage_masse', gabarit=g.id) }}">Appliquer</a>
-            <form class="en-ligne" method="post" action="{{ url_for('stock.gabarit_supprimer', gid=g.id) }}" onsubmit="return confirm('Supprimer ce gabarit ?')">
+            <form class="en-ligne" method="post" action="{{ url_for('stock.gabarit_supprimer', gid=g.id) }}" data-confirmer="Supprimer ce gabarit ?" data-confirmer-bouton="Supprimer">
               <input type="hidden" name="retour" value="{{ request.full_path }}"><button type="submit" class="discret petit" title="Supprimer">{{ icone('corbeille') }}</button></form>
           </td></tr>
         {% endfor %}

@@ -14,7 +14,7 @@
 
 {% if piece.statut == 'integree' and piece.parent_code_piece %}
 <div class="encart info" style="margin-bottom:14px">{{ icone('couches') }}<div>Reste montée dans <a class="code" href="{{ url_for('stock.piece', code=piece.parent_code_piece) }}">{{ piece.parent_code_piece }}</a> : elle se vend avec cet ensemble.</div>
-  <div class="actions"><form method="post" action="{{ url_for('stock.piece_detacher', code=piece.code) }}" onsubmit="return confirm('Sortir {{ piece.code }} de son ensemble pour la vendre seule ? L\'ensemble changera de produit.')">
+  <div class="actions"><form method="post" action="{{ url_for('stock.piece_detacher', code=piece.code) }}" data-confirmer="Sortir {{ piece.code }} de son ensemble pour la vendre seule ? L’ensemble changera de produit." data-confirmer-bouton="Sortir">
     <button type="submit" class="secondaire petit">{{ icone('ciseaux') }}Séparer pour la vendre seule</button></form></div></div>
 {% endif %}
 
@@ -109,7 +109,7 @@
       </form>
       <form class="carte-pied" method="post" action="{{ url_for('stock.piece_sortie', code=piece.code) }}" style="display:flex;gap:8px">
         <select name="statut" style="flex:1"><option value="vendue">Sortie : vendue (hors eBay)</option><option value="rebut">Sortie : rebut</option></select>
-        <button type="submit" class="discret" onclick="return confirm('Sortir {{ piece.code }} du stock ?')">Sortir</button>
+        <button type="submit" class="discret" data-confirmer="Sortir {{ piece.code }} du stock ?" data-confirmer-bouton="Sortir">Sortir</button>
       </form>
     </section>
     {% elif piece.statut in ('vendue', 'rebut') %}
@@ -117,7 +117,7 @@
       <div class="carte-tete"><h2>{{ icone('sortie') }}Sortie du stock</h2></div>
       <div class="carte-corps">
         {% if vente %}<p>Vendue sur eBay le {{ vente.vendue_le|date_fr }} — {{ vente.montant|euros }}{{ ' · ' ~ vente.acheteur if vente.acheteur }}</p>{% endif %}
-        <form method="post" action="{{ url_for('stock.piece_remettre', code=piece.code) }}"><button type="submit" class="secondaire" onclick="return confirm('Remettre {{ piece.code }} en stock ?')">{{ icone('retour') }}Remettre en stock</button></form>
+        <form method="post" action="{{ url_for('stock.piece_remettre', code=piece.code) }}"><button type="submit" class="secondaire" data-confirmer="Remettre {{ piece.code }} en stock ?" data-confirmer-bouton="Remettre en stock">{{ icone('retour') }}Remettre en stock</button></form>
       </div>
     </section>
     {% endif %}

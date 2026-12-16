@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from stock import atelier, create_app, db, produits, services
+from stock import atelier, create_app, db, migrations, produits, sauvegardes, services
 
 SOURCE = Path(__file__).parent / "fixtures" / "base_v030.db"
 
@@ -27,18 +27,15 @@ def test_migration_sans_perte(ancienne):
     app = create_app(ancienne, port=8765)
     app.config["TESTING"] = True
     conn = db.connecter(app.config["CHEMIN_DB"])
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == migrations.VERSION
     assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
 
-    # Copie de sécurité de l'ancienne base, intacte.
-    copies = list(ancienne.glob("stock-avant-v2-*.db"))
+    # Sauvegarde complète de l'ancienne base avant la mise à jour, intacte et restaurable.
+    copies = [x for x in sauvegardes.lister(ancienne) if x["type"] == "avant-maj"]
     assert len(copies) == 1
-    import sqlite3
-    copie = sqlite3.connect(copies[0])
-    assert copie.execute("PRAGMA user_version").fetchone()[0] == 0
-    assert copie.execute("SELECT COUNT(*) FROM pieces").fetchone()[0] == 4
-    copie.close()
+    v = sauvegardes.verifier_archive(copies[0]["chemin"])
+    assert v["ok"] and v["version"] == 0 and v["comptes"]["pieces"] == 4 and v["comptes"]["macs"] == 2
 
     compte = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
               for t in ("lots", "macs", "pieces", "bacs", "annonces", "photos", "ebay_annonces", "ebay_ventes")}
@@ -102,4 +99,4 @@ def test_migration_sans_perte(ancienne):
 
     # Redémarrer ne refait pas la migration ni une nouvelle copie.
     create_app(ancienne, port=8765)
-    assert len(list(ancienne.glob("stock-avant-v2-*.db"))) == 1
+    assert len([x for x in sauvegardes.lister(ancienne) if x["type"] == "avant-maj"]) == 1

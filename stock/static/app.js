@@ -200,6 +200,142 @@
     majDem(null);
   }
 
+
+  // ---------- Fenêtre de confirmation (remplace la boîte grise de Windows) ----------
+  // <form data-confirmer="Question ?" data-confirmer-bouton="Supprimer" [data-confirmer-detail="…"]>
+  // ou sur un bouton : <button data-confirmer="…">. Échap ou « Annuler » ferme sans rien faire.
+  var dialogue = null;
+  function fenetreConfirmation(question, bouton, detail, danger) {
+    return new Promise(function (resoudre) {
+      if (!dialogue) {
+        dialogue = document.createElement('div');
+        dialogue.className = 'voile-confirmation';
+        dialogue.innerHTML = '<div class="confirmation" role="alertdialog" aria-modal="true" aria-labelledby="confirmation-question">' +
+          '<p class="confirmation-question" id="confirmation-question"></p><p class="confirmation-detail"></p>' +
+          '<div class="confirmation-actions"><button type="button" class="discret" data-non>Annuler</button>' +
+          '<button type="button" data-oui></button></div></div>';
+        document.body.appendChild(dialogue);
+      }
+      dialogue.querySelector('.confirmation-question').textContent = question;
+      var d = dialogue.querySelector('.confirmation-detail');
+      d.textContent = detail || ''; d.hidden = !detail;
+      var oui = dialogue.querySelector('[data-oui]'), non = dialogue.querySelector('[data-non]');
+      oui.textContent = bouton || 'Confirmer';
+      oui.className = danger ? 'danger' : 'primaire';
+      var avantFocus = document.activeElement;
+      dialogue.classList.add('ouvert');
+      setTimeout(function () { (danger ? non : oui).focus(); }, 30);
+      var fermer = function (r) {
+        dialogue.classList.remove('ouvert');
+        oui.onclick = non.onclick = dialogue.onclick = null;
+        document.removeEventListener('keydown', clavier, true);
+        if (avantFocus && avantFocus.focus) { avantFocus.focus(); }
+        resoudre(r);
+      };
+      var clavier = function (e) {
+        if (e.key === 'Escape') { e.preventDefault(); fermer(false); }
+        if (e.key === 'Tab') { // le focus reste dans la fenêtre
+          e.preventDefault(); (document.activeElement === oui ? non : oui).focus();
+        }
+      };
+      document.addEventListener('keydown', clavier, true);
+      oui.onclick = function () { fermer(true); };
+      non.onclick = function () { fermer(false); };
+      dialogue.onclick = function (e) { if (e.target === dialogue) { fermer(false); } };
+    });
+  }
+  window.StockConfirmer = fenetreConfirmation;
+  var motsDanger = /supprim|retir|abandon|sortir|restaur|effac|annul|vider|détach/i;
+  function demander(el, suite) {
+    var q = el.getAttribute('data-confirmer');
+    var b = el.getAttribute('data-confirmer-bouton');
+    var danger = el.hasAttribute('data-confirmer-danger') || motsDanger.test(b || q);
+    fenetreConfirmation(q, b, el.getAttribute('data-confirmer-detail'), danger).then(function (ok) { if (ok) { suite(); } });
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-confirmer], input[type=submit][data-confirmer], a[data-confirmer]');
+    if (!b || b.dataset.confirme === '1') { return; }
+    e.preventDefault();
+    demander(b, function () {
+      if (b.tagName === 'A') { window.location.href = b.href; return; }
+      b.dataset.confirme = '1';
+      b.click();
+      setTimeout(function () { delete b.dataset.confirme; }, 0);
+    });
+  }, true);
+  document.addEventListener('submit', function (e) {
+    var f = e.target;
+    if (!f.matches('form[data-confirmer]') || f.dataset.confirme === '1') { return; }
+    e.preventDefault();
+    var envoyeur = e.submitter;
+    demander(f, function () {
+      f.dataset.confirme = '1';
+      if (envoyeur && envoyeur.name) { // garde le bouton qui a été cliqué (name/value)
+        var h = document.createElement('input'); h.type = 'hidden'; h.name = envoyeur.name; h.value = envoyeur.value; f.appendChild(h);
+      }
+      HTMLFormElement.prototype.submit.call(f);
+    });
+  }, true);
+
+  // ---------- Bouton occupé : pendant l'envoi, le bouton affiche ce qui se passe et ne peut pas être recliqué ----------
+  document.addEventListener('submit', function (e) {
+    if (e.defaultPrevented) { return; }
+    var f = e.target;
+    var b = e.submitter && e.submitter.hasAttribute('data-occupe') ? e.submitter : null;
+    if (!b && !e.submitter) { b = f.querySelector('button[data-occupe]:not([type=button])'); } // validation par Entrée
+    if (!b || f.target === '_blank') { return; }
+    var texte = b.getAttribute('data-occupe');
+    setTimeout(function () { // après l'envoi (sinon le bouton désactivé ne serait pas transmis)
+      b.disabled = true;
+      b.classList.add('en-cours');
+      if (texte) { b.setAttribute('data-texte-avant', b.innerHTML); b.innerHTML = '<span class="roue" aria-hidden="true"></span>' + texte; }
+    }, 0);
+  });
+  // Retour arrière du navigateur : on rend les boutons.
+  window.addEventListener('pageshow', function () {
+    document.querySelectorAll('button.en-cours').forEach(function (b) {
+      b.disabled = false; b.classList.remove('en-cours');
+      if (b.hasAttribute('data-texte-avant')) { b.innerHTML = b.getAttribute('data-texte-avant'); }
+    });
+  });
+
+  // ---------- Messages en haut de page : les succès disparaissent seuls, les erreurs restent ----------
+  document.querySelectorAll('.messages .message').forEach(function (m) {
+    var x = document.createElement('button');
+    x.type = 'button'; x.className = 'fermer-message'; x.setAttribute('aria-label', 'Fermer'); x.textContent = '×';
+    x.addEventListener('click', function () { m.remove(); });
+    m.appendChild(x);
+    if (/\b(ok|info)\b/.test(m.className)) { // durée selon la longueur du texte ; la souris dessus la retient
+      var survol = false;
+      m.addEventListener('mouseenter', function () { survol = true; });
+      m.addEventListener('mouseleave', function () { survol = false; });
+      var attendre = function () {
+        if (survol) { setTimeout(attendre, 1500); return; }
+        m.classList.add('disparait'); setTimeout(function () { m.remove(); }, 400);
+      };
+      setTimeout(attendre, Math.min(15000, 6000 + m.textContent.length * 50));
+    }
+  });
+
+  // ---------- Filtre instantané d'un tableau : <input data-filtre-tableau="#id-du-tableau"> ----------
+  document.querySelectorAll('[data-filtre-tableau]').forEach(function (champ) {
+    var tableau = document.querySelector(champ.getAttribute('data-filtre-tableau'));
+    if (!tableau) { return; }
+    var compte = document.querySelector('[data-compte-filtre="' + champ.getAttribute('data-filtre-tableau') + '"]');
+    var appliquer = function () {
+      var mots = champ.value.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').split(/\s+/).filter(Boolean);
+      var vus = 0;
+      tableau.querySelectorAll('tbody tr').forEach(function (tr) {
+        var t = tr.textContent.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+        var ok = mots.every(function (m) { return t.indexOf(m) >= 0; });
+        tr.hidden = !ok; if (ok) { vus++; }
+      });
+      if (compte) { compte.textContent = vus; }
+    };
+    champ.addEventListener('input', appliquer);
+    champ.addEventListener('keydown', function (e) { if (e.key === 'Escape') { champ.value = ''; appliquer(); } });
+  });
+
   // Lecteur USB (douchette) sur le PC : si rien n'a le focus, un scan rapide
   // suivi d'Entrée ouvre directement la fiche, depuis n'importe quelle page.
   // La touche « / » place le curseur dans la recherche.

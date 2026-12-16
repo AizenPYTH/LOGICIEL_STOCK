@@ -45,7 +45,7 @@
           Les couleurs proposées pour un Mac sont toujours celles de son modèle.</p>
         <p class="doux" style="margin-top:8px">Les numéros de carte mère (820-xxxxx) ne sont pas pré-remplis : renseignez-les depuis la fiche du modèle quand vous les lisez sur une carte.</p>
       </div>
-      <form class="carte-pied" method="post" onsubmit="return confirm('Recharger la référence Apple livrée ? Vos fiches modifiées sont conservées.')">
+      <form class="carte-pied" method="post" data-confirmer="Recharger la référence Apple livrée ? Vos fiches modifiées sont conservées." data-confirmer-bouton="Recharger">
         <input type="hidden" name="action" value="recharger"><button type="submit" class="discret petit">{{ icone('actualiser') }}Recharger la référence livrée</button>
       </form>
     </section>

@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete with context %}
+{% block titre %}Restaurer une sauvegarde{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.parametres') }}">Paramètres</a><span class="sep">/</span><a href="{{ url_for('stock.parametres_sauvegardes') }}">Sauvegardes</a><span class="sep">/</span><strong>Restaurer</strong>{% endblock %}
+{% block contenu %}
+{% call tete("Restaurer une sauvegarde", s.nom) %}{% endcall %}
+<div class="grille g2">
+  <section class="carte">
+    <div class="carte-tete"><h2>{{ icone('bouclier') }}Contrôle de l'archive</h2>
+      <span class="badge {{ 'ok' if verification.ok else 'danger' }}">{{ 'Archive valide' if verification.ok else 'Archive refusée' }}</span></div>
+    <div class="carte-corps">
+      {% for m in verification.messages %}<p>{{ m }}</p>{% endfor %}
+      <dl class="fiche">
+        <dt>Date</dt><dd>{{ s.date|date_fr }}</dd>
+        <dt>Type</dt><dd>{{ s.type_texte }}{% if s.note %} — {{ s.note }}{% endif %}</dd>
+        <dt>Logiciel</dt><dd>{{ ('version ' ~ s.logiciel) if s.logiciel else 'inconnu' }}</dd>
+      </dl>
+    </div>
+  </section>
+  <section class="carte">
+    <div class="carte-tete"><h2>{{ icone('couches') }}Ce qui va changer</h2></div>
+    <div class="tableau-conteneur"><table class="tableau compact">
+      <thead><tr><th></th><th class="droite">Aujourd'hui</th><th class="droite">Après restauration</th></tr></thead>
+      <tbody>
+      {% for t, nom in [('lots', 'Palettes'), ('macs', 'Mac'), ('pieces', 'Pièces'), ('produits', 'Produits'), ('annonces', 'Annonces'), ('ebay_ventes', 'Ventes eBay'), ('historique', "Lignes d'historique")] %}
+        {% set a, b = actuel.get(t), verification.comptes.get(t) %}
+        <tr class="{{ 'ligne-alerte' if a is not none and b is not none and b < a }}"><td>{{ nom }}</td><td class="droite">{{ a if a is not none else '—' }}</td><td class="droite"><strong>{{ b if b is not none else '—' }}</strong></td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </section>
+</div>
+{% if verification.ok %}
+<form method="post" class="carte zone-danger" style="margin-top:18px">
+  <div class="carte-corps formulaire">
+    <p><strong>Avant de remplacer quoi que ce soit, le logiciel sauvegarde l'état actuel</strong> (type « Avant restauration ») : vous pourrez revenir en arrière.</p>
+    <p class="doux">Le travail fait depuis le {{ s.date|date_fr }} disparaîtra des écrans (il restera dans la sauvegarde « Avant restauration »). Les photos récentes ne sont pas effacées.</p>
+    <label class="champ" style="max-width:320px"><span>Tapez <strong>RESTAURER</strong> pour confirmer</span><input type="text" name="confirmation" autocomplete="off" required class="mono"></label>
+  </div>
+  <div class="carte-pied" style="display:flex;gap:8px">
+    <button type="submit" class="danger" data-occupe="Restauration…">{{ icone('actualiser') }}Restaurer cette sauvegarde</button>
+    <a class="bouton discret" href="{{ url_for('stock.parametres_sauvegardes') }}">Annuler</a>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

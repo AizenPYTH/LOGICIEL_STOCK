@@ -75,7 +75,7 @@
   <span class="resume">{% if resume.erreurs %}<strong style="color:var(--danger)">{{ resume.erreurs }} erreur{{ 's' if resume.erreurs > 1 }}</strong> à corriger avant de créer les Mac.
     {% else %}<strong>{{ resume.macs }} Mac</strong> seront créés dans {{ lot.code }}.{% endif %}</span>
   <label class="case-ligne"><input type="checkbox" name="imprimer" value="1"><span>Imprimer les étiquettes MAC</span></label>
-  <button type="submit" name="action" value="annuler" class="discret" onclick="return confirm('Abandonner cet import ? Aucun Mac ne sera créé.')">Abandonner</button>
+  <button type="submit" name="action" value="annuler" class="discret" data-confirmer="Abandonner cet import ? Aucun Mac ne sera créé." data-confirmer-bouton="Abandonner">Abandonner</button>
   <button type="submit" name="action" value="valider" class="primaire" {{ 'disabled' if resume.erreurs or not resume.macs }}>{{ icone('valider') }}Créer les {{ resume.macs }} Mac</button>
 </div>
 </form>

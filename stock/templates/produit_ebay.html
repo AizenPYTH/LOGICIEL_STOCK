@@ -97,7 +97,7 @@
         {% if a.statut == 'publiee' %}
           <div class="actions" style="margin-top:8px">
             {% if a.quantite != produit.disponibles %}<button type="submit" name="action" value="quantite" class="secondaire" formnovalidate>{{ icone('actualiser') }}Envoyer la quantité ({{ produit.disponibles }})</button>{% endif %}
-            <button type="submit" name="action" value="retirer" class="danger" formnovalidate onclick="return confirm('Retirer cette annonce d\'eBay ?')">Retirer l'annonce</button></div>
+            <button type="submit" name="action" value="retirer" class="danger" formnovalidate data-confirmer="Retirer cette annonce d’eBay ?" data-confirmer-bouton="Retirer">Retirer l'annonce</button></div>
         {% endif %}
         {% if a.publie_le %}<p class="aide">Publiée le {{ a.publie_le|date_fr }}.</p>{% endif %}
       </div>

@@ -1,7 +1,6 @@
 """Accès à la base SQLite."""
 
 import sqlite3
-from datetime import datetime
 from pathlib import Path
 
 from . import migrations
@@ -38,30 +37,33 @@ def initialiser(chemin_db: Path) -> None:
     """Crée les tables si besoin et ajoute les valeurs par défaut."""
     conn = connecter(chemin_db)
     try:
-        copie_avant_migration(conn, chemin_db)
-        schema = (dossier_ressources() / "schema.sql").read_text(encoding="utf-8")
-        conn.executescript(schema)
-        conn.executemany(
-            "INSERT OR IGNORE INTO parametres (cle, valeur) VALUES (?, ?)",
-            list(PARAMETRES_PAR_DEFAUT.items()),
-        )
-        conn.commit()
-        # Nomenclature des pièces, base Apple, nouvelles tables : sans perte des données existantes
-        migrations.appliquer(conn)
+        mettre_a_niveau(conn, chemin_db)
     finally:
         conn.close()
 
 
+def mettre_a_niveau(conn: sqlite3.Connection, chemin_db: Path) -> None:
+    """Schéma, réglages par défaut et migrations (au démarrage, et après une restauration)."""
+    copie_avant_migration(conn, chemin_db)
+    schema = (dossier_ressources() / "schema.sql").read_text(encoding="utf-8")
+    conn.executescript(schema)
+    conn.executemany(
+        "INSERT OR IGNORE INTO parametres (cle, valeur) VALUES (?, ?)",
+        list(PARAMETRES_PAR_DEFAUT.items()),
+    )
+    conn.commit()
+    # Nomenclature des pièces, base Apple, nouvelles tables : sans perte des données existantes
+    migrations.appliquer(conn)
+
+
 def copie_avant_migration(conn: sqlite3.Connection, chemin_db: Path) -> Path | None:
-    """Base d'une ancienne version : copie complète à côté d'elle avant toute modification."""
+    """Base d'une ancienne version : sauvegarde complète (base + documents) avant toute modification,
+    rangée avec les autres sauvegardes (Paramètres → Sauvegardes) et restaurable."""
     version = conn.execute("PRAGMA user_version").fetchone()[0]
     existante = conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pieces'").fetchone()
     if not existante or version >= migrations.VERSION:
         return None
-    copie = Path(chemin_db).with_name(f"stock-avant-v{migrations.VERSION}-{datetime.now():%Y%m%d-%H%M%S}.db")
-    destination = sqlite3.connect(copie)
-    try:
-        conn.backup(destination)
-    finally:
-        destination.close()
-    return copie
+    from . import sauvegardes
+    info = sauvegardes.creer(conn, Path(chemin_db).parent, "avant-maj",
+                             note=f"avant la mise à jour de la base (version {version} → {migrations.VERSION})")
+    return info["chemin"]

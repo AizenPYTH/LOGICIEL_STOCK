@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete, onglets_parametres, vide with context %}
+{% block titre %}Sauvegardes et fiabilité{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.parametres') }}">Paramètres</a><span class="sep">/</span><strong>Sauvegardes &amp; fiabilité</strong>{% endblock %}
+{% block contenu %}
+{% call tete("Paramètres", "Imprimante d'étiquettes, téléphone Zebra, compte eBay et données.") %}{% endcall %}
+{{ onglets_parametres('sauvegardes') }}
+
+<div class="grille g4 kpis-sauvegarde">
+  <div class="carte kpi {{ 'accent' if not derniere }}">
+    <span class="kpi-titre">{{ icone('sauvegarde') }}Dernière sauvegarde</span>
+    <span class="kpi-valeur petit-kpi">{{ derniere.date|date_fr if derniere else 'aucune' }}</span>
+    <span class="kpi-sous">{{ derniere.type_texte if derniere else 'faites-en une maintenant' }}</span>
+  </div>
+  <div class="carte kpi">
+    <span class="kpi-titre">{{ icone('actualiser') }}Sauvegarde automatique</span>
+    <span class="kpi-valeur petit-kpi">{{ 'Activée' if p.sauvegarde_auto != '0' else 'Désactivée' }}</span>
+    <span class="kpi-sous">{% if p.sauvegarde_auto != '0' %}toutes les {{ p.sauvegarde_intervalle_heures or 6 }} h s'il y a du nouveau{% else %}à réactiver ci-dessous{% endif %}</span>
+  </div>
+  <div class="carte kpi">
+    <span class="kpi-titre">{{ icone('liste') }}Sauvegardes gardées</span>
+    <span class="kpi-valeur">{{ sauvegardes|length }}</span>
+    <span class="kpi-sous">{{ (sauvegardes|sum(attribute='taille') / 1048576)|round(1) }} Mo au total</span>
+  </div>
+  <div class="carte kpi">
+    <span class="kpi-titre">{{ icone('externe') }}Copie hors du PC</span>
+    <span class="kpi-valeur petit-kpi">{{ 'Oui' if p.sauvegarde_copie_dossier else 'Non' }}</span>
+    <span class="kpi-sous">{{ p.sauvegarde_copie_dossier or 'clé USB, OneDrive… recommandé' }}</span>
+  </div>
+</div>
+
+<div class="grille g-principal" style="margin-top:18px">
+  <div class="pile">
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('sauvegarde') }}Historique des sauvegardes</h2>
+        <form method="post" class="en-ligne" style="display:flex;gap:8px;align-items:center">
+          <input type="hidden" name="action" value="creer">
+          <input type="text" name="note" placeholder="Note (facultatif)" style="width:200px" aria-label="Note de la sauvegarde">
+          <button type="submit" class="primaire petit" data-occupe="Sauvegarde…">{{ icone('sauvegarde') }}Sauvegarder maintenant</button>
+        </form></div>
+      {% if sauvegardes %}
+      <div class="tableau-conteneur"><table class="tableau compact">
+        <thead><tr><th>Date</th><th>Type</th><th>Contenu</th><th class="droite">Taille</th><th></th></tr></thead>
+        <tbody>
+        {% for s in sauvegardes %}
+          <tr>
+            <td><strong>{{ s.date|date_fr }}</strong><div class="sous mono">{{ s.nom }}</div>{% if s.note %}<div class="sous">{{ s.note }}</div>{% endif %}</td>
+            <td><span class="badge {{ {'auto': 'gris', 'manuelle': 'ok', 'avant-restauration': 'attention', 'avant-maj': 'info', 'importee': 'violet'}.get(s.type, 'gris') }}">{{ s.type_texte }}</span>{% if s.logiciel %}<div class="sous">v{{ s.logiciel }}</div>{% endif %}</td>
+            <td class="petit">{% if s.comptes %}{{ s.comptes.macs or 0 }} Mac · {{ s.comptes.pieces or 0 }} pièces · {{ s.comptes.produits or 0 }} produits{% else %}<span class="tres-doux">—</span>{% endif %}
+              {% if s.integrite and s.integrite != 'ok' %}<span class="badge danger">base abîmée</span>{% endif %}</td>
+            <td class="droite petit">{{ (s.taille / 1048576)|round(1) }} Mo</td>
+            <td class="actions-ligne">
+              <a class="bouton discret petit" href="{{ url_for('stock.sauvegarde_telecharger', nom=s.nom) }}" title="Télécharger">{{ icone('telecharger') }}</a>
+              <form method="post" action="{{ url_for('stock.sauvegarde_verifier', nom=s.nom) }}" class="en-ligne"><button type="submit" class="discret petit" title="Vérifier l'archive">{{ icone('bouclier') }}</button></form>
+              <a class="bouton secondaire petit" href="{{ url_for('stock.sauvegarde_restaurer', nom=s.nom) }}">Restaurer…</a>
+              <form method="post" action="{{ url_for('stock.sauvegarde_supprimer', nom=s.nom) }}" class="en-ligne" data-confirmer="Supprimer définitivement la sauvegarde {{ s.nom }} ?" data-confirmer-bouton="Supprimer"><button type="submit" class="discret petit" title="Supprimer">{{ icone('corbeille') }}</button></form>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      {% else %}
+        {{ vide("Aucune sauvegarde pour l'instant", "Cliquez sur « Sauvegarder maintenant ». Ensuite, le logiciel en fait une tout seul.", "sauvegarde") }}
+      {% endif %}
+      <div class="carte-pied petit doux">Les photos ne sont pas recopiées dans chaque archive : elles sont copiées une seule fois dans <code>{{ dossier }}{{ '\\' if '\\' in (dossier|string) else '/' }}sauvegardes{{ '\\' if '\\' in (dossier|string) else '/' }}photos</code> et jamais effacées. La sauvegarde complète à emporter (avec toutes les photos) : <a href="{{ url_for('stock.sauvegarde') }}">télécharger l'archive complète</a>.</div>
+    </section>
+
+    <section class="carte" id="verification">
+      <div class="carte-tete"><h2>{{ icone('bouclier') }}Vérification de la base</h2>
+        <form method="post" class="en-ligne"><input type="hidden" name="action" value="verifier"><button type="submit" class="secondaire petit" data-occupe="Vérification…">{{ icone('bouclier') }}Vérifier maintenant</button></form></div>
+      {% if controles %}
+      <ul class="liste-controles">
+        {% for r in controles %}
+        <li class="controle {{ r.niveau }}">
+          <span class="pastille-controle">{{ icone('coche' if r.niveau == 'ok' else 'alerte') }}</span>
+          <div><strong>{{ r.titre }}</strong><div class="sous">{{ r.detail }}</div></div>
+          {% if r.reparable %}<form method="post" class="en-ligne"><input type="hidden" name="action" value="reparer"><input type="hidden" name="quoi" value="{{ r.reparable }}"><button type="submit" class="secondaire petit">Réparer</button></form>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="carte-corps"><p class="aide">Contrôle complet : fichier de la base, liens entre les tables, numérotation (aucun code en double possible), pièces sorties, réservations, regroupement, numéros de série, photos. Les réparations proposées n'effacent jamais rien.</p></div>
+      {% endif %}
+    </section>
+  </div>
+
+  <div class="pile">
+    <form method="post" class="carte">
+      <input type="hidden" name="action" value="reglages">
+      <div class="carte-tete"><h2>{{ icone('reglages') }}Sauvegarde automatique</h2></div>
+      <div class="carte-corps formulaire">
+        <label class="case-ligne"><input type="checkbox" name="sauvegarde_auto" value="1" {{ 'checked' if p.sauvegarde_auto != '0' }}><span><strong>Sauvegarder automatiquement</strong> — au démarrage, puis régulièrement, seulement s'il y a eu des changements</span></label>
+        <div class="ligne-champs">
+          <label class="champ"><span>Toutes les (heures)</span><input type="number" min="1" max="168" name="sauvegarde_intervalle_heures" value="{{ p.sauvegarde_intervalle_heures or 6 }}"></label>
+          <label class="champ"><span>Garder les N dernières</span><input type="number" min="3" max="500" name="sauvegarde_conserver" value="{{ p.sauvegarde_conserver or 30 }}"></label>
+        </div>
+        <label class="champ"><span>Copier aussi chaque sauvegarde dans ce dossier</span>
+          <input type="text" name="sauvegarde_copie_dossier" value="{{ p.sauvegarde_copie_dossier or '' }}" placeholder="ex. E:\Sauvegardes Stock ou C:\Users\…\OneDrive\Stock" class="mono"></label>
+        <p class="aide">Une clé USB ou un dossier synchronisé (OneDrive, Google Drive) protège aussi contre la panne ou le vol du PC. Les sauvegardes manuelles, d'avant restauration et d'avant mise à jour ne sont jamais supprimées automatiquement.</p>
+      </div>
+      <div class="carte-pied"><button type="submit" class="secondaire">{{ icone('valider') }}Enregistrer</button></div>
+    </form>
+
+    <form method="post" class="carte" enctype="multipart/form-data">
+      <input type="hidden" name="action" value="importer">
+      <div class="carte-tete"><h2>{{ icone('upload') }}Restaurer depuis une clé USB</h2></div>
+      <div class="carte-corps formulaire">
+        <label class="champ"><span>Archive de sauvegarde (.zip)</span><input type="file" name="archive" accept=".zip,application/zip"></label>
+        <p class="aide">L'archive est d'abord vérifiée puis ajoutée à l'historique ; rien n'est remplacé tant que vous n'avez pas cliqué sur « Restaurer… » et confirmé.</p>
+      </div>
+      <div class="carte-pied"><button type="submit" class="secondaire">{{ icone('upload') }}Vérifier et ajouter</button></div>
+    </form>
+
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('alerte') }}Journal des erreurs</h2><span class="doux petit">{{ journal_erreurs|length }} ligne(s)</span></div>
+      {% if erreurs_recentes %}
+      <ul class="liste-controles">{% for e in erreurs_recentes[:5] %}<li class="controle erreur"><span class="pastille-controle">{{ icone('alerte') }}</span><div><strong>Réf. {{ e.reference }}</strong> — {{ e.page }}<div class="sous">{{ e.quand|date_fr }} · {{ e.message }}</div></div></li>{% endfor %}</ul>
+      {% endif %}
+      {% if journal_erreurs %}
+        <pre class="journal-erreurs">{% for l in journal_erreurs[:60] %}{{ l }}
+{% endfor %}</pre>
+      {% else %}
+        <div class="carte-corps"><p class="doux">Aucune erreur notée. Les erreurs et avertissements sont gardés dans <code>erreurs.log</code> (dossier des données).</p></div>
+      {% endif %}
+    </section>
+
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('historique') }}Événements importants</h2></div>
+      {% if evenements %}
+      <ul class="journal-liste">{% for e in evenements %}<li><strong>{{ e.action }}</strong> <span class="doux">— {{ e.details or '' }}</span><div class="sous">{{ e.quand|date_fr }}{{ ' · ' ~ e.operateur if e.operateur }}</div></li>{% endfor %}</ul>
+      {% else %}<div class="carte-corps"><p class="doux">Sauvegardes, restaurations, réparations et changements de réglages apparaîtront ici.</p></div>{% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

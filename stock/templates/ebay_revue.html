@@ -65,7 +65,7 @@
   </table></div>
   <div class="barre-collante">
     <span class="resume">Les caractéristiques obligatoires d'eBay sont complétées à la publication avec les données enregistrées ; s'il en manque une, l'annonce passe en « Erreur » avec le nom du champ.</span>
-    <button type="submit" name="action" value="supprimer" class="discret" onclick="return confirm('Supprimer les brouillons cochés ?')">Supprimer</button>
+    <button type="submit" name="action" value="supprimer" class="discret" data-confirmer="Supprimer les brouillons cochés ?" data-confirmer-bouton="Supprimer">Supprimer</button>
     <button type="submit" name="action" value="enregistrer" class="secondaire">{{ icone('valider') }}Enregistrer</button>
     <button type="submit" name="action" value="publier" class="primaire" {{ 'disabled' if manque or publication.actif }}>{{ icone('publier') }}Publier la sélection</button>
   </div>

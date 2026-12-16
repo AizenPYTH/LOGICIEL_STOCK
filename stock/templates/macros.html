@@ -81,6 +81,7 @@
     <a href="{{ url_for('stock.parametres_zebra') }}" class="{{ 'actif' if actif == 'zebra' }}">{{ icone('telephone') }}Téléphone Zebra</a>
     <a href="{{ url_for('stock.parametres_ebay') }}" class="{{ 'actif' if actif == 'ebay' }}">{{ icone('ebay') }}eBay</a>
     <a href="{{ url_for('stock.parametres_donnees') }}" class="{{ 'actif' if actif == 'donnees' }}">{{ icone('sauvegarde') }}Pièces, grades &amp; données</a>
+    <a href="{{ url_for('stock.parametres_sauvegardes') }}" class="{{ 'actif' if actif == 'sauvegardes' }}">{{ icone('bouclier') }}Sauvegardes &amp; fiabilité</a>
     <a href="{{ url_for('stock.historique') }}" class="{{ 'actif' if actif == 'historique' }}">{{ icone('historique') }}Historique</a>
   </nav>
 {%- endmacro %}
@@ -91,7 +92,7 @@
       <div class="photo">
         <a href="{{ url_for(url_photo, photo_id=ph.id) }}" target="_blank"><img src="{{ url_for(url_photo, photo_id=ph.id) }}" alt="" loading="lazy"></a>
         {% if ph.legende %}<span class="legende">{{ ph.legende }}</span>{% endif %}
-        <form action="{{ url_for('stock.photo_supprimer', photo_id=ph.id) }}" method="post" onsubmit="return confirm('Supprimer cette photo ?')">
+        <form action="{{ url_for('stock.photo_supprimer', photo_id=ph.id) }}" method="post" data-confirmer="Supprimer cette photo ?" data-confirmer-bouton="Supprimer">
           <input type="hidden" name="retour" value="{{ request.full_path }}">
           <button type="submit" class="secondaire" title="Supprimer">{{ icone('corbeille') }}</button>
         </form>
