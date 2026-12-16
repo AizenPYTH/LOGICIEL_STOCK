@@ -32,8 +32,14 @@ _envois: dict[str, float] = {}
 _verrou_envois = threading.Lock()
 
 
+# Actions qui n'écrivent rien (aperçu, recalcul, ouverture d'un panneau) : jamais bloquées.
+ACTIONS_APERCU = ("actualiser", "apercu", "ouvrir:", "fermer:", "annuler:", "grouper", "verifier")
+
+
 def _empreinte_envoi() -> str | None:
     if request.method != "POST" or request.path.startswith("/api/") or request.path.endswith("/photos"):
+        return None
+    if (request.form.get("action") or "").startswith(ACTIONS_APERCU):
         return None
     if request.headers.get("X-Requested-With") or not (request.content_type or "").startswith(
             ("application/x-www-form-urlencoded", "multipart/form-data")):

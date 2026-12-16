@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete, vide with context %}
+{% block titre %}Modifier une pièce sur plusieurs Mac{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.demontage_liste') }}">Démontage</a><span class="sep">/</span><strong>Modifier une pièce sur plusieurs Mac</strong>{% endblock %}
+{% block contenu %}
+{% call tete("Modifier une pièce sur plusieurs Mac", "Mac déjà démontés : changez en une fois ce que devient une pièce (ou son grade). Les pièces existantes sont mises à jour, jamais recréées ; une pièce vendue ou réservée bloque son Mac.", surtitre="Démontage") %}{% endcall %}
+
+<form method="get" class="carte barre-filtres">
+  <label class="champ"><span>Palette</span>
+    <select name="lot"><option value="">toutes</option>{% for l in lots %}<option value="{{ l.code }}" {{ 'selected' if filtre.lot == l.code }}>{{ l.code }} — {{ l.fournisseur }}</option>{% endfor %}</select></label>
+  <label class="champ"><span>Référence</span><input type="text" name="reference" value="{{ filtre.reference }}" placeholder="A1466" style="width:110px"></label>
+  <button type="submit" class="secondaire">{{ icone('filtre') }}Afficher</button>
+  <span class="doux petit">{{ macs|length }} Mac démonté{{ 's' if macs|length > 1 }}</span>
+</form>
+
+<form method="post">
+  <input type="hidden" name="lot" value="{{ filtre.lot }}"><input type="hidden" name="reference" value="{{ filtre.reference }}">
+<div class="grille g-principal" style="margin-top:18px">
+  <section class="carte">
+    <div class="carte-tete"><h2>{{ icone('portable') }}Mac démontés</h2>
+      <input type="search" placeholder="Filtrer…" data-filtre-tableau="#table-macs" style="width:180px" aria-label="Filtrer les Mac"></div>
+    {% if macs %}
+    <div class="tableau-conteneur"><table class="tableau" id="table-macs">
+      <thead><tr><th class="case"><input type="checkbox" data-tout-cocher="cible" aria-label="Tout cocher" {{ 'checked' if choisis|length >= macs|length }}></th><th>Mac</th><th>Modèle</th><th>Palette</th><th class="droite">Pièces</th>{% if apercu %}<th>Effet</th>{% endif %}</tr></thead>
+      <tbody>
+      {% set effets = {} %}{% for r in apercu or [] %}{% set _ = effets.update({r.mac: r}) %}{% endfor %}
+      {% for m in macs %}
+        {% set r = effets.get(m.code) %}
+        <tr class="{{ 'ligne-erreur' if r and not r.ok }}">
+          <td class="case"><input type="checkbox" name="cible" value="{{ m.code }}" {{ 'checked' if m.code in choisis }}></td>
+          <td><a class="code" href="{{ url_for('stock.mac_demontage', code=m.code) }}">{{ m.code }}</a></td>
+          <td>{{ m.modele or m.reference or '?' }}<div class="sous">{{ m.couleur or '' }}</div></td>
+          <td class="code">{{ m.lot_code }}</td>
+          <td class="droite nombre">{{ m.nb_pieces }}</td>
+          {% if apercu %}<td class="petit">{% if r %}
+            {% if r.ok %}<span class="doux">{{ r.avant }}</span> → <strong>{{ r.apres }}</strong>
+              {% if r.crees %}<div class="sous">+ {{ r.crees|length }} pièce(s) créée(s){{ ' : ' ~ r.crees|join(', ') if fait }}</div>{% endif %}
+              {% if r.retirees %}<div class="sous">{{ r.retirees|length }} pièce(s) retirée(s) : {{ r.retirees|join(', ') }}</div>{% endif %}
+            {% else %}<span class="badge danger">{{ 'non modifié' if fait else 'bloqué' }}</span><div class="sous texte-danger">{{ r.erreur }}</div>{% endif %}
+          {% endif %}</td>{% endif %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}
+    <div class="carte-corps">{{ vide("Aucun Mac démonté", "Les Mac apparaissent ici une fois démontés.", "portable") }}</div>
+    {% endif %}
+  </section>
+
+  <div class="pile">
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('piece') }}La modification</h2></div>
+      <div class="carte-corps formulaire">
+        <label class="champ"><span>Pièce</span>
+          <select name="piece" required><option value="">choisir…</option>{% for t in types %}<option value="{{ t.code }}" {{ 'selected' if piece == t.code }}>{{ t.nom }}</option>{% endfor %}</select></label>
+        <label class="champ"><span>Devient</span>
+          <select name="decision"><option value="">inchangé</option>{% for k, v in DECISIONS.items() %}<option value="{{ k }}" {{ 'selected' if decision == k }}>{{ v }}</option>{% endfor %}</select></label>
+        <label class="champ"><span>Grade</span>
+          <select name="grade"><option value="">inchangé</option>{% for k in GRADES %}<option value="{{ k }}" {{ 'selected' if grade == k }}>{{ k }}</option>{% endfor %}</select></label>
+        <p class="aide">Une pièce défectueuse au diagnostic n'est jamais remise en vente par ici. Les nouvelles étiquettes partent à l'imprimante à la validation.</p>
+      </div>
+      <div class="carte-pied" style="display:flex;gap:8px;justify-content:flex-end">
+        <button type="submit" name="action" value="apercu" class="secondaire">{{ icone('recherche') }}Voir l'effet</button>
+        {% if apercu and not fait %}
+        <button type="submit" name="action" value="valider" class="primaire" data-occupe="Modification…"
+                data-confirmer="Modifier cette pièce sur {{ apercu|selectattr('ok')|list|length }} Mac ?"
+                data-confirmer-detail="{{ apercu|rejectattr('ok')|list|length }} Mac bloqué(s) ne seront pas touchés."
+                data-confirmer-bouton="Valider">{{ icone('valider') }}Valider</button>
+        {% endif %}
+      </div>
+    </section>
+    {% if fait %}<div class="encart info">{{ icone('info') }}<div>Modification enregistrée. Chaque Mac garde sa fiche de démontage, modifiable un par un.</div></div>{% endif %}
+  </div>
+</div>
+</form>
+{% endblock %}

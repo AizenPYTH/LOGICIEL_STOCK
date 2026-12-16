@@ -1,6 +1,7 @@
 """Accès à la base SQLite."""
 
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
 
 from . import migrations
@@ -31,6 +32,43 @@ def connecter(chemin_db: Path) -> sqlite3.Connection:
     conn.execute("PRAGMA journal_mode = WAL")
     conn.execute("PRAGMA busy_timeout = 15000")
     return conn
+
+
+@contextmanager
+def point_de_reprise(conn: sqlite3.Connection, nom: str = "etape"):
+    """Partie annulable d'une transaction : en cas d'erreur, seule cette partie est défaite, le reste attend
+    la validation (commit) ou l'annulation (rollback) de l'ensemble.
+
+    La transaction est ouverte si besoin : un SAVEPOINT pris hors transaction l'ouvrirait lui-même,
+    et sa libération validerait aussitôt sur le disque ce qui devait rester annulable.
+    """
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")  # verrou d'écriture pris d'emblée : attend son tour au lieu d'échouer
+    conn.execute(f"SAVEPOINT {nom}")
+    try:
+        yield
+    except BaseException:
+        conn.execute(f"ROLLBACK TO {nom}")
+        conn.execute(f"RELEASE {nom}")
+        raise
+    conn.execute(f"RELEASE {nom}")
+
+
+@contextmanager
+def simulation(conn: sqlite3.Connection):
+    """Tout ce qui est écrit dans le bloc est annulé à la sortie (aperçu exact avant de valider) ;
+    ce qui était en cours avant le bloc n'est pas touché."""
+    ouverte = conn.in_transaction
+    if not ouverte:
+        conn.execute("BEGIN IMMEDIATE")
+    conn.execute("SAVEPOINT simulation")
+    try:
+        yield
+    finally:
+        conn.execute("ROLLBACK TO simulation")
+        conn.execute("RELEASE simulation")
+        if not ouverte:
+            conn.rollback()  # libère aussi le verrou d'écriture
 
 
 def initialiser(chemin_db: Path) -> None:

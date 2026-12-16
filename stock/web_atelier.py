@@ -431,9 +431,19 @@ def demontage_liste():
     for m in a_demonter:
         cle = (m["reference"] or "?", m["modele_id"], m["processeur_id"], m["ram_go"], m["ssd_go"])
         groupes.setdefault(cle, []).append(m)
+    # Pour chaque configuration, un Mac identique déjà démonté peut servir de modèle tout de suite.
+    modeles = {}
+    for cle in groupes:
+        ref, modele_id, proc, ram, ssd = cle
+        r = c.execute("SELECT m.code FROM macs m WHERE m.reference IS ? AND m.modele_id IS ? AND m.processeur_id IS ?"
+                      " AND m.ram_go IS ? AND m.ssd_go IS ? AND EXISTS (SELECT 1 FROM demontages d WHERE d.mac_id = m.id)"
+                      " ORDER BY m.demonte_le DESC LIMIT 1", (None if ref == "?" else ref, modele_id, proc, ram, ssd)).fetchone()
+        if r:
+            modeles[cle] = r["code"]
+    configurations = sorted(groupes.items(), key=lambda kv: len(kv[1]), reverse=True)
     return render_template(
         "file_macs.html", etape="demontage", macs=a_demonter,
-        configurations=sorted(groupes.values(), key=len, reverse=True),
+        configurations=[{"macs": v, "modele": modeles.get(k)} for k, v in configurations],
         a_diagnostiquer=_file_macs("a_diagnostiquer"), gabarits=atelier.gabarits(c),
         faits=c.execute(SQL_MACS + " WHERE m.statut = 'demonte' ORDER BY m.demonte_le DESC LIMIT 12").fetchall(),
     )
@@ -507,22 +517,11 @@ def mac_gabarit(code):
     c = conn()
     m = _mac_ou_404(code)
     g = _ou_404(c.execute("SELECT * FROM gabarits WHERE id = ?", (request.form.get("gabarit", "0"),)).fetchone())
-    modele_d = json.loads(g["decisions"])
-    plan = atelier.plan_demontage(c, m)
-    prises: dict = {}
+    # Mêmes règles que le démontage en série : le diagnostic de ce Mac a le dernier mot.
+    plan, decisions, _ = atelier.decisions_masse(c, m, json.loads(g["decisions"]))
     for ligne in plan:
-        d = modele_d.get(ligne["code"])
-        if d and not ligne["verrouillee"]:
-            decision = d["decision"]
-            if ligne["etat"] == "defectueux" and decision in atelier.CREE_PIECE:
-                decision = "non_recupere"
-            elif ligne["etat"] == "absent" and decision in atelier.CREE_PIECE:
-                decision = "absent"
-            if decision == "ensemble" and prises.get(ligne["parent"] or "") not in ("vente", "interne"):
-                decision = "non_recupere" if ligne["code"] in atelier.FAIBLE_VALEUR else "vente"
-            ligne.update(decision=decision, grade=d.get("grade") or ligne["grade"],
-                         origine="inconnue" if d.get("origine") == "apple" else (d.get("origine") or "inconnue"))
-        prises[ligne["code"]] = ligne["decision"]
+        d = decisions[ligne["id"]]
+        ligne.update(decision=d["decision"], grade=d.get("grade") or ligne["grade"], origine=d.get("origine") or "inconnue")
     flash(f"Gabarit « {g['nom']} » appliqué au formulaire : vérifiez puis validez. Les pièces défectueuses au "
           "diagnostic restent non récupérées.", "ok")
     return render_template("demontage.html", mac=m, plan=plan, preuve="", **_contexte_demontage(c, m))
@@ -539,23 +538,42 @@ def piece_detacher(code):
 # Démontage en masse
 # --------------------------------------------------------------------------
 
-def _apercu_masse(c, macs, modele_decisions) -> list[dict]:
-    """Ce qui se passera sur chaque Mac : exceptions dues au diagnostic, avant de valider."""
-    lignes = []
-    for m in macs:
-        etats = atelier.etat_des_pieces(c, m["id"])
-        exceptions = []
-        for code, d in modele_decisions.items():
-            e = etats.get(code)
-            if e and d.get("decision") in atelier.CREE_PIECE and e["etat"] in ("defectueux", "absent"):
-                exceptions.append(f"{_nom_categorie(c, code)} {atelier.ETATS[e['etat']].lower()}")
-        lignes.append({"mac": m, "exceptions": exceptions, "diagnostique": m["diagnostic_le"] is not None})
-    return lignes
-
-
 def _nom_categorie(c, code):
     r = c.execute("SELECT nom FROM categories WHERE code = ?", (code,)).fetchone()
     return r["nom"] if r else code
+
+
+def _lire_perso(f, candidats_codes: set[str]) -> dict:
+    """Choix propres à certains Mac : gardés dans un champ caché, modifiés dans les Mac ouverts."""
+    try:
+        perso = json.loads(f.get("perso") or "{}")
+    except ValueError:
+        perso = {}
+    perso = {m: {k: v for k, v in d.items() if isinstance(v, dict)} for m, d in perso.items()
+             if m in candidats_codes and isinstance(d, dict)}
+    for mac in f.getlist("ouvert"):
+        if mac not in candidats_codes:
+            continue
+        propres = {}
+        prefixe = f"p_{mac}_"
+        for cle in f:
+            if cle.startswith(prefixe):
+                code = cle[len(prefixe):]
+                d, g = f.get(cle), f.get(f"pg_{mac}_{code}")
+                if d or g:
+                    propres[code] = {k: v for k, v in (("decision", d), ("grade", g)) if v}
+        if propres:
+            perso[mac] = propres
+        else:
+            perso.pop(mac, None)
+    return perso
+
+
+def _lignes_perso(c, mac, modele_decisions, perso_mac) -> list[dict]:
+    plan, decisions, _ = atelier.decisions_masse(c, mac, modele_decisions, perso_mac)
+    return [{"code": l["code"], "nom": l["nom"], "parent": l["parent"], "etat": l["etat"], "point": l["point"],
+             "decision": decisions[l["id"]]["decision"], "grade": decisions[l["id"]].get("grade"),
+             "verrouillee": l["verrouillee"], "perso": (perso_mac or {}).get(l["code"], {})} for l in plan]
 
 
 @bp.route("/demontage/masse", methods=["GET", "POST"])
@@ -565,6 +583,9 @@ def demontage_masse():
     gabarit = None
     if request.values.get("gabarit", "").isdigit():
         gabarit = c.execute("SELECT * FROM gabarits WHERE id = ?", (int(request.values["gabarit"]),)).fetchone()
+    if request.values.get("source") and not source:
+        flash(f"{request.values.get('source').upper()} : Mac introuvable.", "erreur")
+        return redirect(url_for("stock.demontage_liste"))
     if source:
         modele_decisions = atelier.decisions_du_mac(c, source["id"])
         if not modele_decisions:
@@ -590,44 +611,156 @@ def demontage_masse():
         ref = gabarit["reference"]
         candidats = c.execute(SQL_MACS + " WHERE m.statut IN ('a_diagnostiquer', 'diagnostique')"
                               + (" AND m.reference = ?" if ref else "") + " ORDER BY m.id", (ref,) if ref else ()).fetchall()
+    if source:
+        candidats = [m for m in candidats if m["code"] != source["code"]]
+    codes_candidats = {m["code"] for m in candidats}
 
-    # Décisions du modèle, modifiables avant d'appliquer
     categories = {r["code"]: r for r in c.execute("SELECT * FROM categories")}
+    f = request.form
+    perso: dict = {}
+    ouverts: list[str] = []
     if request.method == "POST":
-        f = request.form
+        # Choix du modèle, modifiables avant d'appliquer
         for code in list(modele_decisions):
             if f.get(f"decision_{code}"):
                 modele_decisions[code] = {"decision": f.get(f"decision_{code}"), "grade": f.get(f"grade_{code}") or None,
                                           "origine": f.get(f"origine_{code}") or "inconnue",
                                           "quantite": modele_decisions[code].get("quantite") or 1}
-        if f.get("action") == "appliquer":
-            choisis = set(f.getlist("cible"))
-            cibles = [m for m in candidats if m["code"] in choisis]
-            if not cibles:
-                flash("Cochez au moins un Mac.", "erreur")
-            else:
-                resultats, erreur = ecrire(lambda cx: atelier.appliquer_en_masse(
-                    cx, operateur(), modele_decisions, cibles, f.get("preuve_origine"), f.get("origine_confirmee") == "1"))
-                if not erreur:
-                    if f.get("nom_gabarit"):
-                        ecrire(lambda cx: cx.execute(
-                            "INSERT INTO gabarits (nom, reference, decisions, mac_source, cree_le, maj_le) VALUES (?, ?, ?, ?, ?, ?)",
-                            (f.get("nom_gabarit").strip(), source["reference"] if source else gabarit["reference"],
-                             json.dumps({k: {**v, "origine": "inconnue" if v.get("origine") == "apple" else v.get("origine")}
-                                         for k, v in modele_decisions.items()}),
-                             source["code"] if source else None, services.maintenant(), services.maintenant())),
-                               "Gabarit enregistré.")
-                    crees = sum(len(r["crees"]) for r in resultats)
-                    flash(f"{sum(1 for r in resultats if r['ok'])} Mac démonté(s), {crees} pièce(s) créée(s)"
-                          + (" — étiquettes envoyées à l'imprimante." if crees else "."), "ok")
-                    return render_template("demontage_resultat.html", resultats=resultats, source=source, gabarit=gabarit)
+        perso = _lire_perso(f, codes_candidats)
+        ouverts = [m for m in f.getlist("ouvert") if m in codes_candidats]
+        choisis = set(f.getlist("cible"))
+    else:
+        # Par défaut : les Mac diagnostiqués et pas encore démontés. Les autres se cochent à la main.
+        choisis = {m["code"] for m in candidats if m["diagnostic_le"] and not m["nb_pieces"]}
+    action = f.get("action", "")
+    if action.startswith("ouvrir:") and action[7:] in codes_candidats and action[7:] not in ouverts:
+        ouverts.append(action[7:])
+    elif action.startswith("fermer:"):
+        ouverts = [m for m in ouverts if m != action[7:]]
+    elif action.startswith("annuler:"):
+        perso.pop(action[8:], None)
+        ouverts = [m for m in ouverts if m != action[8:]]
+    elif action == "grouper":
+        piece, d, g = f.get("groupe_piece"), f.get("groupe_decision"), f.get("groupe_grade")
+        coches = [m for m in candidats if m["code"] in choisis]
+        if not piece or not (d or g):
+            flash("Choisissez la pièce et ce qu'elle devient (ou son grade).", "erreur")
+        elif not coches:
+            flash("Cochez les Mac concernés.", "erreur")
+        else:
+            for m in coches:
+                perso.setdefault(m["code"], {})[piece] = {k: v for k, v in (("decision", d), ("grade", g)) if v}
+            flash(f"{_nom_categorie(c, piece)} : choix appliqué à {len(coches)} Mac. Vérifiez l'aperçu puis validez.", "ok")
+
+    cibles = [m for m in candidats if m["code"] in choisis]
+    preuve, confirmee = f.get("preuve_origine"), f.get("origine_confirmee") == "1"
+    if action == "appliquer":
+        if not cibles:
+            flash("Cochez au moins un Mac.", "erreur")
+        else:
+            attendu = f.get("empreinte", "")
+
+            def valider(cx):
+                resultats = atelier.appliquer_en_masse(cx, operateur(), modele_decisions, cibles, preuve, confirmee,
+                                                       perso=perso, imprimer=False)
+                for r in resultats:
+                    r["details"] = atelier._details_crees(cx, r["crees"], set())
+                if atelier.empreinte_resultats(resultats) != attendu:
+                    raise services.ErreurMetier(
+                        "Quelque chose a changé depuis l'écran de contrôle (diagnostic, autre poste, choix modifié) : "
+                        "rien n'a été fait. Vérifiez le nouvel aperçu ci-dessous puis validez de nouveau.")
+                atelier._imprimer_nouvelles(cx, operateur(), [{"code": d["code"], "statut": d["statut"]}
+                                                               for r in resultats for d in r["details"]])
+                if f.get("nom_gabarit", "").strip():
+                    cx.execute("INSERT INTO gabarits (nom, reference, decisions, mac_source, cree_le, maj_le)"
+                               " VALUES (?, ?, ?, ?, ?, ?)",
+                               (f.get("nom_gabarit").strip(), source["reference"] if source else gabarit["reference"],
+                                json.dumps({k: {**v, "origine": "inconnue" if v.get("origine") == "apple" else v.get("origine")}
+                                            for k, v in modele_decisions.items()}),
+                                source["code"] if source else None, services.maintenant(), services.maintenant()))
+                if gabarit and f.get("maj_gabarit") == "1":
+                    cx.execute("UPDATE gabarits SET decisions = ?, maj_le = ? WHERE id = ?",
+                               (json.dumps({k: {**v, "origine": "inconnue" if v.get("origine") == "apple" else v.get("origine")}
+                                            for k, v in modele_decisions.items()}), services.maintenant(), gabarit["id"]))
+                return resultats
+            resultats, erreur = ecrire(valider)
+            if not erreur:
+                crees = sum(len(r["crees"]) for r in resultats)
+                flash(f"{sum(1 for r in resultats if r['ok'])} Mac démonté(s), {crees} pièce(s) créée(s)"
+                      + (" — étiquettes envoyées à l'imprimante." if crees else "."), "ok")
+                return render_template("demontage_resultat.html", resultats=resultats, source=source, gabarit=gabarit,
+                                       resumer_exceptions=atelier.resumer_exceptions)
+
+    simulation = atelier.simuler_en_masse(c, operateur(), modele_decisions, cibles, perso, preuve, confirmee) if cibles else None
+    par_mac = {r["mac"]: r for r in simulation["resultats"]} if simulation else {}
+    differences = atelier.differences_de_configuration(candidats, source)
     ordre = sorted(modele_decisions, key=lambda k: categories[k]["ordre"] if k in categories else 999)
+    pieces_groupees = [categories[k] for k in ordre if k in categories]
     return render_template(
         "demontage_masse.html", source=source, gabarit=gabarit, portee=portee, selection=",".join(selection),
         lignes=[{"code": k, "categorie": categories.get(k), **modele_decisions[k]} for k in ordre if k in categories],
-        apercu=_apercu_masse(c, candidats, modele_decisions),
+        candidats=candidats, choisis=choisis, simulation=simulation, par_mac=par_mac, differences=differences,
+        perso=perso, perso_json=json.dumps(perso, ensure_ascii=False), ouverts=ouverts,
+        editeurs={m["code"]: _lignes_perso(c, m, modele_decisions, perso.get(m["code"])) for m in candidats
+                  if m["code"] in ouverts},
+        pieces_groupees=pieces_groupees, preuve=preuve or "", confirmee=confirmee,
+        resumer_exceptions=atelier.resumer_exceptions,
+        nb_differents=sum(1 for m in cibles if differences.get(m["code"])),
+        nb_non_diag=sum(1 for m in cibles if not m["diagnostic_le"]),
         cibles_compte={p: len(atelier.macs_cibles(c, source, p)) for p in ("modele", "config", "lot")} if source else {},
     )
+
+
+# --------------------------------------------------------------------------
+# Modification groupée d'une pièce sur des Mac déjà démontés
+# --------------------------------------------------------------------------
+
+@bp.route("/demontage/modifier-piece", methods=["GET", "POST"])
+def demontage_modifier_piece():
+    c = conn()
+    v = request.values
+    filtre = {"lot": v.get("lot", ""), "reference": (v.get("reference") or "").strip().upper()}
+    sql = SQL_MACS + " WHERE EXISTS (SELECT 1 FROM demontages d WHERE d.mac_id = m.id)"
+    args: list = []
+    codes_demandes = [x.strip().upper() for x in ",".join(v.getlist("codes")).split(",") if x.strip()]
+    if filtre["lot"]:
+        sql += " AND l.code = ?"
+        args.append(filtre["lot"])
+    if filtre["reference"]:
+        sql += " AND m.reference = ?"
+        args.append(filtre["reference"])
+    if codes_demandes and not (filtre["lot"] or filtre["reference"]) and request.method == "GET":
+        sql += f" AND m.code IN ({','.join('?' * len(codes_demandes))})"
+        args += codes_demandes
+    macs = c.execute(sql + " ORDER BY m.id DESC LIMIT 400", args).fetchall()
+    choisis = set(v.getlist("cible")) if request.method == "POST" else set(codes_demandes or [m["code"] for m in macs])
+    cibles = [m for m in macs if m["code"] in choisis]
+    piece, decision, grade = v.get("piece", ""), v.get("decision", ""), v.get("grade", "")
+    types = c.execute("SELECT DISTINCT c.* FROM categories c JOIN demontages d ON d.categorie_id = c.id"
+                      " JOIN macs m ON m.id = d.mac_id ORDER BY c.ordre").fetchall()
+    apercu = None
+    if request.method == "POST" and v.get("action") in ("apercu", "valider"):
+        if not cibles:
+            flash("Cochez au moins un Mac.", "erreur")
+        elif not piece or not (decision or grade):
+            flash("Choisissez la pièce et ce qu'elle devient (ou son nouveau grade).", "erreur")
+        elif v.get("action") == "valider":
+            resultats, erreur = ecrire(lambda cx: atelier.modifier_piece_sur_macs(
+                cx, operateur(), cibles, piece, decision or None, grade or None),
+                lambda r: f"{_nom_categorie(c, piece)} modifiée sur {sum(1 for x in r if x['ok'])} Mac"
+                          + (f" — {sum(1 for x in r if not x['ok'])} Mac non modifié(s), voir le détail." if any(not x['ok'] for x in r) else "."))
+            if not erreur:
+                return render_template("demontage_modifier_piece.html", macs=macs, choisis=choisis, types=types,
+                                       piece=piece, decision=decision, grade=grade, filtre=filtre, apercu=resultats,
+                                       fait=True, lots=services.lots(c))
+        else:
+            try:
+                apercu = atelier.simuler(c, atelier.modifier_piece_sur_macs, operateur(), cibles, piece,
+                                         decision or None, grade or None, imprimer=False)
+            except services.ErreurMetier as e:
+                flash(str(e), "erreur")
+    return render_template("demontage_modifier_piece.html", macs=macs, choisis=choisis, types=types, piece=piece,
+                           decision=decision, grade=grade, filtre=filtre, apercu=apercu, fait=False, lots=services.lots(c))
 
 
 @bp.route("/gabarits/<int:gid>/supprimer", methods=["POST"])

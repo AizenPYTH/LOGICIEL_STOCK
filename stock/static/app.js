@@ -336,6 +336,34 @@
     champ.addEventListener('keydown', function (e) { if (e.key === 'Escape') { champ.value = ''; appliquer(); } });
   });
 
+
+  // ---------- Écran de contrôle : les chiffres se recalculent à chaque changement ----------
+  // <form data-auto-actualiser> : un choix modifié renvoie le formulaire avec action=actualiser (rien n'est écrit),
+  // et la page revient à la même hauteur. Les champs marqués data-sans-auto ne déclenchent rien.
+  var cleDefilement = 'defilement:' + window.location.pathname;
+  try {
+    var hauteur = sessionStorage.getItem(cleDefilement);
+    if (hauteur !== null) { sessionStorage.removeItem(cleDefilement); window.scrollTo(0, parseInt(hauteur, 10) || 0); }
+  } catch (e) { /* stockage indisponible */ }
+  document.querySelectorAll('form[data-auto-actualiser]').forEach(function (form) {
+    var garderHauteur = function () { try { sessionStorage.setItem(cleDefilement, String(window.scrollY)); } catch (e) { /* rien */ } };
+    form.addEventListener('submit', garderHauteur);
+    var minuterie = null;
+    form.addEventListener('change', function (e) {
+      var champ = e.target;
+      if (!champ.matches('select, input[type=checkbox], input[type=radio]') || champ.closest('[data-sans-auto]') ||
+          champ.hasAttribute('data-sans-auto') || /^groupe_/.test(champ.name || '')) { return; }
+      clearTimeout(minuterie);
+      minuterie = setTimeout(function () { // plusieurs cases cochées d'affilée : un seul envoi
+        var h = document.createElement('input'); h.type = 'hidden'; h.name = 'action'; h.value = 'actualiser';
+        form.appendChild(h);
+        garderHauteur();
+        form.classList.add('actualisation');
+        HTMLFormElement.prototype.submit.call(form);
+      }, 450);
+    });
+  });
+
   // Lecteur USB (douchette) sur le PC : si rien n'a le focus, un scan rapide
   // suivi d'Entrée ouvre directement la fiche, depuis n'importe quelle page.
   // La touche « / » place le curseur dans la recherche.

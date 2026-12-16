@@ -1,24 +1,50 @@
 {% extends "base.html" %}
 {% from "macros.html" import tete, badge, couleur, vide with context %}
-{% block titre %}Démontage en masse{% endblock %}
-{% block fil %}<a href="{{ url_for('stock.demontage_liste') }}">Démontage</a><span class="sep">/</span><strong>En masse</strong>{% endblock %}
+{% block titre %}Démontage en série{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.demontage_liste') }}">Démontage</a><span class="sep">/</span><strong>En série</strong>{% endblock %}
 {% block contenu %}
 {% if source %}
-  {% call tete("Appliquer le démontage de " ~ source.code, "Mêmes choix que " ~ source.code ~ " (" ~ (source.modele or source.reference or "?") ~ "), Mac par Mac, en respectant le diagnostic de chacun.", surtitre="Démontage en masse") %}
+  {% call tete("Démontage en série d'après " ~ source.code, "Mêmes choix que " ~ source.code ~ " (" ~ (source.modele or source.reference or "?") ~ "), Mac par Mac, en respectant le diagnostic de chacun. Rien n'est créé avant « Valider ».", surtitre="Écran de contrôle") %}
     <a class="bouton secondaire" href="{{ url_for('stock.mac_demontage', code=source.code) }}">{{ icone('retour') }}Revoir {{ source.code }}</a>
   {% endcall %}
 {% else %}
-  {% call tete("Gabarit « " ~ gabarit.nom ~ " »", "Appliqué Mac par Mac, en respectant le diagnostic de chacun.", surtitre="Démontage en masse") %}{% endcall %}
+  {% call tete("Gabarit « " ~ gabarit.nom ~ " »", "Appliqué Mac par Mac, en respectant le diagnostic de chacun. Rien n'est créé avant « Valider ».", surtitre="Écran de contrôle") %}{% endcall %}
 {% endif %}
 
-<form method="post">
+<form method="post" data-auto-actualiser>
   <input type="hidden" name="source" value="{{ source.code if source else '' }}">
   <input type="hidden" name="gabarit" value="{{ gabarit.id if gabarit else '' }}">
   <input type="hidden" name="portee" value="{{ portee }}">
   <input type="hidden" name="macs" value="{{ selection }}">
+  <input type="hidden" name="perso" value="{{ perso_json }}">
+  <input type="hidden" name="empreinte" value="{{ simulation.empreinte if simulation else '' }}">
+  {% for m in ouverts %}<input type="hidden" name="ouvert" value="{{ m }}">{% endfor %}
 
-<div class="grille g-principal">
-  <section class="carte">
+{# ---------- Le résumé : ce qui sera créé si l'on valide ---------- #}
+<div class="grille g4 controle-kpis">
+  <div class="carte kpi {{ 'accent' if simulation }}">
+    <span class="kpi-titre">{{ icone('portable') }}Mac à démonter</span>
+    <span class="kpi-valeur">{{ simulation.macs if simulation else 0 }}<small class="sur"> / {{ candidats|length }}</small></span>
+    <span class="kpi-sous">{% if simulation and simulation.erreurs %}<span class="texte-danger">{{ simulation.erreurs }} bloqué(s)</span>{% else %}cochés ci-dessous{% endif %}</span>
+  </div>
+  <div class="carte kpi">
+    <span class="kpi-titre">{{ icone('piece') }}Pièces et QR codes créés</span>
+    <span class="kpi-valeur">{{ simulation.pieces if simulation else 0 }}</span>
+    <span class="kpi-sous"><strong>{{ simulation.a_vendre if simulation else 0 }}</strong> étiquettes à imprimer (pièces à vendre)</span>
+  </div>
+  <div class="carte kpi">
+    <span class="kpi-titre">{{ icone('boite') }}Produits</span>
+    <span class="kpi-valeur">{{ (simulation.nouveaux_produits + simulation.produits_existants) if simulation else 0 }}</span>
+    <span class="kpi-sous">{% if simulation %}{{ simulation.nouveaux_produits }} nouveau{{ 'x' if simulation.nouveaux_produits > 1 }} · {{ simulation.produits_existants }} déjà en stock{% else %}—{% endif %}</span>
+  </div>
+  <div class="carte kpi {{ 'attention' if simulation and (simulation.exceptions or nb_differents or nb_non_diag) }}">
+    <span class="kpi-titre">{{ icone('alerte') }}À vérifier</span>
+    <span class="kpi-valeur">{{ simulation.exceptions if simulation else 0 }}</span>
+    <span class="kpi-sous">exception{{ 's' if simulation and simulation.exceptions > 1 }} · {{ nb_differents }} config. différente{{ 's' if nb_differents > 1 }} · {{ nb_non_diag }} sans diagnostic</span>
+  </div>
+</div>
+
+<section class="carte" style="margin-top:18px">
     <div class="carte-tete"><h2>{{ icone('portable') }}Mac concernés</h2>
       {% if source and portee != 'selection' %}
       <div class="actions">
@@ -28,68 +54,159 @@
       </div>
       {% endif %}
     </div>
-    {% if apercu %}
-    <div class="tableau-conteneur"><table class="tableau">
-      <thead><tr><th class="case"><input type="checkbox" checked data-tout-cocher="cible" aria-label="Tout cocher"></th><th>Mac</th><th>Modèle</th><th>Couleur</th><th>Palette</th><th>Exceptions (diagnostic)</th></tr></thead>
+    {% if candidats %}
+    <div class="tableau-conteneur"><table class="tableau tableau-controle">
+      <thead><tr><th class="case"><input type="checkbox" data-tout-cocher="cible" aria-label="Tout cocher" {{ 'checked' if choisis|length == candidats|length }}></th>
+        <th>Mac</th><th>Configuration</th><th class="droite">Pièces</th><th class="droite">À vendre</th><th class="col-exceptions">Exceptions</th><th></th></tr></thead>
       <tbody>
-      {% for a in apercu %}
-        {% set m = a.mac %}
-        <tr class="{{ 'ligne-attention' if a.exceptions or not a.diagnostique }}">
-          <td class="case"><input type="checkbox" name="cible" value="{{ m.code }}" checked></td>
-          <td><a class="code" href="{{ url_for('stock.mac', code=m.code) }}">{{ m.code }}</a><div class="sous">{{ STATUTS_MAC[m.statut] }}</div></td>
-          <td>{{ m.modele or m.reference or '?' }}<div class="sous">{{ m.processeur_nom or '' }}{{ ' · ' ~ m.ram_go ~ ' Go' if m.ram_go }}</div></td>
-          <td>{{ couleur(m.couleur) }}</td>
-          <td class="code">{{ m.lot_code }}</td>
-          <td>
-            {% if not a.diagnostique %}<span class="badge attention">pas diagnostiqué : pièces « non testées »</span>{% endif %}
-            {% for e in a.exceptions %}<span class="badge danger">{{ e }} → non récupéré</span> {% endfor %}
-            {% if a.diagnostique and not a.exceptions %}<span class="badge ok">aucune</span>{% endif %}
+      {% for m in candidats %}
+        {% set r = par_mac.get(m.code) %}
+        {% set diffs = differences.get(m.code, []) %}
+        {% set coche = m.code in choisis %}
+        <tr class="{{ 'ligne-erreur' if r and not r.ok else ('ligne-attention' if coche and (diffs or (r and r.exceptions) or not m.diagnostic_le)) }} {{ 'non-coche' if not coche }}">
+          <td class="case"><input type="checkbox" name="cible" value="{{ m.code }}" {{ 'checked' if coche }} aria-label="Démonter {{ m.code }}"></td>
+          <td><a class="code" href="{{ url_for('stock.mac', code=m.code) }}">{{ m.code }}</a>
+            <div class="sous">{{ m.lot_code }}{% if m.numero_serie %} · <span class="mono">{{ m.numero_serie }}</span>{% endif %}</div></td>
+          <td>{{ m.modele or m.reference or '?' }}<div class="sous">{{ m.processeur_nom or 'processeur ?' }}{{ ' · ' ~ m.ram_go ~ ' Go' if m.ram_go }}{{ ' · ' ~ m.ssd_go ~ ' Go' if m.ssd_go }} · {{ m.couleur or 'couleur ?' }}</div>
+            {% for d in diffs %}<span class="badge violet" title="D'autres produits seront créés pour ce Mac si nécessaire">{{ d }}</span> {% endfor %}
+            {% if not m.diagnostic_le %}<span class="badge attention">pas diagnostiqué : pièces « non testées »</span>{% endif %}
+            {% if m.nb_pieces %}<span class="badge info">déjà démonté ({{ m.nb_pieces }} pièces) : mis à jour, jamais en double</span>{% endif %}
+          </td>
+          {% if r %}
+            <td class="droite nombre">{{ r.crees|length }}</td>
+            <td class="droite nombre">{{ r.a_vendre }}</td>
+            <td>
+              {% if not r.ok %}<span class="badge danger">bloqué</span><div class="sous texte-danger">{{ r.erreur }}</div>{% endif %}
+              {% for g in resumer_exceptions(r.exceptions) %}<div class="exception {{ g.classe }}" title="{{ g.details|join('&#10;') }}"><span class="pastille-exc"></span><span><strong>{{ g.titre }}</strong> : {{ g.pieces|join(', ') }}</span></div>{% endfor %}
+              {% if perso.get(m.code) %}<span class="badge info">{{ perso[m.code]|length }} choix propre{{ 's' if perso[m.code]|length > 1 }} à ce Mac</span>{% endif %}
+              {% if r.ok and not r.exceptions and not perso.get(m.code) %}<span class="tres-doux">aucune</span>{% endif %}
+            </td>
+          {% else %}
+            <td class="droite tres-doux">—</td><td class="droite tres-doux">—</td>
+            <td class="tres-doux">{{ 'non coché : pas démonté' if not coche else '' }}</td>
+          {% endif %}
+          <td class="droite" style="white-space:nowrap">
+            {% if m.code in ouverts %}
+              <button type="submit" name="action" value="fermer:{{ m.code }}" class="discret petit">Fermer</button>
+            {% else %}
+              <button type="submit" name="action" value="ouvrir:{{ m.code }}" class="secondaire petit" title="Changer une pièce pour ce Mac seulement">Exceptions…</button>
+            {% endif %}
           </td>
         </tr>
+        {% if m.code in ouverts %}
+        <tr class="ligne-editeur"><td></td><td colspan="6">
+          <div class="editeur-mac">
+            <div class="editeur-tete"><strong>Choix propres à {{ m.code }}</strong>
+              <span class="doux petit">Laissez « comme le modèle » pour garder le choix commun. Une pièce défectueuse au diagnostic reste non récupérée : pour la garder malgré tout, ouvrez <a href="{{ url_for('stock.mac_demontage', code=m.code) }}">le démontage de ce Mac</a>.</span>
+              {% if perso.get(m.code) %}<button type="submit" name="action" value="annuler:{{ m.code }}" class="discret petit">Tout remettre comme le modèle</button>{% endif %}</div>
+            <table class="tableau compact">
+              <thead><tr><th>Pièce</th><th>Diagnostic</th><th>Résultat</th><th>Pour ce Mac</th><th>Grade</th></tr></thead>
+              <tbody>
+              {% for l in editeurs[m.code] %}
+                <tr class="{{ 'enfant-ligne' if l.parent }}">
+                  <td>{% if l.parent %}<span class="tres-doux">↳ </span>{% endif %}{{ l.nom }}</td>
+                  <td>{% if l.etat in ('defectueux', 'absent') %}<span class="badge {{ 'danger' if l.etat == 'defectueux' else 'attention' }}" title="{{ l.point or '' }}">{{ ETATS[l.etat] }}</span>{% elif l.etat == 'ok' %}<span class="badge ok">OK</span>{% else %}<span class="tres-doux petit">non testé</span>{% endif %}</td>
+                  <td class="petit">{{ DECISIONS[l.decision] }}{% if l.decision in ('vente', 'ensemble', 'interne') %} · {{ l.grade or '—' }}{% endif %}{% if l.verrouillee %} <span class="badge gris">vendue</span>{% endif %}</td>
+                  <td><select name="p_{{ m.code }}_{{ l.code }}" aria-label="{{ l.nom }} pour {{ m.code }}" {{ 'disabled' if l.verrouillee }}>
+                    <option value="">comme le modèle</option>
+                    {% for k, v in DECISIONS.items() if k != 'ensemble' or l.parent %}<option value="{{ k }}" {{ 'selected' if l.perso.decision == k }}>{{ v }}</option>{% endfor %}
+                  </select></td>
+                  <td><select name="pg_{{ m.code }}_{{ l.code }}" style="width:110px" aria-label="Grade" {{ 'disabled' if l.verrouillee }}>
+                    <option value="">comme le modèle</option>
+                    {% for k in GRADES %}<option value="{{ k }}" {{ 'selected' if l.perso.grade == k }}>{{ k }}</option>{% endfor %}
+                  </select></td>
+                </tr>
+              {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </td></tr>
+        {% endif %}
       {% endfor %}
       </tbody>
     </table></div>
+    <div class="carte-pied groupe-piece">
+      <span class="petit"><strong>Sur les Mac cochés :</strong></span>
+      <select name="groupe_piece" aria-label="Pièce">
+        <option value="">pièce…</option>
+        {% for cat in pieces_groupees %}<option value="{{ cat.code }}">{{ cat.nom }}</option>{% endfor %}
+      </select>
+      <select name="groupe_decision" aria-label="Devient">
+        <option value="">devient… (inchangé)</option>
+        {% for k, v in DECISIONS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}
+      </select>
+      <select name="groupe_grade" aria-label="Grade" style="width:120px">
+        <option value="">grade (inchangé)</option>
+        {% for k in GRADES %}<option value="{{ k }}">{{ k }}</option>{% endfor %}
+      </select>
+      <button type="submit" name="action" value="grouper" class="secondaire petit" data-sans-auto>{{ icone('couches') }}Appliquer aux Mac cochés</button>
+    </div>
     {% else %}
     <div class="carte-corps">{{ vide("Aucun Mac à traiter", "Aucun Mac non démonté ne correspond.", "portable") }}</div>
     {% endif %}
-  </section>
+</section>
 
-  <div class="pile">
+<div class="grille g-principal" style="margin-top:18px">
     <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('couches') }}Choix appliqués</h2></div>
-      <div class="tableau-conteneur"><table class="tableau compact">
+      <div class="carte-tete"><h2>{{ icone('couches') }}Choix communs</h2><span class="doux petit">appliqués à tous les Mac cochés, sauf exceptions</span></div>
+      <div class="tableau-conteneur"><table class="tableau compact choix-communs">
+        <thead><tr><th>Pièce</th><th>Devient</th><th>Grade</th><th>Origine</th></tr></thead>
         <tbody>
         {% for l in lignes %}
           <tr class="{{ 'enfant-ligne' if l.categorie.parent_code }}">
             <td>{% if l.categorie.parent_code %}<span class="tres-doux">↳ </span>{% endif %}{{ l.categorie.nom }}</td>
-            <td><select name="decision_{{ l.code }}">{% for k, v in DECISIONS.items() if k != 'ensemble' or l.categorie.parent_code %}<option value="{{ k }}" {{ 'selected' if l.decision == k }}>{{ v }}</option>{% endfor %}</select></td>
-            <td><select name="grade_{{ l.code }}" style="width:70px">{% for k in GRADES %}<option value="{{ k }}" {{ 'selected' if l.grade == k }}>{{ k }}</option>{% endfor %}</select></td>
-            <td><select name="origine_{{ l.code }}" data-origine style="width:130px">{% for k, v in ORIGINES.items() %}<option value="{{ k }}" {{ 'selected' if (l.origine or 'inconnue') == k }}>{{ v }}</option>{% endfor %}</select></td>
+            <td><select name="decision_{{ l.code }}" aria-label="{{ l.categorie.nom }}">{% for k, v in DECISIONS.items() if k != 'ensemble' or l.categorie.parent_code %}<option value="{{ k }}" {{ 'selected' if l.decision == k }}>{{ v }}</option>{% endfor %}</select></td>
+            <td><select name="grade_{{ l.code }}" style="width:76px" aria-label="Grade">{% for k in GRADES %}<option value="{{ k }}" {{ 'selected' if l.grade == k }}>{{ k }}</option>{% endfor %}</select></td>
+            <td><select name="origine_{{ l.code }}" data-origine style="width:170px" aria-label="Origine">{% for k, v in ORIGINES.items() %}<option value="{{ k }}" {{ 'selected' if (l.origine or 'inconnue') == k }}>{{ v }}</option>{% endfor %}</select></td>
           </tr>
         {% endfor %}
         </tbody>
       </table></div>
       <div class="carte-corps formulaire">
         <p class="aide">Une pièce défectueuse ou absente au diagnostic d'un Mac n'est jamais retenue, même si elle est « Vendre » ici.
-          Après l'application, chaque Mac reste modifiable un par un.</p>
+          Les chiffres se mettent à jour à chaque changement. Après validation, chaque Mac reste modifiable un par un.</p>
       </div>
     </section>
+  <div class="pile">
+  {% if simulation and simulation.par_piece %}
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('liste') }}Pièces créées, par type</h2><span class="doux petit">si vous validez maintenant</span></div>
+      <div class="tableau-conteneur"><table class="tableau compact">
+        <thead><tr><th>Pièce</th><th class="droite">À vendre</th><th class="droite">Dans un ensemble</th><th class="droite">Gardées</th></tr></thead>
+        <tbody>
+        {% for code, x in simulation.par_piece.items() %}
+          <tr><td>{{ x.nom }}</td><td class="droite nombre">{{ x.vente or '' }}</td><td class="droite nombre doux">{{ x.ensemble or '' }}</td><td class="droite nombre doux">{{ x.interne or '' }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+    </section>
+    {% endif %}
     <section class="carte">
       <div class="carte-tete"><h2>{{ icone('bouclier') }}Origine Apple</h2></div>
       <div class="carte-corps formulaire">
-        <label class="case-ligne"><input type="checkbox" name="origine_confirmee" value="1"><span>J'ai vérifié <strong>chaque</strong> Mac coché : origine Apple constatée</span></label>
-        <label class="champ"><span>Preuve</span><input type="text" name="preuve_origine" placeholder="Ex. : Mac jamais ouverts, scellés d'origine"></label>
+        <label class="case-ligne"><input type="checkbox" name="origine_confirmee" value="1" {{ 'checked' if confirmee }}><span>J'ai vérifié <strong>chaque</strong> Mac coché : origine Apple constatée</span></label>
+        <label class="champ"><span>Preuve</span><input type="text" name="preuve_origine" value="{{ preuve }}" placeholder="Ex. : Mac jamais ouverts, scellés d'origine" data-sans-auto></label>
         <p class="aide">Sans cette confirmation, les pièces « Original Apple » sont enregistrées en « Origine inconnue ».</p>
+      </div>
+    </section>
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('etoile') }}Gabarit</h2></div>
+      <div class="carte-corps formulaire">
+        <label class="champ"><span>Enregistrer ces choix sous le nom</span><input type="text" name="nom_gabarit" placeholder="Ex. : A1466 complet grade B" data-sans-auto></label>
+        {% if gabarit %}<label class="case-ligne"><input type="checkbox" name="maj_gabarit" value="1" data-sans-auto><span>Mettre à jour le gabarit « {{ gabarit.nom }} » avec les choix communs ci-dessus</span></label>{% endif %}
       </div>
     </section>
   </div>
 </div>
 
 <div class="barre-collante">
-  <span class="resume">Les étiquettes de toutes les pièces créées sortent automatiquement de l'imprimante.</span>
-  <input type="text" name="nom_gabarit" placeholder="Enregistrer ces choix comme gabarit…" style="max-width:240px">
-  <button type="submit" name="action" value="actualiser" class="secondaire">{{ icone('actualiser') }}Actualiser l'aperçu</button>
-  <button type="submit" name="action" value="appliquer" class="primaire" {{ 'disabled' if not apercu }}>{{ icone('couches') }}Démonter les Mac cochés</button>
+  <span class="resume">{% if simulation %}<strong>{{ simulation.macs }} Mac</strong> → <strong>{{ simulation.pieces }} pièces</strong> dont {{ simulation.a_vendre }} à vendre{% if simulation.exceptions %} · {{ simulation.exceptions }} exception{{ 's' if simulation.exceptions > 1 }}{% endif %}{% else %}Cochez des Mac pour voir ce qui sera créé.{% endif %}</span>
+  <button type="submit" name="action" value="actualiser" class="secondaire">{{ icone('actualiser') }}Actualiser</button>
+  <button type="submit" name="action" value="appliquer" class="primaire" {{ 'disabled' if not simulation or not simulation.macs }}
+          data-occupe="Démontage en cours…"
+          data-confirmer="Démonter {{ simulation.macs if simulation else 0 }} Mac et créer {{ simulation.pieces if simulation else 0 }} pièces ?"
+          data-confirmer-detail="{{ simulation.a_vendre if simulation else 0 }} étiquettes partiront à l'imprimante.{% if simulation and simulation.exceptions %} {{ simulation.exceptions }} exception(s) dues au diagnostic ou à vos choix sont prises en compte.{% endif %} Si quelque chose a changé depuis cet aperçu, rien ne sera fait."
+          data-confirmer-bouton="Valider le démontage">{{ icone('valider') }}Valider le démontage</button>
 </div>
 </form>
 {% endblock %}

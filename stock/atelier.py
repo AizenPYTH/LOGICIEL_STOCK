@@ -11,7 +11,7 @@ import json
 import re
 import sqlite3
 
-from . import apple, produits
+from . import apple, db, produits
 from .services import (ErreurMetier, _entier, _texte, journaliser, maintenant, parametres, prochain_numero)
 
 ETATS = {"ok": "Fonctionnel", "defectueux": "Défectueux", "absent": "Absent", "non_teste": "Non testé"}
@@ -223,7 +223,8 @@ def plan_demontage(conn, mac) -> list[dict]:
     etats = etat_des_pieces(conn, mac["id"])
     deja = {r["categorie_id"]: r for r in conn.execute("SELECT * FROM demontages WHERE mac_id = ?", (mac["id"],))}
     pieces: dict[int, list] = {}
-    for p in conn.execute("SELECT p.*, pr.code AS produit_code FROM pieces p LEFT JOIN produits pr ON pr.groupe_id = p.groupe_id"
+    for p in conn.execute("SELECT p.*, pr.code AS produit_code, par.statut AS parent_statut FROM pieces p"
+                          " LEFT JOIN produits pr ON pr.groupe_id = p.groupe_id LEFT JOIN pieces par ON par.id = p.parent_id"
                           " WHERE p.mac_id = ? AND p.statut != 'rebut' ORDER BY p.id", (mac["id"],)):
         pieces.setdefault(p["categorie_id"], []).append(p)
     grade_defaut = parametres(conn).get("grade_par_defaut") or "B"
@@ -246,7 +247,8 @@ def plan_demontage(conn, mac) -> list[dict]:
             "commentaire": info["commentaire"] if info else None,
             "decision": decision, "grade": grade, "origine": origine, "quantite": quantite or 1, "note": note,
             "pieces": existantes, "enregistre": r is not None,
-            "verrouillee": any(p["statut"] in ("reservee", "vendue") for p in existantes),
+            "verrouillee": any(p["statut"] in ("reservee", "vendue")
+                               or (p["statut"] == "integree" and p["parent_statut"] in ("reservee", "vendue")) for p in existantes),
         })
     return plan
 
@@ -306,6 +308,18 @@ def appliquer_demontage(conn, operateur, mac, decisions: dict, preuve_origine: s
         parent_id = pieces_parent.get(c["parent_code"]) if decision == "ensemble" else None
         for i, p in enumerate(existantes):
             verrou = p["statut"] in ("reservee", "vendue")
+            ensemble_parti = None
+            if p["parent_id"] and p["statut"] == "integree":
+                par = conn.execute("SELECT code, statut FROM pieces WHERE id = ?", (p["parent_id"],)).fetchone()
+                if par and par["statut"] in ("reservee", "vendue"):
+                    ensemble_parti = par["code"]
+            if ensemble_parti:
+                # Partie (ou réservée) avec son ensemble : elle n'en sort plus, et rien ne change sur sa fiche.
+                if i >= cible or decision != "ensemble":
+                    raise ErreurMetier(f"{p['code']} est dans l'ensemble {ensemble_parti}, déjà vendu ou réservé :"
+                                       " elle ne peut plus en sortir.")
+                touchees.append(p["id"])
+                continue
             if i >= cible:
                 if verrou:
                     raise ErreurMetier(f"{p['code']} est {'vendue' if p['statut'] == 'vendue' else 'réservée pour une vente'} :"
@@ -315,9 +329,17 @@ def appliquer_demontage(conn, operateur, mac, decisions: dict, preuve_origine: s
                 journaliser(conn, operateur, p["code"], "Retirée", f"Démontage de {mac['code']} modifié : {DECISIONS[decision]}")
                 retirees.append(p["code"])
                 continue
-            nouveau_statut = p["statut"] if verrou else statut
-            if verrou and (statut != "en_stock"):
-                raise ErreurMetier(f"{p['code']} est déjà vendue ou réservée : elle doit rester « à vendre ».")
+            if verrou:
+                # Vendue ou réservée : la fiche ne bouge plus (grade, origine, produit), quoi qu'on refasse sur le Mac.
+                if p["parent_id"] and decision != "ensemble":
+                    raise ErreurMetier(f"{p['code']} est partie avec son ensemble : elle ne peut plus en sortir.")
+                if not p["parent_id"] and statut != "en_stock":
+                    raise ErreurMetier(f"{p['code']} est déjà vendue ou réservée : elle doit rester « à vendre ».")
+                touchees.append(p["id"])
+                if i == 0 and not c["parent_code"]:
+                    pieces_parent[c["code"]] = p["id"]  # ses composants restent dedans
+                continue
+            nouveau_statut = statut
             preuve_piece = preuve if origine == "apple" else None
             if origine == "apple" and not preuve_piece:
                 preuve_piece = p["preuve_origine"]
@@ -469,67 +491,287 @@ def macs_cibles(conn, mac, portee: str) -> list[sqlite3.Row]:
     return conn.execute(base + " AND m.reference = ? ORDER BY m.id", (mac["id"], mac["reference"])).fetchall()
 
 
+def decisions_masse(conn, mac, modele_decisions: dict[str, dict], perso: dict | None = None,
+                    preuve_origine: str | None = None, origine_confirmee: bool = False):
+    """Décisions d'un Mac en démontage en série : le modèle, puis les choix propres à ce Mac (perso),
+    puis les garde-fous du diagnostic, qui ont toujours le dernier mot.
+
+    Renvoie (plan, {categorie_id: décision}, [(pièce, explication)]).
+    """
+    perso = perso or {}
+    exceptions = []
+    decisions = {}
+    plan = plan_demontage(conn, mac)
+    codes_plan = {ligne["code"] for ligne in plan}
+    par_code = {c["code"]: c["nom"] for c in conn.execute("SELECT code, nom FROM categories")}
+    for code in modele_decisions:
+        if code not in codes_plan and modele_decisions[code].get("decision") in CREE_PIECE:
+            exceptions.append((par_code.get(code, code), "n'existe pas sur ce modèle : ignorée"))
+    prises: dict[str, str] = {}
+    for ligne in plan:
+        modele_d = modele_decisions.get(ligne["code"])
+        if modele_d is None:
+            d = {"decision": decision_par_defaut(ligne["categorie"], ligne["etat"], prises.get(ligne["parent"] or "")),
+                 "grade": ligne["grade"], "origine": "inconnue", "quantite": 1}
+        else:
+            d = dict(modele_d)
+        propre = perso.get(ligne["code"]) or {}
+        if propre.get("decision") in DECISIONS:
+            d["decision"] = propre["decision"]
+        if propre.get("grade") in produits.GRADES:
+            d["grade"] = propre["grade"]
+        if ligne["etat"] == "defectueux" and d["decision"] in CREE_PIECE:
+            exceptions.append((ligne["nom"], f"défectueux au diagnostic ({ligne['point']}) : non récupéré"
+                               + (" — pour le garder malgré tout, ouvrez le démontage de ce Mac" if propre else "")))
+            d["decision"] = "non_recupere"
+        elif ligne["etat"] == "absent" and d["decision"] in CREE_PIECE:
+            exceptions.append((ligne["nom"], "absent au diagnostic"))
+            d["decision"] = "absent"
+        if d.get("origine") == "apple" and not (origine_confirmee and _texte(preuve_origine)):
+            d["origine"] = "inconnue"
+        if d["decision"] == "ensemble" and prises.get(ligne["parent"] or "") not in ("vente", "interne"):
+            d["decision"] = "non_recupere" if ligne["code"] in FAIBLE_VALEUR else "vente"
+            exceptions.append((ligne["nom"], "son ensemble n'est pas gardé entier : vendue séparément"
+                               if d["decision"] == "vente" else "son ensemble n'est pas gardé entier"))
+        if ligne["verrouillee"]:
+            d["decision"] = ligne["decision"]  # pièce déjà vendue ou réservée : on ne touche pas
+        prises[ligne["code"]] = d["decision"]
+        decisions[ligne["id"]] = d
+    return plan, decisions, exceptions
+
+
 def appliquer_en_masse(conn, operateur, modele_decisions: dict[str, dict], macs: list, preuve_origine: str | None = None,
-                       origine_confirmee: bool = False) -> list[dict]:
+                       origine_confirmee: bool = False, perso: dict | None = None, imprimer: bool = True) -> list[dict]:
     """Applique les mêmes décisions à plusieurs Mac, en respectant le diagnostic de chacun.
 
     - pièce défectueuse au diagnostic -> non récupérée (signalée comme exception) ;
     - pièce absente -> absente ; pièce inexistante sur ce modèle -> ignorée ;
+    - perso : {code du Mac: {code de pièce: {decision, grade}}} — exceptions voulues par l'utilisateur ;
     - « Original Apple » seulement si l'utilisateur confirme avoir vérifié chaque Mac (preuve écrite).
     Chaque Mac est traité à part : une erreur sur l'un n'empêche pas les autres.
+    Un Mac déjà démonté est mis à jour, jamais démonté une deuxième fois (aucune pièce en double).
     """
     resultats = []
     from .services import mac_par_code
+    perso = perso or {}
     for m in macs:
         mac = mac_par_code(conn, m["code"])
-        exceptions = []
-        decisions = {}
-        plan = plan_demontage(conn, mac)
-        codes_plan = {ligne["code"] for ligne in plan}
-        for code in modele_decisions:
-            if code not in codes_plan:
-                exceptions.append((code, "n'existe pas sur ce modèle"))
-        prises: dict[str, str] = {}
-        for ligne in plan:
-            modele_d = modele_decisions.get(ligne["code"])
-            if modele_d is None:
-                d = {"decision": decision_par_defaut(ligne["categorie"], ligne["etat"], prises.get(ligne["parent"] or "")),
-                     "grade": ligne["grade"], "origine": "inconnue", "quantite": 1}
-            else:
-                d = dict(modele_d)
-                if ligne["etat"] == "defectueux" and d["decision"] in CREE_PIECE:
-                    exceptions.append((ligne["nom"], f"défectueux au diagnostic ({ligne['point']}) : non récupéré"))
-                    d["decision"] = "non_recupere"
-                elif ligne["etat"] == "absent" and d["decision"] in CREE_PIECE:
-                    exceptions.append((ligne["nom"], "absent au diagnostic"))
-                    d["decision"] = "absent"
-                if d.get("origine") == "apple" and not (origine_confirmee and _texte(preuve_origine)):
-                    d["origine"] = "inconnue"
-            if d["decision"] == "ensemble" and prises.get(ligne["parent"] or "") not in ("vente", "interne"):
-                d["decision"] = "non_recupere" if ligne["code"] in FAIBLE_VALEUR else "vente"
-                exceptions.append((ligne["nom"], "son ensemble n'est pas gardé entier : vendue séparément"
-                                   if d["decision"] == "vente" else "son ensemble n'est pas gardé entier"))
-            if ligne["verrouillee"]:
-                d["decision"] = ligne["decision"]  # pièce déjà vendue : on ne touche pas
-            prises[ligne["code"]] = d["decision"]
-            decisions[ligne["id"]] = d
-        conn.execute("SAVEPOINT masse")
+        deja = conn.execute("SELECT COUNT(*) FROM pieces WHERE mac_id = ? AND statut != 'rebut'", (mac["id"],)).fetchone()[0]
+        _, decisions, exceptions = decisions_masse(conn, mac, modele_decisions, perso.get(mac["code"]),
+                                                   preuve_origine, origine_confirmee)
         try:
-            r = appliquer_demontage(conn, operateur, mac, decisions,
-                                    preuve_origine=preuve_origine if origine_confirmee else None)
-            conn.execute("RELEASE masse")
+            with db.point_de_reprise(conn, "masse"):
+                r = appliquer_demontage(conn, operateur, mac, decisions,
+                                        preuve_origine=preuve_origine if origine_confirmee else None, imprimer=imprimer)
             resultats.append({"mac": mac["code"], "ok": True, "crees": r["crees"], "a_vendre": r["a_vendre"],
-                              "exceptions": exceptions})
+                              "retirees": r["retirees"], "exceptions": exceptions, "deja": deja})
         except ErreurMetier as e:
-            conn.execute("ROLLBACK TO masse")
-            conn.execute("RELEASE masse")
             resultats.append({"mac": mac["code"], "ok": False, "erreur": str(e), "crees": [], "a_vendre": 0,
-                              "exceptions": exceptions})
+                              "retirees": [], "exceptions": exceptions, "deja": deja})
     ok = [r for r in resultats if r["ok"]]
     if ok:
         journaliser(conn, operateur, ok[0]["mac"], "Démontage en masse",
                     f"{len(ok)} Mac, {sum(len(r['crees']) for r in ok)} pièce(s) créée(s)")
     return resultats
+
+
+_FAMILLES_EXCEPTIONS = [
+    ("défectueux au diagnostic", "danger", "Non récupéré, défectueux au diagnostic"),
+    ("absent au diagnostic", "attention", "Absent au diagnostic"),
+    ("vendue séparément", "info", "Vendu séparément (son ensemble n'est pas gardé entier)"),
+    ("son ensemble n'est pas gardé entier", "gris", "Non récupéré (son ensemble n'est pas gardé entier)"),
+    ("n'existe pas sur ce modèle", "gris", "N'existe pas sur ce modèle"),
+]
+
+
+def resumer_exceptions(exceptions: list[tuple[str, str]]) -> list[dict]:
+    """Exceptions d'un Mac regroupées par raison, pour un écran de contrôle lisible :
+    « Non récupéré, défectueux au diagnostic : Écran complet, Dalle LCD »."""
+    groupes: dict[str, dict] = {}
+    for nom, texte in exceptions:
+        for motif, classe, titre in _FAMILLES_EXCEPTIONS:
+            if motif in texte:
+                break
+        else:
+            classe, titre = "gris", texte
+        g = groupes.setdefault(titre, {"classe": classe, "titre": titre, "pieces": [], "details": []})
+        g["pieces"].append(nom)
+        g["details"].append(f"{nom} : {texte}")
+    ordre = {c: i for i, c in enumerate(["danger", "attention", "info", "gris"])}
+    return sorted(groupes.values(), key=lambda g: ordre.get(g["classe"], 9))
+
+
+def _details_crees(conn, codes: list[str], produits_avant: set[int]) -> list[dict]:
+    if not codes:
+        return []
+    lignes = conn.execute(
+        "SELECT p.code, p.statut, p.grade, c.nom AS categorie, c.code AS categorie_code, c.ordre, pr.id AS produit_id,"
+        " pr.code AS produit_code, g.libelle FROM pieces p JOIN categories c ON c.id = p.categorie_id"
+        " LEFT JOIN produits pr ON pr.groupe_id = p.groupe_id LEFT JOIN groupes g ON g.id = p.groupe_id"
+        f" WHERE p.code IN ({','.join('?' * len(codes))}) ORDER BY c.ordre, p.id", codes).fetchall()
+    return [{"code": r["code"], "statut": r["statut"], "grade": r["grade"], "categorie": r["categorie"],
+             "categorie_code": r["categorie_code"], "libelle": r["libelle"],
+             "produit": r["produit_code"] if r["produit_id"] in produits_avant else None,
+             "produit_nouveau": r["produit_id"] is not None and r["produit_id"] not in produits_avant} for r in lignes]
+
+
+def simuler_en_masse(conn, operateur, modele_decisions: dict[str, dict], macs: list, perso: dict | None = None,
+                     preuve_origine: str | None = None, origine_confirmee: bool = False) -> dict:
+    """Écran de contrôle : fait réellement le démontage en série… puis l'annule entièrement.
+
+    Ce qui est affiché avant de valider est donc exactement ce que la validation produira
+    (mêmes règles, même code), sans rien écrire : ni pièce, ni numéro, ni étiquette.
+    """
+    produits_avant = {r[0] for r in conn.execute("SELECT id FROM produits")}
+    with db.simulation(conn):
+        resultats = appliquer_en_masse(conn, operateur, modele_decisions, macs, preuve_origine, origine_confirmee,
+                                       perso=perso, imprimer=False)
+        for r in resultats:
+            r["details"] = _details_crees(conn, r["crees"], produits_avant)
+        nouveaux_produits = {d["libelle"] for r in resultats for d in r["details"] if d["produit_nouveau"]}
+        existants = {d["produit"] for r in resultats for d in r["details"] if d["produit"]}
+    par_piece: dict[str, dict] = {}
+    for r in resultats:
+        for d in r["details"]:
+            x = par_piece.setdefault(d["categorie_code"], {"nom": d["categorie"], "vente": 0, "ensemble": 0, "interne": 0})
+            x[{"en_stock": "vente", "integree": "ensemble", "interne": "interne"}.get(d["statut"], "vente")] += 1
+    ok = [r for r in resultats if r["ok"]]
+    return {
+        "resultats": resultats,
+        "macs": len(ok),
+        "erreurs": len(resultats) - len(ok),
+        "pieces": sum(len(r["crees"]) for r in ok),
+        "a_vendre": sum(r["a_vendre"] for r in ok),
+        "exceptions": sum(len(r["exceptions"]) for r in resultats),
+        "nouveaux_produits": len(nouveaux_produits),
+        "produits_existants": len(existants),
+        "par_piece": par_piece,
+        "empreinte": empreinte_resultats(resultats),
+    }
+
+
+def empreinte_resultats(resultats: list[dict]) -> str:
+    """Résumé de ce qui sera créé, Mac par Mac (types de pièces), pour vérifier que rien n'a changé
+    entre l'écran de contrôle et la validation (autre poste, diagnostic modifié…)."""
+    import hashlib
+    morceaux = []
+    for r in sorted(resultats, key=lambda x: x["mac"]):
+        types = sorted(f"{d['categorie_code']}:{d['statut']}:{d['grade']}" for d in r.get("details", []))
+        morceaux.append(f"{r['mac']}|{r['ok']}|{len(r['crees'])}|{len(r.get('retirees', []))}|{','.join(types)}")
+    return hashlib.sha256("\n".join(morceaux).encode()).hexdigest()[:16]
+
+
+def differences_de_configuration(macs: list, reference=None) -> dict[str, list[str]]:
+    """{code du Mac: [différences]} par rapport au Mac modèle, ou à la configuration la plus fréquente.
+
+    Une couleur, un processeur ou une capacité différente donne d'autres produits : c'est signalé,
+    jamais corrigé en silence.
+    """
+    champs = [("reference", "Référence"), ("modele", "Modèle"), ("processeur_nom", "Processeur"), ("ram_go", "Mémoire"),
+              ("ssd_go", "Stockage"), ("couleur", "Couleur")]
+
+    def valeur(m, k):
+        try:
+            return m[k]
+        except (IndexError, KeyError):
+            return None
+    if reference is None:
+        if not macs:
+            return {}
+        from collections import Counter
+        reference = {k: Counter(valeur(m, k) for m in macs).most_common(1)[0][0] for k, _ in champs}
+    else:
+        reference = {k: valeur(reference, k) for k, _ in champs}
+    unite = {"ram_go": " Go", "ssd_go": " Go"}
+    sortie = {}
+    for m in macs:
+        diff = []
+        for k, nom in champs:
+            v, r = valeur(m, k), reference.get(k)
+            if v != r:
+                texte_v = f"{v}{unite.get(k, '')}" if v not in (None, "") else "non renseigné"
+                texte_r = f"{r}{unite.get(k, '')}" if r not in (None, "") else "non renseigné"
+                diff.append(f"{nom} : {texte_v} (modèle : {texte_r})")
+        sortie[m["code"]] = diff
+    return sortie
+
+
+def modifier_piece_sur_macs(conn, operateur, macs: list, code_categorie: str, decision: str | None = None,
+                            grade: str | None = None, imprimer: bool = True) -> list[dict]:
+    """Change le sort d'un même type de pièce sur plusieurs Mac déjà démontés (ex. toutes les batteries -> grade C).
+
+    Reprend le démontage enregistré de chaque Mac et ne change que cette pièce : les pièces existantes sont
+    mises à jour (jamais recréées), une pièce vendue ou réservée bloque le Mac concerné, une pièce
+    défectueuse au diagnostic n'est jamais remise en vente par ce biais.
+    """
+    categorie = conn.execute("SELECT * FROM categories WHERE code = ?", (code_categorie,)).fetchone()
+    if not categorie:
+        raise ErreurMetier("Type de pièce inconnu.")
+    if decision and decision not in DECISIONS:
+        raise ErreurMetier("Choix inconnu.")
+    if grade and grade not in produits.GRADES:
+        raise ErreurMetier("Grade inconnu.")
+    if not decision and not grade:
+        raise ErreurMetier("Choisissez le nouveau sort de la pièce ou son nouveau grade.")
+    from .services import mac_par_code
+    resultats = []
+    for m in macs:
+        mac = mac_par_code(conn, m["code"])
+        enregistrees = {r["categorie_id"]: r for r in conn.execute("SELECT * FROM demontages WHERE mac_id = ?", (mac["id"],))}
+        if not enregistrees:
+            resultats.append({"mac": mac["code"], "ok": False, "erreur": "pas encore démonté", "crees": [], "retirees": [],
+                              "avant": None, "apres": None})
+            continue
+        plan = plan_demontage(conn, mac)
+        ligne = next((x for x in plan if x["code"] == code_categorie), None)
+        if ligne is None:
+            resultats.append({"mac": mac["code"], "ok": False, "erreur": f"pas de {categorie['nom'].lower()} sur ce modèle",
+                              "crees": [], "retirees": [], "avant": None, "apres": None})
+            continue
+        if ligne["verrouillee"]:
+            bloquees = ", ".join(p["code"] for p in ligne["pieces"]) or categorie["nom"]
+            resultats.append({"mac": mac["code"], "ok": False, "crees": [], "retirees": [], "avant": None, "apres": None,
+                              "erreur": f"{bloquees} déjà vendue ou réservée : on n'y touche plus"})
+            continue
+        decisions = {x["id"]: {"decision": x["decision"], "grade": x["grade"], "origine": x["origine"] or "inconnue",
+                               "quantite": x["quantite"], "note": x["note"]} for x in plan}
+        cible = decisions[ligne["id"]]
+        avant = f"{DECISIONS[cible['decision']]} · {cible['grade'] or '—'}"
+        if decision:
+            cible["decision"] = decision
+        if grade:
+            cible["grade"] = grade
+        if ligne["etat"] == "defectueux" and cible["decision"] == "vente" and cible["grade"] != "HS":
+            resultats.append({"mac": mac["code"], "ok": False, "crees": [], "retirees": [], "avant": avant, "apres": None,
+                              "erreur": f"défectueux au diagnostic ({ligne['point']}) : à modifier sur la fiche du Mac"})
+            continue
+        # Les composants d'un ensemble qui n'est plus gardé entier deviennent des pièces séparées (ou non récupérées).
+        garde = {x["code"]: decisions[x["id"]]["decision"] for x in plan}
+        for x in plan:
+            dx = decisions[x["id"]]
+            if dx["decision"] == "ensemble" and garde.get(x["parent"] or "") not in ("vente", "interne"):
+                dx["decision"] = "non_recupere" if x["code"] in FAIBLE_VALEUR or x["etat"] == "defectueux" else "vente"
+                garde[x["code"]] = dx["decision"]
+        apres = f"{DECISIONS[cible['decision']]} · {cible['grade'] or '—'}"
+        try:
+            with db.point_de_reprise(conn, "piece_masse"):
+                r = appliquer_demontage(conn, operateur, mac, decisions, imprimer=imprimer)
+            resultats.append({"mac": mac["code"], "ok": True, "crees": r["crees"], "retirees": r["retirees"],
+                              "avant": avant, "apres": apres, "pieces": [p["code"] for p in ligne["pieces"]]})
+        except ErreurMetier as e:
+            resultats.append({"mac": mac["code"], "ok": False, "erreur": str(e), "crees": [], "retirees": [],
+                              "avant": avant, "apres": apres})
+    ok = [r for r in resultats if r["ok"]]
+    if ok:
+        journaliser(conn, operateur, categorie["nom"], "Modification groupée",
+                    f"{len(ok)} Mac : " + (DECISIONS[decision] if decision else "") + (f" grade {grade}" if grade else ""))
+    return resultats
+
+
+def simuler(conn, fonction, *args, **kwargs):
+    """Exécute une opération d'écriture puis l'annule : pour montrer le résultat avant de valider."""
+    with db.simulation(conn):
+        return fonction(conn, *args, **kwargs)
 
 
 def modifier_piece(conn, operateur, piece, grade=None, origine=None, preuve=None, dommage=None, dommage_note=None,

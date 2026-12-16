@@ -22,12 +22,19 @@
     <span class="doux petit">Démontez le premier, puis « Appliquer à N autres Mac ».</span></div>
   <div class="configs">
     {% for groupe in configurations[:8] %}
-      {% set m = groupe[0] %}
+      {% set m = groupe.macs[0] %}
       <div class="config">
         <div><strong>{{ m.modele or m.reference or 'Modèle à identifier' }}</strong>
           <div class="sous">{{ m.processeur_nom or 'processeur ?' }}{% if m.ram_go %} · {{ m.ram_go }} Go{% endif %}{% if m.ssd_go %} · {{ m.ssd_go }} Go{% endif %}</div></div>
-        <span class="config-nombre">{{ groupe|length }}</span>
-        <a class="bouton petit {{ 'primaire' if loop.first }}" href="{{ url_for('stock.mac_demontage', code=m.code) }}">Démonter {{ m.code }}</a>
+        <span class="config-nombre">{{ groupe.macs|length }}</span>
+        <div class="actions-config">
+        {% if groupe.modele %}
+          <a class="bouton petit primaire" href="{{ url_for('stock.demontage_masse', source=groupe.modele, portee='config') }}" title="Mêmes choix que {{ groupe.modele }}, déjà démonté : écran de contrôle avant validation">{{ icone('couches') }}En série d'après {{ groupe.modele }}</a>
+          <a class="bouton petit discret" href="{{ url_for('stock.mac_demontage', code=m.code) }}">Un par un</a>
+        {% else %}
+          <a class="bouton petit {{ 'primaire' if loop.first }}" href="{{ url_for('stock.mac_demontage', code=m.code) }}">Démonter {{ m.code }} (modèle)</a>
+        {% endif %}
+        </div>
       </div>
     {% endfor %}
   </div>
@@ -38,11 +45,13 @@
   <section class="carte">
     <div class="carte-tete"><h2>{{ icone('diagnostic' if diag else 'cle') }}{{ 'À diagnostiquer' if diag else 'Diagnostiqués, à démonter' }}</h2><span class="doux petit">{{ macs|length }}</span></div>
     {% if macs %}
+    {% if not diag %}<form method="get" action="{{ url_for('stock.demontage_masse') }}" id="form-serie">{% endif %}
     <div class="tableau-conteneur"><table class="tableau">
-      <thead><tr><th>Mac</th><th>Modèle</th><th>Couleur</th><th>N° de série</th><th>Palette</th>{% if not diag %}<th>Diagnostic</th>{% endif %}<th></th></tr></thead>
+      <thead><tr>{% if not diag %}<th class="case"><input type="checkbox" data-tout-cocher="codes" aria-label="Tout cocher"></th>{% endif %}<th>Mac</th><th>Modèle</th><th>Couleur</th><th>N° de série</th><th>Palette</th>{% if not diag %}<th>Diagnostic</th>{% endif %}<th></th></tr></thead>
       <tbody>
       {% for m in macs %}
         <tr>
+          {% if not diag %}<td class="case"><input type="checkbox" name="codes" value="{{ m.code }}" aria-label="Choisir {{ m.code }}"></td>{% endif %}
           <td><a class="code" href="{{ url_for('stock.mac', code=m.code) }}">{{ m.code }}</a></td>
           <td class="titre-ligne">{% if m.modele or m.reference %}{{ m.modele or m.reference }}{% else %}<span class="inconnu">à identifier</span>{% endif %}</td>
           <td>{{ couleur(m.couleur) }}</td>
@@ -54,6 +63,19 @@
       {% endfor %}
       </tbody>
     </table></div>
+    {% if not diag %}
+    <div class="carte-pied groupe-piece">
+      <span class="petit"><strong>Mac cochés :</strong> démonter en série d'après</span>
+      <select name="gabarit" aria-label="Gabarit">
+        <option value="">un gabarit…</option>
+        {% for g in gabarits %}<option value="{{ g.id }}">{{ g.nom }}</option>{% endfor %}
+      </select>
+      <span class="doux petit">ou le Mac</span>
+      <input type="text" name="source" placeholder="MAC-012 déjà démonté" style="width:170px;height:32px" aria-label="Mac modèle">
+      <button type="submit" class="primaire petit">{{ icone('couches') }}Préparer (écran de contrôle)</button>
+    </div>
+    </form>
+    {% endif %}
     {% else %}
     <div class="carte-corps">{{ vide("Rien en attente", "Aucun Mac n'attend le diagnostic." if diag else "Aucun Mac diagnostiqué n'attend le démontage.", "coche") }}</div>
     {% endif %}
@@ -94,6 +116,7 @@
         {% endfor %}
       </tbody></table></div>
       {% else %}<div class="carte-corps"><p class="doux">Rien pour l'instant.</p></div>{% endif %}
+      {% if not diag and faits %}<div class="carte-pied"><a class="bouton petit secondaire" href="{{ url_for('stock.demontage_modifier_piece') }}" title="Changer une pièce (ou son grade) sur plusieurs Mac démontés">{{ icone('couches') }}Modifier une pièce sur plusieurs Mac</a></div>{% endif %}
     </section>
   </div>
 </div>

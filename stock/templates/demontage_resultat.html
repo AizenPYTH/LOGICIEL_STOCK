@@ -19,7 +19,7 @@
         <td>{% if r.ok %}<span class="badge ok">démonté</span>{% else %}<span class="badge erreur">non traité</span><div class="sous">{{ r.erreur }}</div>{% endif %}</td>
         <td class="droite nombre">{{ r.crees|length }}</td>
         <td class="droite nombre">{{ r.a_vendre }}</td>
-        <td>{% for nom, texte in r.exceptions %}<div class="sous"><strong>{{ nom }}</strong> : {{ texte }}</div>{% endfor %}{% if not r.exceptions %}<span class="tres-doux">—</span>{% endif %}</td>
+        <td class="tableau-controle">{% for g in resumer_exceptions(r.exceptions) %}<div class="exception {{ g.classe }}" title="{{ g.details|join('&#10;') }}"><span class="pastille-exc"></span><span><strong>{{ g.titre }}</strong> : {{ g.pieces|join(', ') }}</span></div>{% endfor %}{% if not r.exceptions %}<span class="tres-doux">—</span>{% endif %}</td>
         <td class="droite"><a class="bouton petit secondaire" href="{{ url_for('stock.mac_demontage', code=r.mac) }}">Modifier</a></td>
       </tr>
     {% endfor %}
