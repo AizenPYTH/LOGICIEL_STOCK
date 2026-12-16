@@ -56,7 +56,9 @@ jobs:
               }
             } catch { }
           }
-          Stop-Process -Id $p.Id -Force
+          # L'exe « onefile » lance un processus enfant : on arrête les deux.
+          Get-Process LogicielStock -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep -Seconds 2
           if (-not $ok) { Get-Content dist\donnees\journal.txt -ErrorAction SilentlyContinue; Write-Error "Le logiciel n'a pas répondu"; exit 1 }
           Remove-Item -Recurse -Force dist\donnees -ErrorAction SilentlyContinue
 
@@ -87,9 +89,10 @@ jobs:
         shell: pwsh
         run: |
           $rapport = Join-Path $env:RUNNER_TEMP "fenetre.json"
-          $p = Start-Process -FilePath dist\LogicielStock.exe -ArgumentList "--verifier-fenetre", $rapport -PassThru
+          if (Get-Process LogicielStock -ErrorAction SilentlyContinue) { Write-Error "Un ancien LogicielStock tourne encore"; exit 1 }
+          $p = Start-Process -FilePath dist\LogicielStock.exe -ArgumentList "--port", "8777", "--verifier-fenetre", $rapport -PassThru
           if (-not $p.WaitForExit(150000)) {
-            Stop-Process -Id $p.Id -Force
+            Get-Process LogicielStock -ErrorAction SilentlyContinue | Stop-Process -Force
             Get-Content dist\donnees\journal.txt -ErrorAction SilentlyContinue
             Write-Error "La fenêtre ne s'est pas refermée"; exit 1
           }

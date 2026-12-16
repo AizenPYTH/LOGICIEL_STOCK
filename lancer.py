@@ -12,6 +12,8 @@ Options (pour le dépannage) :
 
 import argparse
 import json
+import logging
+import os
 import sys
 import threading
 import traceback
@@ -104,8 +106,12 @@ def main() -> int:
 
 if __name__ == "__main__":
     try:
-        sys.exit(main())
+        code = main()
     except Exception as exc:  # noqa: BLE001 - sans console, l'erreur doit se voir
         traceback.print_exc()
         bureau.message(f"Stock Mac n'a pas pu démarrer :\n\n{exc}\n\nDétails dans donnees\\journal.txt.", erreur=True)
-        sys.exit(1)
+        code = 1
+    # Fenêtre fermée = logiciel arrêté, même si une fenêtre eBay attendait encore
+    # (sinon le serveur pourrait continuer à tourner sans fenêtre).
+    logging.shutdown()
+    os._exit(code)
