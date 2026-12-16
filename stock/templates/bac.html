@@ -1,25 +1,26 @@
 {% extends "base.html" %}
-{% from "macros.html" import badge, bouton_imprimer, journal %}
+{% from "macros.html" import badge, bouton_imprimer, journal, tete, vide %}
 {% block titre %}{{ bac.code }}{% endblock %}
+{% block fil %}<a class="muet" href="{{ url_for('stock.bacs') }}">Bacs</a><span class="muet">/</span><strong class="code">{{ bac.code }}</strong>{% endblock %}
 {% block contenu %}
-<h1><span class="code">{{ bac.code }}</span> • Rangement</h1>
-<p class="sous-titre">{{ bac.categorie or 'Toutes catégories' }} — emplacement actuel : <strong>{{ bac.emplacement or 'non défini' }}</strong></p>
+{% call tete(bac.categorie or 'Toutes catégories', "Emplacement actuel : " ~ (bac.emplacement or 'non défini') ~ " · " ~ bac.nb_pieces ~ " pièce(s) en stock", surtitre="Bac de rangement", code=bac.code) %}
+  {{ bouton_imprimer(bac.code, "Étiquette du bac") }}
+{% endcall %}
 
-<div class="actions">{{ bouton_imprimer(bac.code, "Imprimer l'étiquette du bac") }}</div>
-
-<div class="carte">
-  <h2 style="margin-top:0">Déplacer le bac</h2>
-  <form action="{{ url_for('stock.bac_deplacer', code=bac.code) }}" method="post" class="ligne-form">
+<section class="panneau">
+  <div class="panneau-tete"><h2>{{ icone('deplacer') }}Déplacer le bac</h2>{% if bac.emplacement %}<span class="doux">{{ icone('lieu') }} {{ bac.emplacement }}</span>{% endif %}</div>
+  <form action="{{ url_for('stock.bac_deplacer', code=bac.code) }}" method="post" class="panneau-corps ligne-form">
     <div>
-      <label for="emplacement">Nouvel emplacement</label>
+      <label for="emplacement" style="margin-top:0">Nouvel emplacement</label>
       <input id="emplacement" type="text" name="emplacement" list="emplacements" required placeholder="ex. Étagère B4">
       <datalist id="emplacements">{% for e in emplacements %}<option value="{{ e }}">{% endfor %}</datalist>
     </div>
-    <button type="submit">Déplacer ({{ bac.nb_pieces }} pièce(s) suivent)</button>
+    <button type="submit">{{ icone('deplacer') }}Déplacer ({{ bac.nb_pieces }} pièce{{ 's' if bac.nb_pieces != 1 }} suivent)</button>
   </form>
-</div>
+</section>
 
-<h2>Contenu ({{ pieces|length }})</h2>
+<div class="section-titre"><h2>Contenu <span class="compte">{{ pieces|length }}</span></h2></div>
+{% if pieces %}
 <div class="tableau-conteneur">
 <table>
   <thead><tr><th>Pièce</th><th>Catégorie</th><th>Origine</th><th>Test</th></tr></thead>
@@ -27,17 +28,16 @@
   {% for p in pieces %}
     <tr>
       <td><a class="code" href="{{ url_for('stock.piece', code=p.code) }}">{{ p.code }}</a></td>
-      <td>{{ p.categorie }}{% if p.description %} <span class="muet petit">{{ p.description }}</span>{% endif %}</td>
-      <td><span class="code">{{ p.mac_code }}</span> • <span class="code">{{ p.lot_code }}</span> <span class="muet petit">{{ p.modele or '' }}</span></td>
+      <td>{{ p.categorie }}{% if p.description %}<span class="sous">{{ p.description }}</span>{% endif %}</td>
+      <td><span class="code">{{ p.mac_code }}</span> <span class="muet">·</span> <span class="code">{{ p.lot_code }}</span><span class="sous">{{ p.modele or '' }}</span></td>
       <td>{{ badge(p.test_avant_demontage, RESULTATS) }}{% if p.dommage %} <span class="badge defectueux">dommage</span>{% endif %}</td>
     </tr>
-  {% else %}
-    <tr><td colspan="4" class="muet">Bac vide.</td></tr>
   {% endfor %}
   </tbody>
 </table>
 </div>
+{% else %}<div class="panneau">{{ vide("Bac vide", "Rangez-y des pièces avec le Zebra (mode Ranger).", "bac") }}</div>{% endif %}
 
-<h2>Historique du bac</h2>
+<div class="section-titre"><h2>Historique du bac</h2></div>
 <div class="carte">{{ journal(historique) }}</div>
 {% endblock %}

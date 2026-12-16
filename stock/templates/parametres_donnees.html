@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete, onglets_parametres %}
+{% block titre %}Catégories & données{% endblock %}
+{% block fil %}<span class="muet">Paramètres</span><span class="muet">/</span><strong>Catégories &amp; données</strong>{% endblock %}
+{% block contenu %}
+{{ tete("Paramètres", "Imprimante d'étiquettes, téléphone Zebra, compte eBay et données.") }}
+{{ onglets_parametres('donnees') }}
+
+<div class="grille-2-1">
+  <div class="pile">
+    <form method="post" action="{{ url_for('stock.parametres_categories') }}" class="panneau" id="categories">
+      <div class="panneau-tete"><h2>{{ icone('liste') }}Catégories de pièces</h2><span class="label">{{ categories|length }}</span></div>
+      <p class="aide" style="padding:12px 16px 0;margin:0">Elles servent au diagnostic, au démontage et aux codes des bacs (BAC-ECR-01). Le code ne peut pas changer ; décochez « active » pour masquer une catégorie.</p>
+      <div class="panneau-corps">
+      <div class="tableau-conteneur" style="margin:0">
+      <table>
+        <thead><tr><th>Code</th><th>Nom</th><th>Active</th></tr></thead>
+        <tbody>
+        {% for c in categories %}
+          <tr>
+            <td class="code">{{ c.code }}</td>
+            <td><input type="text" name="nom_{{ c.id }}" value="{{ c.nom }}" aria-label="Nom {{ c.code }}"></td>
+            <td><input type="checkbox" name="actif_{{ c.id }}" value="1" {{ 'checked' if c.actif }} aria-label="Active {{ c.code }}"></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      <div class="actions"><button type="submit" class="secondaire">Enregistrer les catégories</button></div>
+      </div>
+    </form>
+  </div>
+  <div class="pile">
+    <form method="post" action="{{ url_for('stock.parametres_categories') }}" class="panneau">
+      <div class="panneau-tete"><h2>{{ icone('plus') }}Nouvelle catégorie</h2></div>
+      <div class="panneau-corps ligne-form">
+        <div class="etroit"><label for="nouveau_code" style="margin-top:0">Code</label><input id="nouveau_code" type="text" name="nouveau_code" maxlength="5" placeholder="LEC" required class="code"></div>
+        <div><label for="nouveau_nom" style="margin-top:0">Nom</label><input id="nouveau_nom" type="text" name="nouveau_nom" placeholder="ex. Lecteur optique" required></div>
+        <button type="submit">Ajouter</button>
+      </div>
+    </form>
+    <section class="panneau">
+      <div class="panneau-tete"><h2>{{ icone('sauvegarde') }}Données et sauvegarde</h2></div>
+      <div class="panneau-corps">
+        <p class="doux" style="margin-bottom:6px">Dossier des données :</p>
+        <div class="commande"><code>{{ dossier }}</code></div>
+        <p class="aide">Téléchargez une sauvegarde complète (base + documents + photos) et copiez-la sur une clé USB ou un cloud, au moins une fois par semaine.</p>
+        <a class="bouton" href="{{ url_for('stock.sauvegarde') }}">{{ icone('telecharger') }}Télécharger une sauvegarde</a>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

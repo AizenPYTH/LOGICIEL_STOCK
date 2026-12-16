@@ -1,7 +1,9 @@
 {% extends "base.html" %}
+{% from "macros.html" import vide %}
 {% block titre %}Introuvable{% endblock %}
 {% block contenu %}
-<h1>Introuvable</h1>
-<p>Cette fiche n'existe pas (ou plus). Vérifiez le code scanné.</p>
-<p><a class="bouton" href="{{ url_for('stock.accueil') }}">Retour au tableau de bord</a></p>
+<div class="panneau" style="max-width:560px;margin:40px auto">
+  {{ vide("Cette fiche n'existe pas (ou plus)", "Vérifiez le code scanné.", "alerte") }}
+  <div style="text-align:center;padding-bottom:26px"><a class="bouton" href="{{ url_for('stock.accueil') }}">{{ icone('retour') }}Retour au tableau de bord</a></div>
+</div>
 {% endblock %}

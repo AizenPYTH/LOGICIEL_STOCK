@@ -2,67 +2,84 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-  <meta name="theme-color" content="#15304b">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0b0d">
   <meta name="mobile-web-app-capable" content="yes">
   <title>Scanner — Stock Mac</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='scan.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ version }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='scan.css') }}?v={{ version }}">
 </head>
 <body class="page-scan">
-  <header class="entete scan-entete">
-    <a class="marque" href="{{ url_for('stock.accueil') }}">Stock Mac</a>
+  <header class="scan-entete">
+    <a class="scan-marque" href="{{ url_for('stock.accueil') }}"><span class="carre-marque">SM</span><span>Scanner</span></a>
+    <span class="liaison" id="liaison" data-etat="attente"><i class="point attente"></i><span>Connexion…</span></span>
     <form action="{{ url_for('stock.choisir_operateur') }}" method="post" class="scan-operateur">
       <input type="hidden" name="retour" value="{{ url_for('stock.scan') }}">
-      <input type="text" name="operateur" value="{{ operateur or '' }}" placeholder="Votre prénom" aria-label="Opérateur"
+      <input type="text" name="operateur" value="{{ operateur or '' }}" placeholder="Prénom" aria-label="Opérateur"
              onchange="this.form.submit()" inputmode="text">
     </form>
   </header>
 
   {% if not operateur %}
-    <div class="message info scan-message">Indiquez votre prénom en haut : il sera noté dans l'historique.</div>
+    <div class="scan-message">Indiquez votre prénom en haut à droite : il sera noté dans l'historique.</div>
   {% endif %}
 
   <nav class="modes" aria-label="Que voulez-vous faire ?">
-    <button type="button" data-mode="rechercher">Rechercher</button>
-    <button type="button" data-mode="ranger">Ranger</button>
-    <button type="button" data-mode="deplacer">Déplacer un bac</button>
-    <button type="button" data-mode="sortie">Sortie (vendue)</button>
+    <button type="button" data-mode="rechercher">{{ icone('recherche') }}<span>Rechercher</span></button>
+    <button type="button" data-mode="ranger">{{ icone('bac') }}<span>Ranger</span></button>
+    <button type="button" data-mode="deplacer">{{ icone('deplacer') }}<span>Déplacer un bac</span></button>
+    <button type="button" data-mode="sortie">{{ icone('sortie') }}<span>Sortie (vendue)</span></button>
   </nav>
 
   <div class="consigne" id="consigne" aria-live="polite"></div>
 
   <form id="form-scan" class="zone-scan" autocomplete="off">
-    <input id="scan" name="code" type="text" inputmode="none" autocomplete="off" autocapitalize="characters"
-           spellcheck="false" placeholder="Scannez (gâchette)" aria-label="Code scanné">
-    <button type="button" id="clavier" class="secondaire" title="Afficher le clavier pour taper un code" aria-label="Clavier">⌨</button>
+    <div class="champ-scan">
+      {{ icone('scan') }}
+      <input id="scan" name="code" type="text" inputmode="none" autocomplete="off" autocapitalize="characters"
+             spellcheck="false" placeholder="Appuyez sur la gâchette" aria-label="Code scanné">
+    </div>
+    <button type="button" id="clavier" class="secondaire icone-seule" title="Afficher le clavier pour taper un code" aria-label="Clavier">{{ icone('clavier') }}</button>
     <button type="submit" aria-label="Valider">OK</button>
   </form>
 
-  <div id="panneau-deplacer" class="carte panneau" hidden>
-    <label for="emplacement">Nouvel emplacement du bac <span id="bac-a-deplacer" class="code"></span></label>
-    <input id="emplacement" type="text" list="emplacements" placeholder="ex. Étagère B4" autocomplete="off">
-    <datalist id="emplacements">{% for e in emplacements %}<option value="{{ e }}">{% endfor %}</datalist>
-    <div class="actions">
-      <button type="button" id="valider-deplacement" class="grand">Valider</button>
-      <button type="button" id="annuler-deplacement" class="secondaire">Annuler</button>
+  <div id="panneau-deplacer" class="panneau scan-panneau" hidden>
+    <div class="panneau-corps">
+      <label for="emplacement" style="margin-top:0">Nouvel emplacement du bac <span id="bac-a-deplacer" class="code"></span></label>
+      <input id="emplacement" type="text" list="emplacements" placeholder="ex. Étagère B4" autocomplete="off">
+      <datalist id="emplacements">{% for e in emplacements %}<option value="{{ e }}">{% endfor %}</datalist>
+      <div class="actions">
+        <button type="button" id="valider-deplacement" class="grand" style="flex:1">{{ icone('valider') }}Valider</button>
+        <button type="button" id="annuler-deplacement" class="secondaire grand">Annuler</button>
+      </div>
     </div>
   </div>
 
-  <section id="resultat" aria-live="polite"></section>
-
-  <section class="derniers">
-    <h2>Derniers scans</h2>
-    <ul id="journal-scans" class="journal"></ul>
+  <section id="resultat" aria-live="polite">
+    <div class="attente-scan">
+      {{ icone('scan', 34) }}
+      <strong>Prêt à scanner</strong>
+      <span>Visez une étiquette (pièce, bac, Mac ou lot) ou un n° de série.</span>
+    </div>
   </section>
+
+  <section class="session">
+    <div class="session-tete"><span class="label">Session</span>
+      <span class="session-compteurs"><span class="ok" id="nb-ok">0</span> réussis · <span class="ko" id="nb-ko">0</span> erreurs</span></div>
+    <ul id="journal-scans" class="session-liste"></ul>
+  </section>
+
+  <input type="file" id="prise-photo" accept="image/*" capture="environment" multiple hidden>
 
   <script>
     window.STOCK = {
       apiScan: "{{ url_for('stock.api_scan') }}",
       apiDeplacer: "{{ url_for('stock.api_bac_deplacer') }}",
-      apiImprimer: "{{ url_for('stock.api_imprimer') }}"
+      apiImprimer: "{{ url_for('stock.api_imprimer') }}",
+      apiStatut: "{{ url_for('stock.api_statut') }}"
     };
   </script>
-  <script src="{{ url_for('static', filename='scan.js') }}"></script>
+  <script src="{{ url_for('static', filename='photos.js') }}?v={{ version }}"></script>
+  <script src="{{ url_for('static', filename='scan.js') }}?v={{ version }}"></script>
 </body>
 </html>

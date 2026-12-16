@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete, onglets_parametres %}
+{% block titre %}Téléphone Zebra{% endblock %}
+{% block fil %}<span class="muet">Paramètres</span><span class="muet">/</span><strong>Téléphone Zebra</strong>{% endblock %}
+{% block contenu %}
+{{ tete("Paramètres", "Imprimante d'étiquettes, téléphone Zebra, compte eBay et données.") }}
+{{ onglets_parametres('zebra') }}
+
+<div class="grille-2">
+  <div class="pile">
+    <section class="panneau">
+      <div class="panneau-tete"><h2>{{ icone('telephone') }}Connexion du Zebra</h2>
+        <span class="statut-ligne"><i class="point {{ etat.zebra.classe }}" data-point="zebra"></i><span data-texte="zebra">{{ etat.zebra.texte }}</span></span></div>
+      <div class="panneau-corps">
+        <div class="acces-zebra">
+          {% if qr_adresse %}<div class="qr-boite" aria-hidden="true">{{ qr_adresse|safe }}</div>{% endif %}
+          <div style="min-width:0">
+            <p class="doux" style="margin:0">Même principe qu'EBAY MANAGER : une page web dans Chrome, le scanner tape le code (sortie « clavier »). Sur le Zebra, scannez ce QR code ou ouvrez :</p>
+            {% for a in adresses %}
+              <div class="adresse"><span>{{ a }}</span><button type="button" class="discret petit" data-copier="{{ a }}">{{ icone('copier') }}Copier</button></div>
+            {% else %}<p class="muet">Aucune adresse réseau détectée : branchez le PC au Wi-Fi ou au réseau.</p>{% endfor %}
+          </div>
+        </div>
+        {% if etat.zebra.adresse %}<p class="aide">Dernier signal reçu de <span class="code">{{ etat.zebra.adresse }}</span>.</p>{% endif %}
+        <p class="aide">La page du téléphone affiche « Connecté au PC » et envoie un signal toutes les 5 secondes. Seuls les appareils du réseau local sont acceptés.</p>
+      </div>
+    </section>
+
+    <section class="panneau">
+      <div class="panneau-tete"><h2>{{ icone('bouclier') }}Pare-feu Windows (une seule fois)</h2></div>
+      <div class="panneau-corps">
+        <p class="doux">Si le téléphone n'arrive pas à ouvrir la page, autorisez le port {{ port }}. Dans « Invite de commandes » lancée <strong style="color:var(--texte)">en administrateur</strong> :</p>
+        {% set cmd = 'netsh advfirewall firewall add rule name="Logiciel Stock Zebra" dir=in action=allow protocol=TCP localport=' ~ port %}
+        <div class="commande"><code>{{ cmd }}</code><button type="button" class="secondaire petit" data-copier="{{ cmd }}">{{ icone('copier') }}Copier</button></div>
+        <p class="aide">C'est la même règle que pour EBAY MANAGER (port 8787), avec le port de ce logiciel. Les deux logiciels peuvent tourner en même temps.</p>
+      </div>
+    </section>
+  </div>
+
+  <div class="pile">
+    <section class="panneau">
+      <div class="panneau-tete"><h2>{{ icone('scan') }}Réglage du scanner (DataWedge)</h2><span class="label">Comme EBAY MANAGER</span></div>
+      <div class="panneau-corps">
+        <ol class="etapes">
+          <li><span>Ouvrez <strong>DataWedge</strong> sur le Zebra. Si vous avez déjà le profil d'EBAY MANAGER associé à <strong>Chrome</strong>, il convient tel quel : passez à l'étape 6.</span></li>
+          <li><span>Sinon, créez un profil <strong>Stock</strong> et associez-le à <span class="code">com.android.chrome</span> (toutes les activités).</span></li>
+          <li><span><strong>Lecteur de codes-barres</strong> activé ; décodeurs <strong>QR Code</strong> et <strong>Code 128</strong> cochés.</span></li>
+          <li><span><strong>Sortie clavier (Keystroke)</strong> activée ; dans « Basic data formatting », cochez <strong>Envoyer la touche ENTRÉE</strong>.</span></li>
+          <li><span><strong>Sortie Intent</strong> et <strong>Sortie IP</strong> désactivées (inutiles ici).</span></li>
+          <li><span>Dans Chrome, ouvrez l'adresse ci-contre puis menu ⋮ → <strong>Ajouter à l'écran d'accueil</strong>.</span></li>
+        </ol>
+        <p class="aide" style="margin-top:14px">La page valide aussi seule après une courte pause (120 ms) si la touche Entrée n'est pas envoyée, et ignore un double scan du même code en moins de 0,8 s.</p>
+      </div>
+    </section>
+    <section class="panneau">
+      <div class="panneau-tete"><h2>{{ icone('wifi') }}Conseils</h2></div>
+      <div class="panneau-corps">
+        <ul class="journal">
+          <li><span class="quoi">Réservez une <strong>adresse IP fixe</strong> au PC dans la box (bail DHCP) : l'adresse du Zebra ne changera plus.</span></li>
+          <li><span class="quoi">Le Zebra et le PC doivent être sur le <strong>même Wi-Fi</strong> (pas le réseau « invités »).</span></li>
+          <li><span class="quoi">Une douchette USB branchée au PC fonctionne aussi : scannez sur n'importe quelle page pour ouvrir la fiche.</span></li>
+        </ul>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

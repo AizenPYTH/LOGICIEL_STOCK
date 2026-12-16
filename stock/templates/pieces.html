@@ -1,57 +1,63 @@
 {% extends "base.html" %}
-{% from "macros.html" import badge %}
+{% from "macros.html" import badge, tete, vide %}
 {% block titre %}Pièces{% endblock %}
+{% block fil %}<span class="muet">Parcours</span><span class="muet">/</span><strong>Pièces &amp; étiquettes</strong>{% endblock %}
 {% block contenu %}
-<h1>4. Pièces et étiquettes</h1>
-<p class="sous-titre">Chaque pièce a son QR code unique. Cochez des pièces pour (ré)imprimer leurs étiquettes.</p>
+{{ tete("Pièces et étiquettes", "Chaque pièce a son QR code unique. Cochez des pièces pour (ré)imprimer leurs étiquettes ou les mettre en vente.", etape=4, surtitre="Étiquetage") }}
 
-<form class="carte ligne-form" method="get">
-  <div><label for="q">Recherche</label><input id="q" type="search" name="q" value="{{ filtre.q }}" placeholder="Code, modèle, MAC-…, LOT-…"></div>
-  <div><label for="categorie">Catégorie</label>
-    <select id="categorie" name="categorie"><option value="">Toutes</option>
-      {% for c in categories %}<option value="{{ c.id }}" {{ 'selected' if filtre.categorie == c.id|string }}>{{ c.nom }}</option>{% endfor %}
-    </select></div>
-  <div><label for="etat">État</label>
-    <select id="etat" name="etat">
-      {% for k, v in [('en_stock', 'En stock'), ('a_ranger', 'À ranger (sans bac)'), ('vendue', 'Vendues'), ('rebut', 'Rebut'), ('toutes', 'Toutes')] %}
-        <option value="{{ k }}" {{ 'selected' if filtre.etat == k }}>{{ v }}</option>
-      {% endfor %}
-    </select></div>
-  <div><label for="bac">Bac</label><input id="bac" type="text" name="bac" value="{{ filtre.bac }}" placeholder="BAC-…"></div>
-  <button type="submit">Filtrer</button>
+<form class="panneau" method="get">
+  <div class="panneau-corps ligne-form">
+    <div style="flex:2 1 240px"><label for="q">Recherche</label><input id="q" type="search" name="q" value="{{ filtre.q }}" placeholder="Code, modèle, MAC-…, LOT-…"></div>
+    <div><label for="categorie">Catégorie</label>
+      <select id="categorie" name="categorie"><option value="">Toutes</option>
+        {% for c in categories %}<option value="{{ c.id }}" {{ 'selected' if filtre.categorie == c.id|string }}>{{ c.nom }}</option>{% endfor %}
+      </select></div>
+    <div><label for="etat">État</label>
+      <select id="etat" name="etat">
+        {% for k, v in [('en_stock', 'En stock'), ('a_ranger', 'À ranger (sans bac)'), ('vendue', 'Vendues'), ('rebut', 'Rebut'), ('toutes', 'Toutes')] %}
+          <option value="{{ k }}" {{ 'selected' if filtre.etat == k }}>{{ v }}</option>
+        {% endfor %}
+      </select></div>
+    <div><label for="bac">Bac</label><input id="bac" type="text" name="bac" value="{{ filtre.bac }}" placeholder="BAC-…" class="code"></div>
+    <button type="submit" class="secondaire">{{ icone('recherche') }}Filtrer</button>
+  </div>
 </form>
 
 <form action="{{ url_for('stock.etiquettes_imprimer') }}" method="post" id="form-pieces">
   <input type="hidden" name="retour" value="{{ request.full_path }}">
-  <div class="actions">
-    <button type="submit">Imprimer les étiquettes cochées</button>
-    <span class="muet petit">{{ pieces|length }} pièce(s){% if pieces|length >= 1000 %} — 1000 premières affichées{% endif %}</span>
+  <div class="section-titre">
+    <h2>Résultats <span class="compte">{{ pieces|length }}{% if pieces|length >= 1000 %} (1000 premières){% endif %}</span></h2>
+    <div class="tete-actions">
+      <button type="submit" class="secondaire">{{ icone('imprimante') }}Imprimer les étiquettes cochées</button>
+    </div>
   </div>
+  {% if pieces %}
   <div class="tableau-conteneur">
   <table>
     <thead><tr>
-      <th><input type="checkbox" aria-label="Tout cocher" data-tout-cocher></th>
-      <th>Pièce</th><th>Catégorie</th><th>Origine</th><th>Test</th><th>Bac / emplacement</th><th>État</th>
+      <th class="coche"><input type="checkbox" aria-label="Tout cocher" data-tout-cocher></th>
+      <th>Pièce</th><th>Catégorie</th><th>Origine</th><th>Test</th><th>Bac / emplacement</th><th>État</th><th>eBay</th>
     </tr></thead>
     <tbody>
     {% for p in pieces %}
       <tr>
-        <td><input type="checkbox" name="codes" value="{{ p.code }}" aria-label="{{ p.code }}"></td>
+        <td class="coche"><input type="checkbox" name="codes" value="{{ p.code }}" aria-label="{{ p.code }}"></td>
         <td><a class="code" href="{{ url_for('stock.piece', code=p.code) }}">{{ p.code }}</a></td>
-        <td>{{ p.categorie }}{% if p.description %}<br><span class="muet petit">{{ p.description }}</span>{% endif %}</td>
-        <td><a class="code" href="{{ url_for('stock.mac', code=p.mac_code) }}">{{ p.mac_code }}</a> <span class="muet">•</span>
+        <td>{{ p.categorie }}{% if p.description %}<span class="sous">{{ p.description }}</span>{% endif %}</td>
+        <td><a class="code" href="{{ url_for('stock.mac', code=p.mac_code) }}">{{ p.mac_code }}</a> <span class="muet">·</span>
             <a class="code" href="{{ url_for('stock.lot', code=p.lot_code) }}">{{ p.lot_code }}</a>
-            {% if p.modele %}<br><span class="muet petit">{{ p.modele }}</span>{% endif %}</td>
+            {% if p.modele %}<span class="sous">{{ p.modele }}</span>{% endif %}</td>
         <td>{{ badge(p.test_avant_demontage, RESULTATS) }}{% if p.dommage %} <span class="badge defectueux">dommage</span>{% endif %}</td>
-        <td>{% if p.bac_code %}<a class="code" href="{{ url_for('stock.bac', code=p.bac_code) }}">{{ p.bac_code }}</a><br><span class="muet petit">{{ p.emplacement or 'emplacement non défini' }}</span>
-            {% elif p.statut == 'en_stock' %}<span class="badge a_ranger">À ranger</span>{% else %}—{% endif %}</td>
+        <td>{% if p.bac_code %}<a class="code" href="{{ url_for('stock.bac', code=p.bac_code) }}">{{ p.bac_code }}</a><span class="sous">{{ p.emplacement or 'emplacement non défini' }}</span>
+            {% elif p.statut == 'en_stock' %}<span class="badge a_ranger">À ranger</span>{% else %}<span class="muet">—</span>{% endif %}</td>
         <td>{{ badge(p.statut, STATUTS_PIECE) }}</td>
+        <td>{% if p.annonce_statut %}<a href="{{ url_for('stock.piece_ebay', code=p.code) }}" style="text-decoration:none">{{ badge(p.annonce_statut, STATUTS_ANNONCE) }}</a>
+            {% elif p.statut == 'en_stock' %}<a class="bouton discret petit" href="{{ url_for('stock.piece_ebay', code=p.code) }}">{{ icone('ebay') }}Vendre</a>{% endif %}</td>
       </tr>
-    {% else %}
-      <tr><td colspan="7" class="muet">Aucune pièce.</td></tr>
     {% endfor %}
     </tbody>
   </table>
   </div>
+  {% else %}<div class="panneau">{{ vide("Aucune pièce", "Modifiez les filtres ou démontez un Mac.", "piece") }}</div>{% endif %}
 </form>
 {% endblock %}

@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% from "macros.html" import badge, tete %}
+{% block titre %}eBay {{ piece.code }}{% endblock %}
+{% block fil %}<a class="muet" href="{{ url_for('stock.ebay_annonces') }}">Annonces eBay</a><span class="muet">/</span><strong class="code">{{ piece.code }}</strong>{% endblock %}
+{% block contenu %}
+{% call tete("Annonce eBay", piece.categorie ~ (" · " ~ piece.description if piece.description else "") ~ " · " ~ (piece.modele or "modèle non renseigné") ~ " · " ~ piece.mac_code ~ " · " ~ piece.lot_code, surtitre="Vente", code=piece.code) %}
+  {% if a.statut %}{{ badge(a.statut, STATUTS_ANNONCE) }}{% endif %}
+  {% if url_ebay and a.statut == 'publiee' %}<a class="bouton secondaire" href="{{ url_ebay }}" target="_blank" rel="noopener">{{ icone('externe') }}Voir sur eBay</a>{% endif %}
+  <a class="bouton discret" href="{{ url_for('stock.piece', code=piece.code) }}">{{ icone('retour') }}Fiche de la pièce</a>
+{% endcall %}
+
+{% if a.statut == 'erreur' and a.erreur %}<div class="messages"><div class="message erreur">Dernière tentative refusée : {{ a.erreur }}</div></div>{% endif %}
+{% if manque %}<div class="messages"><div class="message info">Pour publier, il manque : {{ manque|join(', ') }}. <a href="{{ url_for('stock.parametres_ebay') }}">Ouvrir Paramètres → eBay</a></div></div>{% endif %}
+
+<form method="post" id="form-annonce" data-piece="{{ piece.code }}"
+      data-url-aspects="{{ url_for('stock.api_ebay_aspects') }}" data-url-categories="{{ url_for('stock.api_ebay_categories') }}">
+<div class="grille-2-1">
+  <div class="pile">
+    <section class="panneau">
+      <div class="panneau-tete"><h2>{{ icone('document') }}Titre et prix</h2><span class="label">SKU {{ piece.code }}</span></div>
+      <div class="panneau-corps">
+        <label for="titre" style="margin-top:0">Titre <span class="compteur-car" data-compteur-pour="titre"></span></label>
+        <input id="titre" type="text" name="titre" value="{{ a.titre }}" maxlength="80" required style="height:38px;font-size:14.5px">
+        <div class="ligne-form haut">
+          <div><label for="prix">Prix (€)</label>
+            <input id="prix" type="text" name="prix" value="{{ (a.prix or '')|replace('.', ',') }}" inputmode="decimal" class="code" placeholder="ex. 45,00" style="height:38px;font-size:15px">
+            {% if prix_memoire and not a.statut %}<div class="aide">Prix déjà utilisé pour la même pièce de ce modèle : <span class="code">{{ prix_memoire|replace('.', ',') }} €</span></div>{% endif %}
+          </div>
+          <div style="flex:2 1 260px"><label for="etat">État</label>
+            <select id="etat" name="etat" style="height:38px">
+              {% for enum, id_, lib in ETATS %}<option value="{{ enum }}" data-id="{{ id_ }}" {{ 'selected' if a.etat == enum }}>{{ lib }}</option>{% endfor %}
+            </select>
+            <div class="aide">Proposé d'après le test avant démontage : {{ badge(piece.test_avant_demontage, RESULTATS) }}{% if piece.dommage %} <span class="badge defectueux">dommage</span>{% endif %}</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panneau">
+      <div class="panneau-tete"><h2>{{ icone('liste') }}Catégorie eBay</h2>
+        <span class="doux petit"><span id="categorie-affichee">{{ a.categorie_nom or 'aucune' }}</span> <span class="code muet" id="categorie-id-affiche">{{ a.categorie_id }}</span></span></div>
+      <div class="panneau-corps">
+        <input type="hidden" name="categorie_id" id="categorie_id" value="{{ a.categorie_id }}">
+        <input type="hidden" name="categorie_nom" id="categorie_nom" value="{{ a.categorie_nom }}">
+        <div class="ligne-form">
+          <div style="flex:1 1 300px"><label for="recherche-categorie" style="margin-top:0">Changer de catégorie</label>
+            <input id="recherche-categorie" type="search" placeholder="ex. écran MacBook Pro, batterie, SSD…" value="{{ piece.categorie }} MacBook"></div>
+          <button type="button" class="secondaire" id="chercher-categorie">{{ icone('recherche') }}Chercher</button>
+          <div class="etroit"><label for="categorie-manuelle" style="margin-top:0">ou n°</label><input id="categorie-manuelle" type="text" class="code" inputmode="numeric" placeholder="31569"></div>
+        </div>
+        <div class="puce-liste" id="suggestions-categories" style="margin-top:10px"></div>
+        <p class="aide">Mémorisée pour les prochaines pièces « {{ piece.categorie }} ».</p>
+      </div>
+    </section>
+
+    <section class="panneau">
+      <div class="panneau-tete"><h2>{{ icone('magie') }}Caractéristiques</h2><span class="label" id="aspects-etat">Chargement…</span></div>
+      <div class="panneau-corps">
+        <div id="aspects" class="grille-2" style="gap:0 14px"></div>
+        <details id="aspects-plus" style="margin-top:10px" hidden>
+          <summary class="doux petit" style="cursor:pointer">Autres caractéristiques facultatives</summary>
+          <div id="aspects-facultatifs" class="grille-2" style="gap:0 14px"></div>
+        </details>
+        <p class="aide">Plusieurs valeurs : séparez-les par « ; ». Les valeurs choisies sont mémorisées pour la même catégorie.</p>
+      </div>
+    </section>
+
+    <section class="panneau">
+      <div class="panneau-tete"><h2>{{ icone('document') }}Description</h2><span class="label">HTML</span></div>
+      <div class="panneau-corps">
+        <textarea id="description" name="description" style="min-height:190px;font-family:var(--mono);font-size:12px">{{ a.description }}</textarea>
+        <details style="margin-top:10px"><summary class="doux petit" style="cursor:pointer">Aperçu</summary>
+          <iframe id="apercu-description" sandbox="" title="Aperçu de la description" style="width:100%;height:320px;background:#fff;border:0;border-radius:4px;margin-top:8px"></iframe></details>
+      </div>
+    </section>
+  </div>
+
+  <div class="pile" style="position:sticky;top:68px">
+    <section class="panneau">
+      <div class="panneau-tete"><h2>{{ icone('ebay') }}Aperçu</h2>{% if a.annonce_id %}<span class="code doux petit">n° {{ a.annonce_id }}</span>{% endif %}</div>
+      <div class="panneau-corps">
+        <div class="apercu-annonce">
+          <div class="img">{% if photos %}<img src="{{ url_for('stock.photo', photo_id=photos[0].id) }}" alt="">{% else %}{{ icone('image', 36) }}{% endif %}</div>
+          <div class="corps">
+            <div class="titre" id="apercu-titre">{{ a.titre }}</div>
+            <div class="doux petit" id="apercu-etat" style="margin-top:4px"></div>
+            <div class="prix" id="apercu-prix"></div>
+          </div>
+        </div>
+        <div class="actions">
+          <button type="submit" name="action" value="publier" class="grand" style="flex:1" {{ 'disabled' if manque }}>{{ icone('publier') }}{{ 'Mettre à jour sur eBay' if a.statut == 'publiee' else 'Publier sur eBay' }}</button>
+          <button type="submit" name="action" value="enregistrer" class="secondaire grand">Brouillon</button>
+        </div>
+        {% if a.statut == 'publiee' %}
+          <div class="actions" style="margin-top:8px"><button type="submit" name="action" value="retirer" class="danger" formnovalidate
+            onclick="return confirm('Retirer cette annonce d\'eBay ?')">Retirer l'annonce</button></div>
+        {% endif %}
+        {% if a.publie_le %}<p class="aide">Publiée le {{ a.publie_le|date_fr }}.</p>{% endif %}
+      </div>
+    </section>
+
+    <section class="panneau">
+      <div class="panneau-tete"><h2>{{ icone('photo') }}Photos</h2><span class="label">{{ photos|length }} / 24</span></div>
+      <div class="panneau-corps">
+        <div class="photos" data-photos data-url="{{ url_for('stock.piece_photos', code=piece.code) }}">
+          {% for ph in photos %}
+            <div class="photo"><img src="{{ url_for('stock.photo', photo_id=ph.id) }}" alt="Photo {{ loop.index }}" loading="lazy"><span class="rang">{{ loop.index }}{% if ph.url_ebay %} · eBay{% endif %}</span></div>
+          {% endfor %}
+          <label class="photo ajouter">{{ icone('plus', 20) }}<span>Ajouter</span>
+            <input type="file" accept="image/*" multiple data-envoi-photos aria-label="Ajouter des photos"></label>
+        </div>
+        <p class="aide">Ou depuis le Zebra : scannez la pièce → « Photos ». La 1<sup>re</sup> photo est la photo principale.</p>
+      </div>
+    </section>
+  </div>
+</div>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>window.ETATS_LIBELLES = {{ LIBELLE_ETAT|tojson }}; window.ASPECTS_ENREGISTRES = {{ a.aspects|tojson }};</script>
+<script src="{{ url_for('static', filename='ebay.js') }}?v={{ version }}"></script>
+{% endblock %}

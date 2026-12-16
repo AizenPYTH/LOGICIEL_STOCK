@@ -1,31 +1,31 @@
 {% extends "base.html" %}
-{% from "macros.html" import badge, bouton_imprimer, journal %}
+{% from "macros.html" import badge, bouton_imprimer, journal, tete, vide %}
 {% block titre %}{{ mac.code }}{% endblock %}
+{% block fil %}<a class="muet" href="{{ url_for('stock.lot', code=mac.lot_code) }}">{{ mac.lot_code }}</a><span class="muet">/</span><strong class="code">{{ mac.code }}</strong>{% endblock %}
 {% block contenu %}
-<h1><span class="code">{{ mac.code }}</span> • Ordinateur</h1>
-<p class="sous-titre">{{ mac.modele or 'Modèle non renseigné' }} — lot <a class="code" href="{{ url_for('stock.lot', code=mac.lot_code) }}">{{ mac.lot_code }}</a> ({{ mac.fournisseur }})</p>
-
-<div class="actions">
+{% call tete(mac.modele or 'Modèle non renseigné', "Lot " ~ mac.lot_code ~ " · " ~ mac.fournisseur ~ (" · n° série " ~ mac.numero_serie if mac.numero_serie else ""), surtitre="Ordinateur", code=mac.code) %}
+  {{ bouton_imprimer(mac.code, "Étiquette du Mac") }}
+  {% if pieces %}{{ bouton_imprimer(pieces|map(attribute='code')|list, pieces|length ~ " étiquettes de pièces") }}{% endif %}
   <a class="bouton {{ '' if mac.statut == 'a_diagnostiquer' else 'secondaire' }}" href="{{ url_for('stock.mac_diagnostic', code=mac.code) }}">
-    {{ 'Diagnostiquer' if mac.statut == 'a_diagnostiquer' else 'Modifier le diagnostic' }}</a>
+    {{ icone('diagnostic') }}{{ 'Diagnostiquer' if mac.statut == 'a_diagnostiquer' else 'Modifier le diagnostic' }}</a>
   <a class="bouton {{ '' if mac.statut == 'diagnostique' else 'secondaire' }}" href="{{ url_for('stock.mac_demontage', code=mac.code) }}">
-    {{ 'Démonter' if mac.statut != 'demonte' else 'Ajouter des pièces' }}</a>
-  {{ bouton_imprimer(mac.code, "Imprimer l'étiquette du Mac") }}
-  {% if pieces %}{{ bouton_imprimer(pieces|map(attribute='code')|list, "Imprimer les " ~ pieces|length ~ " étiquettes des pièces") }}{% endif %}
-</div>
+    {{ icone('cle') }}{{ 'Démonter' if mac.statut != 'demonte' else 'Ajouter des pièces' }}</a>
+{% endcall %}
 
 <div class="grille-2">
-  <section class="carte">
+  <section class="panneau">
+    <div class="panneau-tete"><h2>{{ icone('mac') }}Fiche</h2>{{ badge(mac.statut, STATUTS_MAC) }}</div>
+    <div class="panneau-corps">
     <dl class="fiche">
       <dt>N° de série</dt><dd class="code">{{ mac.numero_serie or '—' }}</dd>
       <dt>Modèle</dt><dd>{{ mac.modele or '—' }}</dd>
-      <dt>Étape</dt><dd>{{ badge(mac.statut, STATUTS_MAC) }}</dd>
+      <dt>Lot</dt><dd><a class="code" href="{{ url_for('stock.lot', code=mac.lot_code) }}">{{ mac.lot_code }}</a> <span class="muet">{{ mac.fournisseur }}</span></dd>
       <dt>Diagnostic</dt><dd>{{ badge(mac.diagnostic, RESULTATS) }}
-        {% if mac.diagnostic_le %}<span class="muet petit">le {{ mac.diagnostic_le|date_fr }}{% if mac.diagnostic_par %} par {{ mac.diagnostic_par }}{% endif %}</span>{% endif %}</dd>
+        {% if mac.diagnostic_le %}<span class="muet petit"> le {{ mac.diagnostic_le|date_fr }}{% if mac.diagnostic_par %} par {{ mac.diagnostic_par }}{% endif %}</span>{% endif %}</dd>
       {% if mac.demonte_le %}<dt>Démonté</dt><dd>le {{ mac.demonte_le|date_fr }}{% if mac.demonte_par %} par {{ mac.demonte_par }}{% endif %}</dd>{% endif %}
       <dt>Remarques</dt><dd>{{ mac.notes or '—' }}</dd>
     </dl>
-    <form action="{{ url_for('stock.mac_statut', code=mac.code) }}" method="post" class="ligne-form" style="margin-top:1rem">
+    <form action="{{ url_for('stock.mac_statut', code=mac.code) }}" method="post" class="ligne-form" style="margin-top:14px">
       <div>
         <label for="statut">Changer l'étape (ex. Mac revendu entier)</label>
         <select id="statut" name="statut">
@@ -34,21 +34,25 @@
       </div>
       <button type="submit" class="secondaire">Enregistrer</button>
     </form>
+    </div>
   </section>
 
-  <section class="carte">
-    <h2 style="margin-top:0">Résultats des tests</h2>
+  <section class="panneau">
+    <div class="panneau-tete"><h2>{{ icone('diagnostic') }}Résultats des tests</h2></div>
+    <div class="panneau-corps">
     {% if tests %}
-      <table>
+      <table class="simple">
         {% for t in tests %}
           <tr><td>{{ t.nom }}</td><td>{{ badge(t.resultat, RESULTATS) }}</td><td class="muet petit">{{ t.commentaire or '' }}</td></tr>
         {% endfor %}
       </table>
-    {% else %}<p class="muet">Pas encore testé.</p>{% endif %}
+    {% else %}{{ vide("Pas encore testé", "", "diagnostic") }}{% endif %}
+    </div>
   </section>
 </div>
 
-<h2>Pièces récupérées ({{ pieces|length }})</h2>
+<div class="section-titre"><h2>Pièces récupérées <span class="compte">{{ pieces|length }}</span></h2></div>
+{% if pieces %}
 <div class="tableau-conteneur">
 <table>
   <thead><tr><th>Pièce</th><th>Catégorie</th><th>Test avant démontage</th><th>Dommage</th><th>Bac</th><th>État</th></tr></thead>
@@ -56,19 +60,18 @@
   {% for p in pieces %}
     <tr>
       <td><a class="code" href="{{ url_for('stock.piece', code=p.code) }}">{{ p.code }}</a></td>
-      <td>{{ p.categorie }}{% if p.description %} <span class="muet petit">{{ p.description }}</span>{% endif %}</td>
+      <td>{{ p.categorie }}{% if p.description %}<span class="sous">{{ p.description }}</span>{% endif %}</td>
       <td>{{ badge(p.test_avant_demontage, RESULTATS) }}</td>
-      <td>{% if p.dommage %}<span class="badge defectueux">Oui</span> <span class="petit">{{ p.dommage_note or '' }}</span>{% else %}—{% endif %}</td>
-      <td>{% if p.bac_code %}<a class="code" href="{{ url_for('stock.bac', code=p.bac_code) }}">{{ p.bac_code }}</a> <span class="muet petit">{{ p.emplacement or '' }}</span>{% elif p.statut == 'en_stock' %}<span class="badge a_ranger">À ranger</span>{% else %}—{% endif %}</td>
+      <td>{% if p.dommage %}<span class="badge defectueux">Oui</span><span class="sous">{{ p.dommage_note or '' }}</span>{% else %}<span class="muet">—</span>{% endif %}</td>
+      <td>{% if p.bac_code %}<a class="code" href="{{ url_for('stock.bac', code=p.bac_code) }}">{{ p.bac_code }}</a><span class="sous">{{ p.emplacement or '' }}</span>{% elif p.statut == 'en_stock' %}<span class="badge a_ranger">À ranger</span>{% else %}<span class="muet">—</span>{% endif %}</td>
       <td>{{ badge(p.statut, STATUTS_PIECE) }}</td>
     </tr>
-  {% else %}
-    <tr><td colspan="6" class="muet">Aucune pièce récupérée pour l'instant.</td></tr>
   {% endfor %}
   </tbody>
 </table>
 </div>
+{% else %}<div class="panneau">{{ vide("Aucune pièce récupérée pour l'instant", "Elles apparaîtront ici après le démontage.", "piece") }}</div>{% endif %}
 
-<h2>Historique</h2>
+<div class="section-titre"><h2>Historique</h2></div>
 <div class="carte">{{ journal(historique) }}</div>
 {% endblock %}

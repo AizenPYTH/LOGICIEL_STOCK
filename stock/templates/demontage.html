@@ -1,28 +1,29 @@
 {% extends "base.html" %}
-{% from "macros.html" import badge %}
+{% from "macros.html" import badge, tete %}
 {% block titre %}Démontage {{ mac.code }}{% endblock %}
+{% block fil %}<a class="muet" href="{{ url_for('stock.demontage_liste') }}">Démontage</a><span class="muet">/</span><strong class="code">{{ mac.code }}</strong>{% endblock %}
 {% block contenu %}
-<h1>Démontage — <span class="code">{{ mac.code }}</span></h1>
-<p class="sous-titre">{{ mac.modele or 'Modèle non renseigné' }} • n° série <span class="code">{{ mac.numero_serie or '?' }}</span> • lot <span class="code">{{ mac.lot_code }}</span>
-  • diagnostic {{ badge(mac.diagnostic, RESULTATS) }}</p>
+{% call tete("Démontage", (mac.modele or 'Modèle non renseigné') ~ " · n° série " ~ (mac.numero_serie or '?') ~ " · lot " ~ mac.lot_code, etape=3, surtitre="Démontage", code=mac.code) %}
+  <span class="doux petit">Diagnostic</span> {{ badge(mac.diagnostic, RESULTATS) }}
+{% endcall %}
 
-{% if deja %}<div class="message info">Ce Mac a déjà {{ deja }} pièce(s) enregistrée(s). Les pièces cochées ici s'ajouteront aux existantes.</div>{% endif %}
+{% if deja %}<div class="messages"><div class="message info">Ce Mac a déjà {{ deja }} pièce(s) enregistrée(s). Les pièces cochées ici s'ajouteront aux existantes.</div></div>{% endif %}
 
 <form method="post" id="form-demontage">
-  <p><strong>Cochez uniquement les pièces conservées pour la vente.</strong> Une étiquette sera créée par pièce.</p>
+  <p class="doux" style="margin-bottom:12px"><strong style="color:var(--texte)">Cochez uniquement les pièces conservées pour la vente.</strong> Une étiquette est créée par pièce.</p>
   <div class="pieces-choix">
     {% for c in categories %}
       {% set test = tests[c.id].resultat if c.id in tests else 'non_teste' %}
       <div class="piece-choix" data-piece>
         <div class="tete">
           <label><input type="checkbox" name="garder_{{ c.id }}" value="1"> {{ c.nom }}</label>
-          <span class="muet petit">Test avant démontage :</span> {{ badge(test, RESULTATS) }}
+          {{ badge(test, RESULTATS) }}
         </div>
         <div class="detail">
           <div><label for="q{{ c.id }}">Quantité</label><input id="q{{ c.id }}" type="number" name="quantite_{{ c.id }}" value="1" min="1" max="50"></div>
-          <div><label for="d{{ c.id }}">Précision (facultatif)</label><input id="d{{ c.id }}" type="text" name="description_{{ c.id }}" placeholder="ex. 8 Go, 256 Go, Retina 13&quot;…"></div>
+          <div><label for="d{{ c.id }}">Précision</label><input id="d{{ c.id }}" type="text" name="description_{{ c.id }}" placeholder="ex. 8 Go, 256 Go, Retina 13&quot;…"></div>
           <div>
-            <label class="case" style="margin:0 0 .25rem"><input type="checkbox" name="dommage_{{ c.id }}" value="1"> Dommage constaté au démontage</label>
+            <label class="case" style="margin:10px 0 6px"><input type="checkbox" name="dommage_{{ c.id }}" value="1"> Dommage constaté au démontage</label>
             <input type="text" name="dommage_note_{{ c.id }}" placeholder="Lequel ?" aria-label="Description du dommage {{ c.nom }}">
           </div>
         </div>
@@ -30,20 +31,38 @@
     {% endfor %}
   </div>
 
-  <div class="carte" style="margin-top:1rem">
-    <label class="case"><input type="checkbox" name="imprimer" value="1" checked> Imprimer les étiquettes tout de suite</label>
+  <div class="panneau" style="margin-top:16px">
+    <div class="panneau-corps">
+    <label class="case" style="margin-top:0"><input type="checkbox" name="imprimer" value="1" checked> Imprimer les étiquettes tout de suite</label>
     <p class="aide">Rappel : collez chaque étiquette sur sa pièce (ou son sachet) AVANT de la mélanger avec les pièces d'autres Mac.</p>
-    <div class="actions"><button type="submit" class="grand">Valider le démontage</button>
-      <a class="bouton secondaire" href="{{ url_for('stock.mac', code=mac.code) }}">Annuler</a></div>
+    <div class="actions">
+      <button type="submit" class="grand">{{ icone('valider') }}Valider le démontage <span class="code" id="nb-coches" style="opacity:.75"></span></button>
+      <a class="bouton secondaire grand" href="{{ url_for('stock.mac', code=mac.code) }}">Annuler</a>
+    </div>
+    </div>
   </div>
 </form>
 {% endblock %}
 {% block scripts %}
 <script>
-document.querySelectorAll('[data-piece]').forEach(function (bloc) {
-  var c = bloc.querySelector('.tete input[type=checkbox]');
-  function maj() { bloc.classList.toggle('coche', c.checked); }
-  c.addEventListener('change', maj); maj();
-});
+(function () {
+  var compteur = document.getElementById('nb-coches');
+  function total() {
+    var n = 0;
+    document.querySelectorAll('[data-piece]').forEach(function (bloc) {
+      if (bloc.querySelector('.tete input[type=checkbox]').checked) {
+        n += Math.max(1, parseInt(bloc.querySelector('input[type=number]').value, 10) || 1);
+      }
+    });
+    compteur.textContent = n ? '· ' + n + ' pièce' + (n > 1 ? 's' : '') : '';
+  }
+  document.querySelectorAll('[data-piece]').forEach(function (bloc) {
+    var c = bloc.querySelector('.tete input[type=checkbox]');
+    function maj() { bloc.classList.toggle('coche', c.checked); total(); }
+    c.addEventListener('change', maj);
+    bloc.querySelector('input[type=number]').addEventListener('input', total);
+    maj();
+  });
+})();
 </script>
 {% endblock %}

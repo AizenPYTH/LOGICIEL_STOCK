@@ -1,28 +1,31 @@
 {% extends "base.html" %}
+{% from "macros.html" import tete, vide %}
 {% block titre %}Historique{% endblock %}
 {% block contenu %}
-<h1>Historique</h1>
-<p class="sous-titre">Qui a fait quoi, et quand. {% if objet %}Filtré sur <span class="code">{{ objet }}</span> — <a href="{{ url_for('stock.historique') }}">tout afficher</a>{% else %}500 derniers événements.{% endif %}</p>
-<form class="carte ligne-form" method="get">
-  <div><label for="objet">Code</label><input id="objet" type="text" name="objet" value="{{ objet or '' }}" placeholder="P-000125, BAC-ECR-01…"></div>
-  <button type="submit">Filtrer</button>
+{{ tete("Historique", "Qui a fait quoi, et quand. " ~ ("Filtré sur " ~ objet if objet else "500 derniers événements.")) }}
+<form class="panneau" method="get">
+  <div class="panneau-corps ligne-form">
+    <div><label for="objet" style="margin-top:0">Code</label><input id="objet" type="text" name="objet" value="{{ objet or '' }}" placeholder="P-000125, BAC-ECR-01…" class="code"></div>
+    <button type="submit" class="secondaire">{{ icone('recherche') }}Filtrer</button>
+    {% if objet %}<a class="bouton discret" href="{{ url_for('stock.historique') }}">Tout afficher</a>{% endif %}
+  </div>
 </form>
+{% if lignes %}
 <div class="tableau-conteneur">
 <table>
   <thead><tr><th>Date</th><th>Opérateur</th><th>Code</th><th>Action</th><th>Détails</th></tr></thead>
   <tbody>
   {% for h in lignes %}
     <tr>
-      <td style="white-space:nowrap">{{ h.horodatage|date_fr }}</td>
+      <td class="nowrap code doux">{{ h.horodatage|date_fr }}</td>
       <td>{{ h.operateur or '—' }}</td>
       <td><a class="code" href="{{ url_for('stock.aller', code=h.objet) }}">{{ h.objet }}</a></td>
       <td>{{ h.action }}</td>
-      <td>{{ h.details or '' }}</td>
+      <td class="doux">{{ h.details or '' }}</td>
     </tr>
-  {% else %}
-    <tr><td colspan="5" class="muet">Aucun événement.</td></tr>
   {% endfor %}
   </tbody>
 </table>
 </div>
+{% else %}<div class="panneau">{{ vide("Aucun événement", "", "historique") }}</div>{% endif %}
 {% endblock %}

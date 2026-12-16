@@ -16,10 +16,14 @@ from flask import (
 )
 from werkzeug.utils import secure_filename
 
-from . import db, etiquettes, impression, reseau, services
+from . import db, etiquettes, impression, reseau, services, zebra
+from .ebay import annonces as ebay_annonces
+from .ebay import compte as ebay_compte
+from .icones import icone
 from .services import ErreurMetier
 
 bp = Blueprint("stock", __name__)
+bp.add_app_template_global(icone, "icone")  # global : utilisable aussi dans les macros importées
 
 
 # --------------------------------------------------------------------------
@@ -30,6 +34,19 @@ def conn() -> sqlite3.Connection:
     if "conn" not in g:
         g.conn = db.connecter(current_app.config["CHEMIN_DB"])
     return g.conn
+
+
+CHEMINS_TELEPHONE = {"/scan", "/api/statut", "/api/scan", "/api/bac/deplacer", "/api/imprimer"}
+
+
+@bp.before_app_request
+def _reseau_local():
+    """Comme EBAY MANAGER : uniquement le PC et les appareils du réseau local (Zebra)."""
+    if not zebra.adresse_locale(request.remote_addr):
+        return Response("Réseau local uniquement.", status=403, mimetype="text/plain; charset=utf-8")
+    if request.path in CHEMINS_TELEPHONE or (request.method == "POST" and request.path.endswith("/photos")):
+        zebra.noter_contact(request.remote_addr, request.headers.get("User-Agent", ""))
+    return None
 
 
 @bp.before_app_request
@@ -84,15 +101,43 @@ def url_fiche(trouve: dict) -> str:
     }[trouve["type"]](trouve["code"])
 
 
+MODES_IMPRIMANTE = {"navigateur": "navigateur", "zebra_reseau": "Zebra réseau", "zebra_windows": "Zebra USB"}
+
+
+def etat_systeme() -> dict:
+    params = services.parametres(conn())
+    mode = params.get("imprimante_mode", "navigateur")
+    pret = mode == "navigateur" or (mode == "zebra_reseau" and params.get("imprimante_ip")) or (
+        mode == "zebra_windows" and params.get("imprimante_windows"))
+    return {
+        "ebay": ebay_compte.etat(conn()),
+        "imprimante": {"classe": "ok" if pret else "attente", "texte": MODES_IMPRIMANTE.get(mode, mode)},
+        "zebra": zebra.etat(),
+    }
+
+
 @bp.app_context_processor
 def _contexte():
+    stats = services.statistiques(conn())
     return {
         "operateur": operateur(),
         "RESULTATS": services.RESULTATS,
         "STATUTS_MAC": services.STATUTS_MAC,
         "STATUTS_PIECE": services.STATUTS_PIECE,
+        "STATUTS_ANNONCE": ebay_annonces.STATUTS_ANNONCE,
         "version": current_app.config["VERSION"],
+        "nav": stats,
+        "etat": etat_systeme(),
     }
+
+
+JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
+MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre",
+        "novembre", "décembre"]
+
+
+def date_longue(d: datetime) -> str:
+    return f"{JOURS[d.weekday()]} {d.day} {MOIS[d.month - 1]} {d.year}"
 
 
 @bp.app_template_filter("date_fr")
@@ -118,9 +163,10 @@ def accueil():
     return render_template(
         "accueil.html",
         stats=services.statistiques(conn()),
-        recents=services.historique(conn(), limite=8),
+        recents=services.historique(conn(), limite=10),
         adresses=adresses,
         qr_adresse=etiquettes.svg_qr(adresses[0]) if adresses else None,
+        aujourdhui=date_longue(datetime.now()).capitalize(),
     )
 
 
@@ -435,6 +481,8 @@ def piece(code):
     return render_template(
         "piece.html", piece=p, trace=services.trace_piece(p),
         historique=services.historique(conn(), code, 50),
+        photos=ebay_annonces.photos(conn(), p["id"]),
+        annonce=ebay_annonces.annonce_de(conn(), p["id"]),
         bacs=conn().execute(
             "SELECT * FROM bacs WHERE categorie_id IS NULL OR categorie_id = ? ORDER BY code", (p["categorie_id"],)
         ).fetchall(),
@@ -591,10 +639,29 @@ def parametres():
                "Paramètres enregistrés.")
         return redirect(url_for("stock.parametres"))
     return render_template(
-        "parametres.html", p=services.parametres(conn()),
-        categories=services.categories(conn(), actives_seulement=False),
-        imprimantes=impression.imprimantes_windows(),
+        "parametres.html", p=services.parametres(conn()), imprimantes=impression.imprimantes_windows(),
+    )
+
+
+@bp.route("/parametres/donnees")
+def parametres_donnees():
+    return render_template(
+        "parametres_donnees.html", categories=services.categories(conn(), actives_seulement=False),
         dossier=current_app.config["DOSSIER_DONNEES"],
+    )
+
+
+def adresses_zebra() -> list[str]:
+    port = current_app.config["PORT"]
+    return [f"http://{ip}:{port}/scan" for ip in reseau.adresses_locales()]
+
+
+@bp.route("/parametres/zebra")
+def parametres_zebra():
+    adresses = adresses_zebra()
+    return render_template(
+        "parametres_zebra.html", adresses=adresses, port=current_app.config["PORT"],
+        qr_adresse=etiquettes.svg_qr(adresses[0]) if adresses else None,
     )
 
 
@@ -624,7 +691,7 @@ def parametres_categories():
                     request.form.get(f"actif_{cat['id']}") == "1",
                 )
         ecrire(tout, "Catégories enregistrées.")
-    return redirect(url_for("stock.parametres") + "#categories")
+    return redirect(url_for("stock.parametres_donnees") + "#categories")
 
 
 @bp.route("/sauvegarde")
@@ -639,9 +706,10 @@ def sauvegarde():
         destination.close()
         with zipfile.ZipFile(tampon, "w", zipfile.ZIP_DEFLATED) as z:
             z.write(copie, "stock.db")
-            for doc in (donnees / "documents").glob("*"):
-                if doc.is_file():
-                    z.write(doc, f"documents/{doc.name}")
+            for dossier in ("documents", "photos"):
+                for fichier in (donnees / dossier).glob("*"):
+                    if fichier.is_file():
+                        z.write(fichier, f"{dossier}/{fichier.name}")
     tampon.seek(0)
     return send_file(tampon, mimetype="application/zip", as_attachment=True,
                      download_name=f"sauvegarde_stock_{datetime.now():%Y-%m-%d_%H%M}.zip")
@@ -666,6 +734,9 @@ def _carte(trouve: dict) -> dict:
         carte["titre"] = p["categorie"]
         carte["trace"] = services.trace_piece(p)
         carte["statut"] = p["statut"]
+        carte["photos"] = p["nb_photos"]
+        carte["url_photos"] = url_for("stock.piece_photos", code=code)
+        carte["annonce"] = ebay_annonces.STATUTS_ANNONCE.get(p["annonce_statut"]) if p["annonce_statut"] else None
         carte["lignes"] = [
             f"Bac : {p['bac_code']} — {p['emplacement'] or 'emplacement non défini'}" if p["bac_code"]
             else ("À ranger (dans aucun bac)" if p["statut"] == "en_stock" else services.STATUTS_PIECE[p["statut"]]),
@@ -782,8 +853,24 @@ def api_imprimer():
     return jsonify({"ok": True, "message": f"{len(etiqs)} étiquette(s) imprimée(s)"})
 
 
+@bp.route("/api/statut")
+def api_statut():
+    """Signal du téléphone toutes les 5 s (« Connecté au PC »), comme /api/zebra/status d'EBAY MANAGER."""
+    return jsonify({"ok": True, "logiciel": "Stock Mac", "version": current_app.config["VERSION"],
+                    "heure": datetime.now().strftime("%H:%M:%S")})
+
+
+@bp.route("/api/etat")
+def api_etat():
+    """États affichés en bas du menu du PC (eBay, imprimante, Zebra), rafraîchis toutes les 10 s."""
+    return jsonify(etat_systeme())
+
+
 @bp.app_errorhandler(404)
 def _introuvable(_e):
     if request.path.startswith("/api/"):
         return _api_erreur("Introuvable.", 404)
     return render_template("introuvable.html"), 404
+
+
+from . import web_ebay  # noqa: E402,F401  (routes eBay et photos, même blueprint)

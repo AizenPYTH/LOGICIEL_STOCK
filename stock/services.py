@@ -284,12 +284,15 @@ SQL_PIECE = """
     SELECT p.*, c.nom AS categorie, c.code AS categorie_code,
            m.code AS mac_code, m.numero_serie, m.modele, m.diagnostic AS mac_diagnostic,
            l.code AS lot_code, l.fournisseur, l.date_reception,
-           b.code AS bac_code, b.emplacement
+           b.code AS bac_code, b.emplacement,
+           a.statut AS annonce_statut, a.annonce_id AS ebay_annonce_id,
+           (SELECT COUNT(*) FROM photos ph WHERE ph.piece_id = p.id) AS nb_photos
     FROM pieces p
     JOIN categories c ON c.id = p.categorie_id
     JOIN macs m ON m.id = p.mac_id
     JOIN lots l ON l.id = m.lot_id
     LEFT JOIN bacs b ON b.id = p.bac_id
+    LEFT JOIN annonces a ON a.piece_id = p.id
 """
 
 
@@ -497,6 +500,12 @@ def statistiques(conn) -> dict:
         "en_stock": un("SELECT COUNT(*) FROM pieces WHERE statut = 'en_stock'"),
         "a_ranger": un("SELECT COUNT(*) FROM pieces WHERE statut = 'en_stock' AND bac_id IS NULL"),
         "bacs": un("SELECT COUNT(*) FROM bacs"),
+        "ebay_en_ligne": un("SELECT COUNT(*) FROM annonces WHERE statut = 'publiee'"),
+        "ebay_brouillons": un("SELECT COUNT(*) FROM annonces WHERE statut IN ('brouillon', 'erreur')"),
+        "ebay_a_vendre": un(
+            "SELECT COUNT(*) FROM pieces p LEFT JOIN annonces a ON a.piece_id = p.id"
+            " WHERE p.statut = 'en_stock' AND (a.id IS NULL OR a.statut <> 'publiee')"
+        ),
     }
 
 

@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete, onglets_parametres %}
+{% block titre %}eBay{% endblock %}
+{% block fil %}<span class="muet">Paramètres</span><span class="muet">/</span><strong>eBay</strong>{% endblock %}
+{% block contenu %}
+{{ tete("Paramètres", "Imprimante d'étiquettes, téléphone Zebra, compte eBay et données.") }}
+{{ onglets_parametres('ebay') }}
+
+<div class="grille-2">
+  <div class="pile">
+    <section class="panneau">
+      <div class="panneau-tete"><h2>{{ icone('lien') }}Compte eBay</h2>
+        <span class="statut-ligne"><i class="point {{ 'ok' if etat_ebay.connecte else ('attente' if etat_ebay.configure else '') }}"></i><span>{{ etat_ebay.texte }}{% if etat_ebay.sandbox %} · sandbox{% endif %}</span></span></div>
+      <div class="panneau-corps">
+        {% if etat_ebay.connecte %}
+          <p class="doux">Connecté en tant que <strong style="color:var(--texte)">{{ r.ebay_utilisateur or 'compte eBay' }}</strong>. Les jetons sont gardés chiffrés sur ce PC et renouvelés automatiquement.</p>
+          <div class="actions" style="margin-top:6px">
+            <form action="{{ url_for('stock.ebay_actualiser') }}" method="post"><button type="submit" class="secondaire">{{ icone('actualiser') }}Relire politiques et emplacements</button></form>
+            <form action="{{ url_for('stock.ebay_deconnexion') }}" method="post"><button type="submit" class="danger">Déconnecter</button></form>
+          </div>
+        {% elif etat_ebay.configure %}
+          <ol class="etapes">
+            <li><span>Cliquez sur <strong>Connecter mon compte eBay</strong> : eBay s'ouvre dans un nouvel onglet ; acceptez l'autorisation.</span></li>
+            <li><span>Sur la page eBay qui s'affiche ensuite, copiez <strong>l'adresse complète</strong> (barre d'adresse, elle contient « code= »).</span></li>
+            <li><span>Revenez ici : elle est collée automatiquement si le navigateur le permet, sinon collez-la ci-dessous.</span></li>
+          </ol>
+          <div class="actions">
+            <a class="bouton grand" href="{{ url_for('stock.ebay_connexion') }}" target="_blank" rel="noopener" data-connexion-ebay>{{ icone('externe') }}Connecter mon compte eBay</a>
+          </div>
+          <form action="{{ url_for('stock.ebay_code') }}" method="post" id="form-code-ebay" style="margin-top:14px">
+            <label for="adresse">Adresse de la page eBay (ou code)</label>
+            <div class="ligne-form">
+              <div style="flex:1 1 320px"><input id="adresse" type="text" name="adresse" class="code" placeholder="https://…&code=v%5E1.1…" autocomplete="off" required></div>
+              <button type="submit">{{ icone('valider') }}Valider</button>
+            </div>
+          </form>
+        {% else %}
+          <p class="doux">Renseignez d'abord les identifiants de votre application eBay ci-dessous — <strong style="color:var(--texte)">les mêmes que dans EBAY MANAGER</strong> (Paramètres → eBay), ou depuis developer.ebay.com → Application Keys.</p>
+        {% endif %}
+      </div>
+    </section>
+
+    <form method="post" class="panneau">
+      <div class="panneau-tete"><h2>{{ icone('reglages') }}Identifiants de l'application</h2><span class="label">developer.ebay.com</span></div>
+      <div class="panneau-corps">
+        <div class="ligne-form">
+          <div style="flex:2 1 260px"><label for="ebay_client_id" style="margin-top:0">Client ID (App ID)</label><input id="ebay_client_id" type="text" name="ebay_client_id" value="{{ r.ebay_client_id }}" class="code" autocomplete="off"></div>
+          <div><label for="ebay_environnement" style="margin-top:0">Environnement</label>
+            <select id="ebay_environnement" name="ebay_environnement">
+              <option value="production" {{ 'selected' if r.ebay_environnement != 'sandbox' }}>Production (eBay.fr)</option>
+              <option value="sandbox" {{ 'selected' if r.ebay_environnement == 'sandbox' }}>Sandbox (essais)</option>
+            </select></div>
+        </div>
+        <label for="ebay_client_secret">Client Secret (Cert ID)</label>
+        <input id="ebay_client_secret" type="password" name="ebay_client_secret" class="code" autocomplete="new-password"
+               placeholder="{{ '•••••••••• enregistré — laissez vide pour le garder' if secret_enregistre else 'Collez le Client Secret' }}">
+        <label for="ebay_runame">RuName (eBay Redirect URL name)</label>
+        <input id="ebay_runame" type="text" name="ebay_runame" value="{{ r.ebay_runame }}" class="code" autocomplete="off" placeholder="ex. Societe-AppName-PRD-xxxxxx">
+        <p class="aide">Le secret est chiffré avec votre session Windows et n'est jamais réaffiché.</p>
+        <div class="actions"><button type="submit">{{ icone('valider') }}Enregistrer</button></div>
+      </div>
+    </form>
+  </div>
+
+  <div class="pile">
+    <form method="post" class="panneau">
+      <div class="panneau-tete"><h2>{{ icone('ebay') }}Réglages des annonces</h2><span class="label">EBAY_FR</span></div>
+      <div class="panneau-corps">
+        {% set types = [('livraison', 'Politique de livraison'), ('paiement', 'Politique de paiement'), ('retour', 'Politique de retour')] %}
+        {% for cle, libelle in types %}
+          <label for="pol_{{ cle }}" {% if loop.first %}style="margin-top:0"{% endif %}>{{ libelle }}</label>
+          {% set liste = politiques.get(cle, []) %}
+          <select id="pol_{{ cle }}" name="ebay_politique_{{ cle }}" {{ 'disabled' if not liste }}>
+            {% if not liste %}<option value="">— connectez eBay puis « Relire » —</option>{% else %}<option value="">— choisir —</option>{% endif %}
+            {% for pol in liste %}<option value="{{ pol.id }}" {{ 'selected' if r['ebay_politique_' ~ cle] == pol.id }}>{{ pol.nom }}</option>{% endfor %}
+          </select>
+        {% endfor %}
+        <label for="ebay_emplacement">Emplacement d'expédition</label>
+        <select id="ebay_emplacement" name="ebay_emplacement" {{ 'disabled' if not emplacements }}>
+          {% if not emplacements %}<option value="">— aucun : créez-le ci-dessous —</option>{% else %}<option value="">— choisir —</option>{% endif %}
+          {% for e in emplacements %}<option value="{{ e.cle }}" {{ 'selected' if r.ebay_emplacement == e.cle }}>{{ e.nom }}{% if e.ville %} — {{ e.ville }}{% endif %}</option>{% endfor %}
+        </select>
+
+        <h3 class="label" style="margin-top:20px">État proposé selon le test avant démontage</h3>
+        <div class="ligne-form">
+          {% for cle, libelle in [('ebay_etat_ok', 'Testé OK'), ('ebay_etat_defectueux', 'Défectueux'), ('ebay_etat_non_teste', 'Non testé')] %}
+          <div><label for="{{ cle }}">{{ libelle }}</label>
+            <select id="{{ cle }}" name="{{ cle }}">
+              {% for enum, _id, lib in ETATS %}<option value="{{ enum }}" {{ 'selected' if r[cle] == enum }}>{{ lib }}</option>{% endfor %}
+            </select></div>
+          {% endfor %}
+        </div>
+        <div class="ligne-form">
+          <div class="etroit"><label for="ebay_tva">TVA (%)</label><input id="ebay_tva" type="text" name="ebay_tva" value="{{ r.ebay_tva }}" class="code"></div>
+          <div><p class="aide" style="margin-bottom:9px">20 comme EBAY MANAGER. Laissez vide si vous n'êtes pas assujetti.</p></div>
+        </div>
+        <label for="ebay_pied_description">Texte ajouté à chaque description</label>
+        <textarea id="ebay_pied_description" name="ebay_pied_description" style="min-height:70px">{{ r.ebay_pied_description }}</textarea>
+        <div class="actions"><button type="submit">{{ icone('valider') }}Enregistrer</button></div>
+      </div>
+    </form>
+
+    {% if etat_ebay.connecte %}
+    <form method="post" action="{{ url_for('stock.ebay_emplacement') }}" class="panneau">
+      <div class="panneau-tete"><h2>{{ icone('lieu') }}Créer un emplacement d'expédition</h2></div>
+      <div class="panneau-corps">
+        <div class="ligne-form">
+          <div><label for="cle" style="margin-top:0">Identifiant</label><input id="cle" type="text" name="cle" placeholder="entrepot-marseille-13001" class="code" required></div>
+          <div><label for="nom" style="margin-top:0">Nom</label><input id="nom" type="text" name="nom" placeholder="Entrepôt"></div>
+        </div>
+        <label for="adresse_e">Adresse</label><input id="adresse_e" type="text" name="adresse">
+        <div class="ligne-form">
+          <div class="etroit"><label for="code_postal">Code postal</label><input id="code_postal" type="text" name="code_postal" required class="code"></div>
+          <div><label for="ville">Ville</label><input id="ville" type="text" name="ville" required></div>
+          <div class="etroit"><label for="pays">Pays</label><input id="pays" type="text" name="pays" value="FR" maxlength="2" class="code"></div>
+        </div>
+        <div class="actions"><button type="submit" class="secondaire">{{ icone('plus') }}Créer chez eBay</button></div>
+      </div>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -1,32 +1,33 @@
 {% extends "base.html" %}
+{% from "macros.html" import tete %}
 {% block titre %}Diagnostic {{ mac.code }}{% endblock %}
+{% block fil %}<a class="muet" href="{{ url_for('stock.diagnostic_liste') }}">Diagnostic</a><span class="muet">/</span><strong class="code">{{ mac.code }}</strong>{% endblock %}
 {% block contenu %}
-<h1>Diagnostic — <span class="code">{{ mac.code }}</span></h1>
-<p class="sous-titre">Lot <span class="code">{{ mac.lot_code }}</span> ({{ mac.fournisseur }}). Indiquez pour chaque élément : OK, défectueux ou non testé.</p>
+{% call tete("Diagnostic", "Lot " ~ mac.lot_code ~ " · " ~ mac.fournisseur ~ ". Pour chaque élément : OK, défectueux ou non testé.", etape=2, surtitre="Diagnostic", code=mac.code) %}
+  <button type="button" class="secondaire" data-tout="ok">{{ icone('valider') }}Tout OK</button>
+  <button type="button" class="secondaire" data-tout="non_teste">Tout « non testé »</button>
+{% endcall %}
 
 <form method="post" id="form-diagnostic">
-  <div class="carte">
-    <div class="ligne-form">
+  <div class="panneau">
+    <div class="panneau-corps ligne-form">
       <div><label for="numero_serie">N° de série</label><input id="numero_serie" type="text" name="numero_serie" value="{{ mac.numero_serie or '' }}" class="code" autocomplete="off"></div>
-      <div><label for="modele">Modèle</label><input id="modele" type="text" name="modele" value="{{ mac.modele or '' }}" placeholder="ex. MacBook Air 13&quot; M1 2020 A2337"></div>
+      <div style="flex:2 1 300px"><label for="modele">Modèle</label><input id="modele" type="text" name="modele" value="{{ mac.modele or '' }}" placeholder="ex. MacBook Air 13&quot; M1 2020 A2337"></div>
     </div>
-  </div>
-
-  <div class="actions">
-    <button type="button" class="secondaire" data-tout="ok">Tout OK</button>
-    <button type="button" class="secondaire" data-tout="non_teste">Tout « non testé »</button>
   </div>
 
   <div class="tests">
     {% for c in categories %}
       {% set actuel = tests[c.id].resultat if c.id in tests else 'non_teste' %}
       <div class="test">
-        <strong>{{ c.nom }}</strong>
-        <div class="choix" role="radiogroup" aria-label="{{ c.nom }}">
-          {% for valeur, libelle in RESULTATS.items() %}
-            <input type="radio" id="t{{ c.id }}_{{ valeur }}" name="test_{{ c.id }}" value="{{ valeur }}" {{ 'checked' if actuel == valeur }}>
-            <label for="t{{ c.id }}_{{ valeur }}" class="c-{{ valeur }}">{{ libelle }}</label>
-          {% endfor %}
+        <div class="test-tete">
+          <strong>{{ c.nom }}</strong>
+          <div class="choix" role="radiogroup" aria-label="{{ c.nom }}">
+            {% for valeur, libelle in RESULTATS.items() %}
+              <input type="radio" id="t{{ c.id }}_{{ valeur }}" name="test_{{ c.id }}" value="{{ valeur }}" {{ 'checked' if actuel == valeur }}>
+              <label for="t{{ c.id }}_{{ valeur }}" class="c-{{ valeur }}">{{ libelle }}</label>
+            {% endfor %}
+          </div>
         </div>
         <input type="text" name="commentaire_{{ c.id }}" value="{{ tests[c.id].commentaire if c.id in tests and tests[c.id].commentaire else '' }}"
                placeholder="Commentaire (facultatif)" aria-label="Commentaire {{ c.nom }}">
@@ -34,20 +35,22 @@
     {% endfor %}
   </div>
 
-  <div class="carte" style="margin-top:1rem">
+  <div class="panneau" style="margin-top:16px">
+    <div class="panneau-corps">
     <div class="ligne-form">
       <div>
-        <label for="global">Résultat global</label>
+        <label for="global" style="margin-top:0">Résultat global</label>
         <select id="global" name="global">
           <option value="">Automatique (défectueux si un élément est défectueux)</option>
           {% for valeur, libelle in RESULTATS.items() %}<option value="{{ valeur }}">{{ libelle }}</option>{% endfor %}
         </select>
       </div>
-      <div><label for="notes">Remarques</label><input id="notes" type="text" name="notes" value="{{ mac.notes or '' }}"></div>
+      <div style="flex:2 1 300px"><label for="notes" style="margin-top:0">Remarques</label><input id="notes" type="text" name="notes" value="{{ mac.notes or '' }}"></div>
     </div>
     <div class="actions">
-      <button type="submit" name="suite" value="fiche" class="grand">Enregistrer</button>
-      <button type="submit" name="suite" value="suivant" class="grand secondaire">Enregistrer et Mac suivant</button>
+      <button type="submit" name="suite" value="suivant" class="grand">{{ icone('fleche') }}Enregistrer et Mac suivant</button>
+      <button type="submit" name="suite" value="fiche" class="grand secondaire">Enregistrer</button>
+    </div>
     </div>
   </div>
 </form>

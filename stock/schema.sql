@@ -104,3 +104,44 @@ CREATE TABLE IF NOT EXISTS historique (
     details    TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_historique_objet ON historique(objet);
+
+-- Photos des pièces (prises au téléphone Zebra ou envoyées depuis le PC).
+CREATE TABLE IF NOT EXISTS photos (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    piece_id  INTEGER NOT NULL REFERENCES pieces(id) ON DELETE CASCADE,
+    fichier   TEXT NOT NULL,                  -- nom du fichier dans le dossier photos
+    ordre     INTEGER NOT NULL DEFAULT 0,
+    url_ebay  TEXT,                           -- adresse de la photo hébergée par eBay (après envoi)
+    ajoute_le TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_photos_piece ON photos(piece_id, ordre);
+
+-- Annonces eBay : une par pièce (SKU eBay = code de la pièce).
+CREATE TABLE IF NOT EXISTS annonces (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    piece_id           INTEGER NOT NULL UNIQUE REFERENCES pieces(id),
+    titre              TEXT,
+    description        TEXT,
+    prix               TEXT,                  -- "45.00"
+    etat               TEXT,                  -- USED_EXCELLENT, FOR_PARTS_OR_NOT_WORKING...
+    categorie_ebay_id  TEXT,
+    categorie_ebay_nom TEXT,
+    aspects            TEXT,                  -- JSON {"Marque": ["Apple"], ...}
+    offre_id           TEXT,
+    annonce_id         TEXT,                  -- n° de l'annonce sur eBay (listingId)
+    statut             TEXT NOT NULL DEFAULT 'brouillon',  -- brouillon | publiee | erreur | terminee
+    erreur             TEXT,
+    cree_le            TEXT NOT NULL,
+    maj_le             TEXT NOT NULL,
+    publie_le          TEXT
+);
+
+-- Mémoire par catégorie de pièce : dernière catégorie eBay et caractéristiques utilisées,
+-- pour ne jamais ressaisir la même chose d'une annonce à l'autre.
+CREATE TABLE IF NOT EXISTS ebay_memoire (
+    categorie_id       INTEGER PRIMARY KEY REFERENCES categories(id),
+    categorie_ebay_id  TEXT,
+    categorie_ebay_nom TEXT,
+    aspects            TEXT,
+    maj_le             TEXT
+);

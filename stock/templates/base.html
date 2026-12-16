@@ -3,46 +3,90 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a0b0d">
   <title>{% block titre %}Stock Mac{% endblock %} — Stock Mac</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="preload" href="{{ url_for('static', filename='polices/instrument-sans-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="{{ url_for('static', filename='polices/jetbrains-mono-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ version }}">
   {% block tete %}{% endblock %}
 </head>
 <body>
-  <header class="entete">
-    <a class="marque" href="{{ url_for('stock.accueil') }}">Stock Mac &amp; pièces</a>
-    <form class="recherche-entete" action="{{ url_for('stock.aller') }}" method="get" role="search">
-      <input type="search" name="code" placeholder="Scanner ou chercher : P-000125, MAC-045, n° de série…"
-             aria-label="Scanner ou chercher" autocomplete="off" data-scan-global>
-    </form>
-    <form class="operateur-entete" action="{{ url_for('stock.choisir_operateur') }}" method="post">
-      <label for="operateur" style="margin:0;color:#fff;font-weight:500">Opérateur</label>
-      <input id="operateur" type="text" name="operateur" value="{{ operateur or '' }}" placeholder="Votre prénom"
-             onchange="this.form.submit()">
-      <input type="hidden" name="retour" value="{{ request.full_path if request.method == 'GET' else url_for('stock.accueil') }}">
-    </form>
-  </header>
-  {% set page = request.endpoint or '' %}
-  <nav class="navigation" aria-label="Menu principal">
-    <a href="{{ url_for('stock.accueil') }}" class="{{ 'actif' if page == 'stock.accueil' }}">Tableau de bord</a>
-    <a href="{{ url_for('stock.lots') }}" class="{{ 'actif' if page in ('stock.lots', 'stock.lot') }}"><span class="num">1</span>Réception</a>
-    <a href="{{ url_for('stock.diagnostic_liste') }}" class="{{ 'actif' if page in ('stock.diagnostic_liste', 'stock.mac_diagnostic') }}"><span class="num">2</span>Diagnostic</a>
-    <a href="{{ url_for('stock.demontage_liste') }}" class="{{ 'actif' if page in ('stock.demontage_liste', 'stock.mac_demontage') }}"><span class="num">3</span>Démontage</a>
-    <a href="{{ url_for('stock.pieces') }}" class="{{ 'actif' if page in ('stock.pieces', 'stock.piece') }}"><span class="num">4</span>Pièces &amp; étiquettes</a>
-    <a href="{{ url_for('stock.bacs') }}" class="{{ 'actif' if page in ('stock.bacs', 'stock.bac') }}"><span class="num">5</span>Bacs &amp; stock</a>
-    <a href="{{ url_for('stock.scan') }}" class="{{ 'actif' if page == 'stock.scan' }}">Scanner</a>
-    <a href="{{ url_for('stock.historique') }}" class="{{ 'actif' if page == 'stock.historique' }}">Historique</a>
-    <a href="{{ url_for('stock.parametres') }}" class="{{ 'actif' if page == 'stock.parametres' }}">Paramètres</a>
-  </nav>
-  <main>
-    {% with messages = get_flashed_messages(with_categories=true) %}
-      {% for categorie, message in messages %}
-        <div class="message {{ categorie }}" role="status">{{ message }}</div>
-      {% endfor %}
-    {% endwith %}
-    {% block contenu %}{% endblock %}
-  </main>
-  <div class="pied">Logiciel Stock Mac — version {{ version }}</div>
-  <script src="{{ url_for('static', filename='app.js') }}"></script>
-  {% block scripts %}{% endblock %}
+{% set page = request.endpoint or '' %}
+{% macro lien(endpoint, actifs, texte, ico, num=None, compte=None, chaud=False, args={}) -%}
+  <a href="{{ url_for(endpoint, **args) }}" class="rail-lien {{ 'actif' if page in actifs }}" {% if page in actifs %}aria-current="page"{% endif %}>
+    {% if num %}<span class="num">{{ num }}</span>{% else %}{{ icone(ico) }}{% endif %}
+    <span>{{ texte }}</span>
+    {% if compte %}<span class="compteur {{ 'chaud' if chaud }}">{{ compte }}</span>{% endif %}
+  </a>
+{%- endmacro %}
+<div class="cadre">
+  <aside class="rail">
+    <a class="rail-marque" href="{{ url_for('stock.accueil') }}">
+      <span class="carre-marque">SM</span>
+      <span><strong>Stock Mac</strong><small>Du camion au stock</small></span>
+    </a>
+    <nav aria-label="Menu principal">
+      <div class="rail-section label">Pilotage</div>
+      {{ lien('stock.accueil', ('stock.accueil',), 'Tableau de bord', 'tableau') }}
+      {{ lien('stock.scan', ('stock.scan',), 'Scanner Zebra', 'scan') }}
+      <div class="rail-section label">Parcours</div>
+      {{ lien('stock.lots', ('stock.lots', 'stock.lot'), 'Réception', 'camion', 1) }}
+      {{ lien('stock.diagnostic_liste', ('stock.diagnostic_liste', 'stock.mac_diagnostic'), 'Diagnostic', 'diagnostic', 2, nav.a_diagnostiquer, True) }}
+      {{ lien('stock.demontage_liste', ('stock.demontage_liste', 'stock.mac_demontage', 'stock.mac'), 'Démontage', 'cle', 3, nav.a_demonter, True) }}
+      {{ lien('stock.pieces', ('stock.pieces', 'stock.piece'), 'Pièces & étiquettes', 'etiquette', 4, nav.a_ranger, True) }}
+      {{ lien('stock.bacs', ('stock.bacs', 'stock.bac'), 'Bacs & stock', 'bac', 5) }}
+      <div class="rail-section label">Vente</div>
+      {{ lien('stock.ebay_annonces', ('stock.ebay_annonces', 'stock.piece_ebay'), 'Annonces eBay', 'ebay', None, nav.ebay_en_ligne) }}
+      <div class="rail-section label">Système</div>
+      {{ lien('stock.historique', ('stock.historique',), 'Historique', 'historique') }}
+      {{ lien('stock.parametres', ('stock.parametres', 'stock.parametres_ebay', 'stock.parametres_zebra'), 'Paramètres', 'reglages') }}
+    </nav>
+    <div class="rail-pied" id="etat-systeme" data-url="{{ url_for('stock.api_etat') }}">
+      <a class="statut-ligne" href="{{ url_for('stock.parametres_ebay') }}" style="text-decoration:none">
+        <i class="point {{ 'ok' if etat.ebay.connecte else ('attente' if etat.ebay.configure else '') }}" data-point="ebay"></i>eBay
+        <span data-texte="ebay">{{ etat.ebay.texte }}</span></a>
+      <a class="statut-ligne" href="{{ url_for('stock.parametres') }}" style="text-decoration:none">
+        <i class="point {{ etat.imprimante.classe }}" data-point="imprimante"></i>Imprimante
+        <span data-texte="imprimante">{{ etat.imprimante.texte }}</span></a>
+      <a class="statut-ligne" href="{{ url_for('stock.parametres_zebra') }}" style="text-decoration:none">
+        <i class="point {{ etat.zebra.classe }}" data-point="zebra"></i>Zebra
+        <span data-texte="zebra">{{ etat.zebra.texte }}</span></a>
+      <div class="rail-version">v{{ version }}</div>
+    </div>
+  </aside>
+
+  <div class="principal">
+    <header class="barre">
+      <div class="fil">{% block fil %}<strong>{{ self.titre() }}</strong>{% endblock %}</div>
+      <form class="barre-recherche" action="{{ url_for('stock.aller') }}" method="get" role="search">
+        {{ icone('recherche') }}
+        <input type="search" name="code" placeholder="Scanner ou chercher : P-000125, MAC-045, n° de série…"
+               aria-label="Scanner ou chercher" autocomplete="off" data-scan-global>
+        <kbd title="Raccourci : touche /">/</kbd>
+      </form>
+      <form class="barre-operateur" action="{{ url_for('stock.choisir_operateur') }}" method="post" title="Opérateur noté dans l'historique">
+        {{ icone('utilisateur') }}
+        <input id="operateur" type="text" name="operateur" value="{{ operateur or '' }}" placeholder="Opérateur"
+               aria-label="Opérateur" onchange="this.form.submit()">
+        <input type="hidden" name="retour" value="{{ request.full_path if request.method == 'GET' else url_for('stock.accueil') }}">
+      </form>
+    </header>
+    <main class="contenu">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div class="messages">
+          {% for categorie, message in messages %}
+            <div class="message {{ categorie }}" role="status">{{ message }}</div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      {% endwith %}
+      {% block contenu %}{% endblock %}
+    </main>
+  </div>
+</div>
+<script src="{{ url_for('static', filename='photos.js') }}?v={{ version }}"></script>
+<script src="{{ url_for('static', filename='app.js') }}?v={{ version }}"></script>
+{% block scripts %}{% endblock %}
 </body>
 </html>

@@ -1,76 +1,94 @@
 {% extends "base.html" %}
-{% from "macros.html" import badge, bouton_imprimer, journal %}
+{% from "macros.html" import badge, bouton_imprimer, journal, tete, chaine, vide %}
 {% block titre %}{{ piece.code }}{% endblock %}
+{% block fil %}<a class="muet" href="{{ url_for('stock.pieces') }}">Pièces</a><span class="muet">/</span><strong class="code">{{ piece.code }}</strong>{% endblock %}
 {% block contenu %}
-<h1><span class="code">{{ piece.code }}</span> • {{ piece.categorie }}</h1>
-<p class="sous-titre">{{ badge(piece.statut, STATUTS_PIECE) }} {% if piece.description %}— {{ piece.description }}{% endif %}</p>
-
-<div class="actions">
+{% call tete(piece.categorie, (piece.description ~ " · " if piece.description else "") ~ (piece.modele or "Modèle non renseigné"), surtitre="Pièce", code=piece.code) %}
+  {{ badge(piece.statut, STATUTS_PIECE) }}
   {{ bouton_imprimer(piece.code, "Réimprimer l'étiquette") }}
-</div>
+  {% if piece.statut == 'en_stock' or annonce %}
+    <a class="bouton" href="{{ url_for('stock.piece_ebay', code=piece.code) }}">{{ icone('ebay') }}{{ 'Annonce eBay' if annonce else 'Mettre en vente sur eBay' }}</a>
+  {% endif %}
+{% endcall %}
 
 <div class="grille-2">
-  <section>
-    <h2 style="margin-top:0">D'où vient cette pièce ?</h2>
-    <div class="chaine">
-      {% for m in trace %}
-        {% if not loop.first %}<div class="fleche" aria-hidden="true">↓</div>{% endif %}
-        {% set lien = url_for('stock.aller', code=m.code) if m.code != 'À RANGER' and m.code != piece.code else None %}
-        {% if lien %}<a class="maillon" href="{{ lien }}">{% else %}<div class="maillon {{ 'actuel' if m.code == piece.code }}">{% endif %}
-          <strong><span class="code">{{ m.code }}</span> • {{ m.titre }}</strong>
-          <span>{{ m.texte }}</span>
-        {% if lien %}</a>{% else %}</div>{% endif %}
-      {% endfor %}
-    </div>
-  </section>
+  <div class="pile">
+    <section class="panneau">
+      <div class="panneau-tete"><h2>{{ icone('lien') }}D'où vient cette pièce ?</h2><span class="label">Traçabilité</span></div>
+      <div class="panneau-corps">{{ chaine(trace, piece.code) }}</div>
+    </section>
 
-  <section>
+    <section class="panneau">
+      <div class="panneau-tete"><h2>{{ icone('photo') }}Photos</h2><span class="label">{{ photos|length }} photo{{ 's' if photos|length != 1 }}</span></div>
+      <div class="panneau-corps">
+        <div class="photos" data-photos data-url="{{ url_for('stock.piece_photos', code=piece.code) }}">
+          {% for ph in photos %}
+            <div class="photo">
+              <a href="{{ url_for('stock.photo', photo_id=ph.id) }}" target="_blank"><img src="{{ url_for('stock.photo', photo_id=ph.id) }}" alt="Photo {{ loop.index }}" loading="lazy"></a>
+              <span class="rang">{{ loop.index }}</span>
+              <form action="{{ url_for('stock.photo_supprimer', photo_id=ph.id) }}" method="post" class="inline">
+                <button type="submit" class="retirer" title="Retirer la photo" aria-label="Retirer la photo {{ loop.index }}">✕</button>
+              </form>
+            </div>
+          {% endfor %}
+          <label class="photo ajouter">{{ icone('plus', 20) }}<span>Ajouter<br>des photos</span>
+            <input type="file" accept="image/*" multiple data-envoi-photos aria-label="Ajouter des photos"></label>
+        </div>
+        <p class="aide">Astuce : sur le Zebra, scannez la pièce puis « Photos » pour la photographier directement.</p>
+      </div>
+    </section>
+  </div>
+
+  <div class="pile">
     {% if piece.statut == 'en_stock' %}
-    <div class="carte">
-      <h2 style="margin-top:0">Ranger / changer de bac</h2>
-      <form action="{{ url_for('stock.piece_ranger', code=piece.code) }}" method="post" class="ligne-form">
+    <section class="panneau">
+      <div class="panneau-tete"><h2>{{ icone('bac') }}Ranger / changer de bac</h2>
+        {% if piece.bac_code %}<span class="code doux">{{ piece.bac_code }}</span>{% else %}<span class="badge a_ranger">À ranger</span>{% endif %}</div>
+      <form action="{{ url_for('stock.piece_ranger', code=piece.code) }}" method="post" class="panneau-corps ligne-form">
         <div>
-          <label for="bac">Bac</label>
+          <label for="bac" style="margin-top:0">Bac</label>
           <input id="bac" type="text" name="bac" list="liste-bacs" placeholder="Scanner le bac (BAC-…)" class="code" required autocomplete="off">
           <datalist id="liste-bacs">{% for b in bacs %}<option value="{{ b.code }}">{{ b.emplacement or '' }}</option>{% endfor %}</datalist>
         </div>
         <button type="submit">Ranger</button>
       </form>
-      {% if not bacs %}<p class="aide">Aucun bac pour cette catégorie : créez-en un dans « Bacs &amp; stock ».</p>{% endif %}
-    </div>
+      {% if not bacs %}<p class="aide" style="padding:0 16px 14px;margin:0">Aucun bac pour cette catégorie : créez-en un dans « Bacs &amp; stock ».</p>{% endif %}
+    </section>
     {% endif %}
 
-    <div class="carte">
-      <h2 style="margin-top:0">Fiche</h2>
-      <form method="post">
-        <label for="description">Précision</label>
-        <input id="description" type="text" name="description" value="{{ piece.description or '' }}">
+    <section class="panneau">
+      <div class="panneau-tete"><h2>{{ icone('document') }}Fiche</h2><span class="petit muet">Test avant démontage {{ badge(piece.test_avant_demontage, RESULTATS) }}</span></div>
+      <form method="post" class="panneau-corps">
+        <label for="description" style="margin-top:0">Précision</label>
+        <input id="description" type="text" name="description" value="{{ piece.description or '' }}" placeholder="ex. 8 Go, 256 Go, Retina 13&quot;…">
         <label class="case"><input type="checkbox" name="dommage" value="1" {{ 'checked' if piece.dommage }}> Dommage constaté au démontage</label>
         <input type="text" name="dommage_note" value="{{ piece.dommage_note or '' }}" placeholder="Description du dommage" aria-label="Description du dommage">
-        <div class="actions"><button type="submit" class="secondaire">Enregistrer</button></div>
+        <div class="actions"><button type="submit" class="secondaire">Enregistrer</button>
+          <span class="petit muet">Créée le {{ piece.cree_le|date_fr }}{% if piece.cree_par %} par {{ piece.cree_par }}{% endif %}</span></div>
       </form>
-      <p class="petit muet">Créée le {{ piece.cree_le|date_fr }}{% if piece.cree_par %} par {{ piece.cree_par }}{% endif %}.
-        Test avant démontage : {{ badge(piece.test_avant_demontage, RESULTATS) }}</p>
-    </div>
+    </section>
 
-    <div class="carte">
-      <h2 style="margin-top:0">Sortie du stock</h2>
+    <section class="panneau">
+      <div class="panneau-tete"><h2>{{ icone('sortie') }}Sortie du stock</h2></div>
+      <div class="panneau-corps">
       {% if piece.statut == 'en_stock' %}
         <form action="{{ url_for('stock.piece_sortie', code=piece.code) }}" method="post" class="ligne-form">
-          <div><label for="note">Note (n° de commande…)</label><input id="note" type="text" name="note"></div>
-          <button type="submit" name="statut" value="vendue">Vendue</button>
+          <div><label for="note" style="margin-top:0">Note (n° de commande…)</label><input id="note" type="text" name="note"></div>
+          <button type="submit" name="statut" value="vendue" class="secondaire">Vendue</button>
           <button type="submit" name="statut" value="rebut" class="danger">Rebut</button>
         </form>
+        {% if annonce and annonce.statut == 'publiee' %}<p class="aide">Cette pièce est en ligne sur eBay : retirez l'annonce si elle est vendue ailleurs.</p>{% endif %}
       {% else %}
         <p>Sortie le {{ piece.sortie_le|date_fr }} ({{ STATUTS_PIECE[piece.statut] }}).</p>
         <form action="{{ url_for('stock.piece_remettre', code=piece.code) }}" method="post">
-          <button type="submit" class="secondaire">Remettre en stock</button>
+          <button type="submit" class="secondaire">{{ icone('retour') }}Remettre en stock</button>
         </form>
       {% endif %}
-    </div>
-  </section>
+      </div>
+    </section>
+  </div>
 </div>
 
-<h2>Historique de la pièce</h2>
+<div class="section-titre"><h2>Historique de la pièce</h2></div>
 <div class="carte">{{ journal(historique) }}</div>
 {% endblock %}

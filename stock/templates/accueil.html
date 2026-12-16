@@ -1,43 +1,82 @@
 {% extends "base.html" %}
-{% from "macros.html" import journal %}
+{% from "macros.html" import journal, tete %}
 {% block titre %}Tableau de bord{% endblock %}
 {% block contenu %}
-<h1>Du camion au stock</h1>
-<p class="sous-titre">Retrouver l'origine de chaque pièce, sans saisir deux fois la même information.</p>
+{% call tete("Du camion au stock", "Retrouver l'origine de chaque pièce, sans saisir deux fois la même information.", surtitre=aujourdhui) %}
+  <a class="bouton secondaire" href="{{ url_for('stock.scan') }}">{{ icone('scan') }}Scanner</a>
+  <a class="bouton" href="{{ url_for('stock.lots') }}">{{ icone('plus') }}Nouveau lot</a>
+{% endcall %}
 
-<div class="parcours">
-  <a class="etape" href="{{ url_for('stock.lots') }}"><strong>1. Réception</strong><span>Créer le lot, joindre la liste du fournisseur, étiquette du lot</span></a>
-  <a class="etape" href="{{ url_for('stock.diagnostic_liste') }}"><strong>2. Diagnostic</strong><span>Tester le Mac ; le logiciel enregistre les résultats</span></a>
-  <a class="etape" href="{{ url_for('stock.demontage_liste') }}"><strong>3. Démontage</strong><span>Choisir uniquement les pièces récupérées pour la vente</span></a>
-  <a class="etape" href="{{ url_for('stock.pieces', etat='a_ranger') }}"><strong>4. Étiquetage</strong><span>Imprimer et coller les QR codes AVANT le mélange</span></a>
-  <a class="etape" href="{{ url_for('stock.bacs') }}"><strong>5. Bacs et stock</strong><span>Ranger par catégorie, retrouver chaque pièce par scan</span></a>
+<div class="kpis">
+  <a class="kpi" href="{{ url_for('stock.lots') }}"><div class="label">Lots reçus</div><div class="kpi-valeur">{{ stats.lots }}</div><div class="kpi-pied">palettes enregistrées</div></a>
+  <a class="kpi {{ 'alerte' if stats.a_diagnostiquer }}" href="{{ url_for('stock.diagnostic_liste') }}"><div class="label">À diagnostiquer</div><div class="kpi-valeur">{{ stats.a_diagnostiquer }}</div><div class="kpi-pied">Mac en attente de test</div></a>
+  <a class="kpi {{ 'alerte' if stats.a_demonter }}" href="{{ url_for('stock.demontage_liste') }}"><div class="label">À démonter</div><div class="kpi-valeur">{{ stats.a_demonter }}</div><div class="kpi-pied">Mac diagnostiqués</div></a>
+  <a class="kpi {{ 'alerte' if stats.a_ranger }}" href="{{ url_for('stock.pieces', etat='a_ranger') }}"><div class="label">À ranger</div><div class="kpi-valeur">{{ stats.a_ranger }}</div><div class="kpi-pied">pièces sans bac</div></a>
+  <a class="kpi" href="{{ url_for('stock.pieces') }}"><div class="label">En stock</div><div class="kpi-valeur">{{ stats.en_stock }}</div><div class="kpi-pied">dans {{ stats.bacs }} bac{{ 's' if stats.bacs != 1 }}</div></a>
+  <a class="kpi" href="{{ url_for('stock.ebay_annonces') }}"><div class="label">En ligne sur eBay</div><div class="kpi-valeur">{{ stats.ebay_en_ligne }}</div><div class="kpi-pied">{{ stats.ebay_a_vendre }} pièce{{ 's' if stats.ebay_a_vendre != 1 }} à mettre en vente</div></a>
 </div>
 
-<div class="stats">
-  <a class="stat" href="{{ url_for('stock.lots') }}"><div class="valeur">{{ stats.lots }}</div><div class="libelle">Lots reçus</div></a>
-  <a class="stat {{ 'alerte' if stats.a_diagnostiquer }}" href="{{ url_for('stock.diagnostic_liste') }}"><div class="valeur">{{ stats.a_diagnostiquer }}</div><div class="libelle">Mac à diagnostiquer</div></a>
-  <a class="stat {{ 'alerte' if stats.a_demonter }}" href="{{ url_for('stock.demontage_liste') }}"><div class="valeur">{{ stats.a_demonter }}</div><div class="libelle">Mac à démonter</div></a>
-  <a class="stat {{ 'alerte' if stats.a_ranger }}" href="{{ url_for('stock.pieces', etat='a_ranger') }}"><div class="valeur">{{ stats.a_ranger }}</div><div class="libelle">Pièces à ranger</div></a>
-  <a class="stat" href="{{ url_for('stock.pieces') }}"><div class="valeur">{{ stats.en_stock }}</div><div class="libelle">Pièces en stock</div></a>
-  <a class="stat" href="{{ url_for('stock.bacs') }}"><div class="valeur">{{ stats.bacs }}</div><div class="libelle">Bacs</div></a>
+<div class="flux">
+  <a class="flux-etape" href="{{ url_for('stock.lots') }}">
+    <div class="haut"><span class="num">01</span>{{ icone('camion') }}</div>
+    <strong>Réception</strong><span class="texte">Créer le lot, joindre la liste du fournisseur, étiquette du lot.</span>
+    <span class="attente">{{ stats.lots }} lot{{ 's' if stats.lots != 1 }}</span>
+  </a>
+  <a class="flux-etape" href="{{ url_for('stock.diagnostic_liste') }}">
+    <div class="haut"><span class="num">02</span>{{ icone('diagnostic') }}</div>
+    <strong>Diagnostic</strong><span class="texte">Un humain teste ; le logiciel enregistre OK, défectueux ou non testé.</span>
+    <span class="attente"><b>{{ stats.a_diagnostiquer }}</b> en attente</span>
+  </a>
+  <a class="flux-etape" href="{{ url_for('stock.demontage_liste') }}">
+    <div class="haut"><span class="num">03</span>{{ icone('cle') }}</div>
+    <strong>Démontage</strong><span class="texte">Choisir uniquement les pièces conservées pour la vente.</span>
+    <span class="attente"><b>{{ stats.a_demonter }}</b> en attente</span>
+  </a>
+  <a class="flux-etape" href="{{ url_for('stock.pieces', etat='a_ranger') }}">
+    <div class="haut"><span class="num">04</span>{{ icone('etiquette') }}</div>
+    <strong>Étiquetage</strong><span class="texte">Coller les QR codes AVANT que les pièces se mélangent.</span>
+    <span class="attente"><b>{{ stats.a_ranger }}</b> à ranger</span>
+  </a>
+  <a class="flux-etape" href="{{ url_for('stock.bacs') }}">
+    <div class="haut"><span class="num">05</span>{{ icone('bac') }}</div>
+    <strong>Bacs &amp; stock</strong><span class="texte">Ranger par catégorie, retrouver chaque pièce par scan.</span>
+    <span class="attente">{{ stats.en_stock }} en stock</span>
+  </a>
 </div>
 
-<div class="grille-2">
-  <section class="carte">
-    <h2 style="margin-top:0">Téléphone Zebra</h2>
-    <div class="acces-zebra">
-      {% if qr_adresse %}<div class="qr" aria-hidden="true">{{ qr_adresse|safe }}</div>{% endif %}
-      <div>
-        <p style="margin:0 0 .3rem">Sur le téléphone (même Wi-Fi que ce PC), ouvrez Chrome à l'adresse :</p>
-        {% for a in adresses %}<div class="adresse">{{ a }}</div>{% endfor %}
-        <p class="aide">Ajoutez la page à l'écran d'accueil du téléphone pour l'ouvrir d'un geste. Réglage du scanner : voir le guide (README).</p>
+<div class="grille-2-1">
+  <section class="panneau">
+    <div class="panneau-tete"><h2>{{ icone('historique') }}Derniers événements</h2><a class="bouton discret petit" href="{{ url_for('stock.historique') }}">Tout l'historique {{ icone('fleche') }}</a></div>
+    <div class="panneau-corps">{{ journal(recents, avec_objet=True) }}</div>
+  </section>
+  <div class="pile">
+    <section class="panneau">
+      <div class="panneau-tete"><h2>{{ icone('telephone') }}Téléphone Zebra</h2>
+        <span class="statut-ligne"><i class="point {{ etat.zebra.classe }}"></i><span>{{ etat.zebra.texte }}</span></span></div>
+      <div class="panneau-corps">
+        <div class="acces-zebra">
+          {% if qr_adresse %}<div class="qr-boite" aria-hidden="true">{{ qr_adresse|safe }}</div>{% endif %}
+          <div style="min-width:0">
+            <p class="doux" style="margin:0">Sur le Zebra (même Wi-Fi), scannez ce QR code ou ouvrez Chrome à l'adresse :</p>
+            {% for a in adresses %}<div class="adresse"><span>{{ a }}</span></div>{% else %}<p class="muet">Aucune adresse réseau détectée.</p>{% endfor %}
+            <a class="bouton discret petit" href="{{ url_for('stock.parametres_zebra') }}">Réglages du Zebra {{ icone('fleche') }}</a>
+          </div>
+        </div>
       </div>
-    </div>
-  </section>
-  <section class="carte">
-    <h2 style="margin-top:0">Derniers événements</h2>
-    {{ journal(recents, avec_objet=True) }}
-    <p><a href="{{ url_for('stock.historique') }}">Tout l'historique</a></p>
-  </section>
+    </section>
+    <section class="panneau">
+      <div class="panneau-tete"><h2>{{ icone('ebay') }}eBay</h2>
+        <span class="statut-ligne"><i class="point {{ 'ok' if etat.ebay.connecte else ('attente' if etat.ebay.configure else '') }}"></i><span>{{ etat.ebay.texte }}</span></span></div>
+      <div class="panneau-corps">
+        {% if etat.ebay.connecte %}
+          <p class="doux">{{ stats.ebay_a_vendre }} pièce{{ 's' if stats.ebay_a_vendre != 1 }} en stock sans annonce, {{ stats.ebay_brouillons }} brouillon{{ 's' if stats.ebay_brouillons != 1 }}.</p>
+          <a class="bouton" href="{{ url_for('stock.ebay_annonces') }}">{{ icone('ebay') }}Mettre des pièces en vente</a>
+        {% else %}
+          <p class="doux">Connectez votre compte eBay pour publier une pièce en quelques secondes : titre, état, photos et origine déjà remplis.</p>
+          <a class="bouton" href="{{ url_for('stock.parametres_ebay') }}">{{ icone('lien') }}Connecter eBay</a>
+        {% endif %}
+      </div>
+    </section>
+  </div>
 </div>
 {% endblock %}
