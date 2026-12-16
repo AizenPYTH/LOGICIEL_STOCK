@@ -811,14 +811,13 @@ def produit(code):
                 ecrire(lambda cx: photos.appliquer_au_produit(cx, p["id"], pr["id"]),
                        lambda n: f"{n} photo(s) de {p['code']} appliquée(s) à tout le produit.")
         elif action == "photothèque":
-            def copier(cx):
-                n = 0
-                for ph in photos.de_produit(cx, pr["id"]):
-                    photos.ajouter(cx, ph["fichier"], lib_categorie_id=pr["categorie_id"], lib_reference=pr["reference"],
-                                   lib_couleur=pr["couleur"], lib_grade=pr["grade"])
-                    n += 1
-                return n
-            ecrire(copier, lambda n: f"{n} photo(s) ajoutée(s) à la photothèque : elles serviront aux futurs produits identiques.")
+            ecrire(lambda cx: photos.verser_a_la_phototheque(cx, pr),
+                   lambda n: f"{n} photo(s) ajoutée(s) à la photothèque : elles serviront aux produits strictement identiques"
+                             " (mêmes caractéristiques, même grade, même origine).")
+        elif action == "reprendre":
+            f = request.form
+            ecrire(lambda cx: photos.reprendre(cx, pr, f.get("source", ""), f.get("source_id", ""), bool(f.get("confirme"))),
+                   lambda n: f"{n} photo(s) reprise(s) pour {pr['code']}." if n else "Ces photos sont déjà sur le produit.")
         return redirect(url_for("stock.produit", code=pr["code"]))
     liste_photos, provenance = photos.pour_produit(c, pr)
     params = services.parametres(c)
@@ -827,6 +826,7 @@ def produit(code):
         vendues=produits.pieces_du_groupe(c, pr["groupe_id"], ("vendue",)),
         caracteristiques=produits.caracteristiques(c, pr), photos_produit=photos.de_produit(c, pr["id"]),
         photos_annonce=liste_photos, provenance=provenance,
+        propositions=photos.propositions(c, pr) if not liste_photos or provenance != "produit" else [],
         titre=produits.titre_ebay(c, pr, params.get("titre_couleur_langue", "en")),
         condition=produits.condition_ebay(c, pr["grade"]),
         historique=c.execute("SELECT h.* FROM historique h JOIN pieces p ON p.code = h.objet WHERE p.groupe_id = ?"
@@ -848,22 +848,47 @@ def phototheque():
         "lib_categorie_id": int(f["categorie_id"]) if f.get("categorie_id", "").isdigit() else None,
         "lib_reference": (f.get("reference") or "").strip().upper() or None,
         "lib_couleur": f.get("couleur") or None, "lib_grade": f.get("grade") or None,
+        "lib_cle": f.get("cle") or None,
     }
     if request.method == "POST":
         if not cible["lib_categorie_id"]:
             return jsonify({"ok": False, "message": "Choisissez le type de pièce."}), 400
         return recevoir_photos("LIB", None, **cible)
     jeux = c.execute(
-        "SELECT ph.lib_categorie_id, c.nom AS categorie, ph.lib_reference, ph.lib_couleur, ph.lib_grade, COUNT(*) AS n,"
-        " MIN(ph.id) AS premiere FROM photos ph JOIN categories c ON c.id = ph.lib_categorie_id"
-        " GROUP BY ph.lib_categorie_id, ph.lib_reference, ph.lib_couleur, ph.lib_grade ORDER BY c.ordre, ph.lib_reference").fetchall()
+        "SELECT ph.lib_categorie_id, c.nom AS categorie, ph.lib_reference, ph.lib_couleur, ph.lib_grade, ph.lib_cle,"
+        " COUNT(*) AS n, MIN(ph.id) AS premiere, (SELECT g.libelle FROM groupes g WHERE g.cle = ph.lib_cle) AS libelle"
+        " FROM photos ph JOIN categories c ON c.id = ph.lib_categorie_id"
+        " GROUP BY ph.lib_categorie_id, ph.lib_reference, ph.lib_couleur, ph.lib_grade, ph.lib_cle"
+        " ORDER BY c.ordre, ph.lib_reference").fetchall()
     return render_template(
         "phototheque.html", jeux=jeux, cible=cible,
         photos_cible=photos.bibliotheque(c, cible["lib_categorie_id"], cible["lib_reference"], cible["lib_couleur"],
-                                         cible["lib_grade"]) if cible["lib_categorie_id"] else [],
+                                         cible["lib_grade"], cible["lib_cle"]) if cible["lib_categorie_id"] else [],
+        libelle_cible=c.execute("SELECT libelle FROM groupes WHERE cle = ?", (cible["lib_cle"],)).fetchone()
+        if cible["lib_cle"] else None,
         categories=services.categories(c), references=apple.references(c),
         couleurs=[r["couleur"] for r in apple.toutes_couleurs(c)],
     )
+
+
+@bp.route("/photos/manquantes", methods=["GET", "POST"])
+def photos_manquantes():
+    """Produits à vendre sans photo utilisable, avec les photos strictement identiques qu'on peut reprendre."""
+    c = conn()
+    if request.method == "POST":
+        def tout_reprendre(cx):
+            faits = 0
+            for x in photos.manquantes(cx):
+                if x["identique"]:
+                    photos.reprendre(cx, x["pr"], x["identique"]["source"], x["identique"]["id"])
+                    faits += 1
+            return faits
+        ecrire(tout_reprendre, lambda n: f"Photos identiques reprises pour {n} produit(s).")
+        return redirect(url_for("stock.photos_manquantes"))
+    lignes = photos.manquantes(c)
+    return render_template("photos_manquantes.html", lignes=lignes,
+                           avec_identique=sum(1 for x in lignes if x["identique"]),
+                           defauts=sum(1 for x in lignes if x["unique"]))
 
 
 # --------------------------------------------------------------------------

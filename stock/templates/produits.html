@@ -4,6 +4,7 @@
 {% block contenu %}
 {% call tete("Produits récupérés", "Les pièces identiques sont regroupées automatiquement : un produit = une annonce eBay avec une quantité. Chaque pièce garde son QR code.") %}
   <a class="bouton secondaire" href="{{ url_for('stock.pieces') }}">{{ icone('piece') }}Pièces physiques</a>
+  <a class="bouton secondaire" href="{{ url_for('stock.photos_manquantes') }}">{{ icone('alerte') }}Photos manquantes</a>
   <a class="bouton secondaire" href="{{ url_for('stock.phototheque') }}">{{ icone('image') }}Photothèque</a>
 {% endcall %}
 

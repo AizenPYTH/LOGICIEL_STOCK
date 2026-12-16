@@ -35,7 +35,7 @@
       {{ lien('stock.diagnostic_liste', ('stock.diagnostic_liste', 'stock.mac_diagnostic'), 'Diagnostics', 'diagnostic', nav.a_diagnostiquer, True) }}
       {{ lien('stock.demontage_liste', ('stock.demontage_liste', 'stock.mac_demontage', 'stock.demontage_masse'), 'Démontage', 'cle', nav.a_demonter, True) }}
       <div class="rail-section">Stock</div>
-      {{ lien('stock.produits', ('stock.produits', 'stock.produit', 'stock.pieces', 'stock.piece'), 'Produits récupérés', 'boite', nav.produits) }}
+      {{ lien('stock.produits', ('stock.produits', 'stock.produit', 'stock.pieces', 'stock.piece', 'stock.phototheque', 'stock.photos_manquantes'), 'Produits récupérés', 'boite', nav.produits) }}
       {{ lien('stock.bacs', ('stock.bacs', 'stock.bac'), 'Stock et rangement', 'bac', nav.a_ranger, True) }}
       <div class="rail-section">Vente</div>
       {{ lien('stock.ebay_annonces', ('stock.ebay_annonces', 'stock.piece_ebay', 'stock.ebay_preparer', 'stock.ebay_revue', 'stock.ebay_fiches', 'stock.ebay_fiche', 'stock.ebay_apercu', 'stock.produit_ebay'), 'Annonces eBay', 'ebay', nav.ebay_en_ligne) }}

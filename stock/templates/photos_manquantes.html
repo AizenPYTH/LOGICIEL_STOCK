@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete, vide, grade, origine with context %}
+{% block titre %}Photos manquantes{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.produits') }}">Produits récupérés</a><span class="sep">/</span><a href="{{ url_for('stock.phototheque') }}">Photothèque</a><span class="sep">/</span><strong>Photos manquantes</strong>{% endblock %}
+{% block contenu %}
+{% call tete("Photos manquantes", "Produits à vendre qui n'ont aucune photo utilisable : eBay refuse de les publier. Seules des photos strictement identiques (mêmes caractéristiques, même grade, même origine) peuvent être reprises d'un clic.", surtitre="Photos") %}
+  {% if avec_identique %}<form method="post" class="en-ligne" data-confirmer="Reprendre les photos identiques pour {{ avec_identique }} produit(s) ?" data-confirmer-detail="Uniquement des photos de produits ou de jeux strictement identiques. Les autres produits restent à photographier." data-confirmer-bouton="Reprendre">
+    <button type="submit" class="primaire" data-occupe="Reprise…">{{ icone('image') }}Reprendre les photos identiques ({{ avec_identique }})</button></form>{% endif %}
+{% endcall %}
+
+<div class="grille g3" style="margin-bottom:16px">
+  <div class="carte kpi {{ 'attention' if lignes }}"><span class="kpi-titre">{{ icone('image') }}Produits sans photo</span><span class="kpi-valeur">{{ lignes|length }}</span><span class="kpi-sous">publication bloquée</span></div>
+  <div class="carte kpi accent"><span class="kpi-titre">{{ icone('coche') }}Photos identiques disponibles</span><span class="kpi-valeur">{{ avec_identique }}</span><span class="kpi-sous">reprise en un clic</span></div>
+  <div class="carte kpi"><span class="kpi-titre">{{ icone('alerte') }}Pièces à défaut</span><span class="kpi-valeur">{{ defauts }}</span><span class="kpi-sous">photo du défaut à prendre</span></div>
+</div>
+
+<section class="carte">
+{% if lignes %}
+  <div class="carte-tete"><h2>{{ icone('liste') }}{{ lignes|length }} produit{{ 's' if lignes|length > 1 }} à photographier</h2>
+    <input type="search" placeholder="Filtrer…" data-filtre-tableau="#table-manquantes" style="width:220px" aria-label="Filtrer"></div>
+  <div class="tableau-conteneur"><table class="tableau" id="table-manquantes">
+    <thead><tr><th>Produit</th><th class="droite">Pièces</th><th>Photos possibles</th><th></th></tr></thead>
+    <tbody>
+    {% for x in lignes %}{% set pr = x.pr %}
+      <tr>
+        <td><a class="code" href="{{ url_for('stock.produit', code=pr.code) }}">{{ pr.code }}</a> {{ grade(pr.grade) }} {{ origine(pr.origine, court=True) }}
+          <div class="sous">{{ pr.libelle }}</div></td>
+        <td class="droite nombre">{{ pr.disponibles + pr.reservees }}</td>
+        <td>{% if x.unique and x.identique %}<span class="badge attention">défaut particulier</span> <span class="petit">{{ x.identique.nom }}</span>
+            {% elif x.unique %}<span class="badge attention">défaut particulier</span> <span class="petit doux">photographier cette pièce, défaut visible</span>
+            {% elif x.identique %}<span class="badge ok">identiques</span> <span class="petit">{{ x.identique.nom }}</span>
+            {% elif x.a_confirmer %}<span class="badge gris">{{ x.a_confirmer }} proche{{ 's' if x.a_confirmer > 1 }}</span> <span class="petit doux">à vérifier sur la fiche</span>
+            {% else %}<span class="tres-doux petit">aucune : à photographier</span>{% endif %}</td>
+        <td class="droite" style="white-space:nowrap">
+          {% if x.identique %}
+          <form method="post" action="{{ url_for('stock.produit', code=pr.code) }}" class="en-ligne">
+            <input type="hidden" name="action" value="reprendre"><input type="hidden" name="source" value="{{ x.identique.source }}"><input type="hidden" name="source_id" value="{{ x.identique.id }}">
+            <button type="submit" class="secondaire petit" data-occupe>Reprendre</button></form>{% endif %}
+          <a class="bouton {{ 'discret' if x.identique else 'secondaire' }} petit" href="{{ url_for('stock.produit', code=pr.code) }}">{{ icone('photo') }}Photographier</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+{% else %}
+  <div class="carte-corps">{{ vide("Toutes les photos sont là", "Chaque produit à vendre a au moins une photo utilisable.", "image") }}</div>
+{% endif %}
+</section>
+{% endblock %}

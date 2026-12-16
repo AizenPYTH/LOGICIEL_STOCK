@@ -44,7 +44,7 @@
       <div class="carte-tete"><h2>{{ icone('photo') }}Photos du produit</h2>
         <div class="actions">
           {% if photos_produit %}<form method="post" class="en-ligne"><input type="hidden" name="action" value="photothèque">
-            <button type="submit" class="discret petit" title="Réutiliser ces photos pour les futurs produits identiques">{{ icone('image') }}Ajouter à la photothèque</button></form>{% endif %}
+            <button type="submit" class="discret petit" title="Réutiliser ces photos pour les produits strictement identiques (caractéristiques, grade, origine)">{{ icone('image') }}Ajouter à la photothèque</button></form>{% endif %}
         </div></div>
       <div class="carte-corps">
         <p class="doux petit" style="margin-bottom:10px">Une photo du produit sert pour tout le groupe. Une pièce avec un défaut particulier forme son propre produit, avec ses propres photos.</p>
@@ -54,8 +54,34 @@
           <div class="encart info" style="margin-top:12px">{{ icone('info') }}<div>L'annonce utilisera {{ photos_annonce|length }} photo(s) de la <strong>{{ provenance }}</strong>.</div></div>
           <div class="photos" style="margin-top:10px">{% for ph in photos_annonce %}<div class="photo"><img src="{{ url_for('stock.photo', photo_id=ph.id) }}" alt="" loading="lazy"></div>{% endfor %}</div>
           {% else %}
-          <div class="encart attention" style="margin-top:12px">{{ icone('alerte') }}<div>Aucune photo : eBay exige au moins une photo pour publier.</div></div>
+          <div class="encart attention" style="margin-top:12px">{{ icone('alerte') }}<div>Aucune photo : eBay exige au moins une photo pour publier.
+            {% if pr.cle.startswith('UNIQUE|') %}Cette pièce a un défaut particulier : photographiez-la, défaut bien visible.{% endif %}</div></div>
           {% endif %}
+        {% endif %}
+        {% if propositions %}
+        <div class="propositions-photos">
+          <h3>Photos qu'on peut reprendre <span class="doux petit">— rien n'est repris sans votre clic</span></h3>
+          {% for x in propositions %}
+          <div class="proposition {{ x.verdict }}">
+            <div class="vignettes">{% for ph in x.photos[:4] %}<img src="{{ url_for('stock.photo', photo_id=ph.id) }}" alt="" loading="lazy">{% endfor %}
+              {% if x.photos|length > 4 %}<span class="plus">+{{ x.photos|length - 4 }}</span>{% endif %}</div>
+            <div class="proposition-texte">
+              <strong>{{ x.nom }}</strong>
+              {% if x.verdict == 'identique' %}<span class="badge ok">identique</span>{% if x.detail %} <span class="doux petit">{{ x.detail }}</span>{% endif %}
+              {% elif x.verdict == 'a_confirmer' %}<span class="badge attention">à confirmer</span>
+              {% else %}<span class="badge danger">impossible</span>{% endif %}
+              {% if x.differences %}<ul class="differences">{% for nom, a, b in x.differences %}<li>{% if a == b %}{{ nom }} : <strong>{{ a }}</strong> des deux côtés — à renseigner d'abord{% elif not b %}{{ nom }} : {{ a }}{% else %}{{ nom }} : <strong>{{ a }}</strong> ici, <strong>{{ b }}</strong> sur ces photos{% endif %}</li>{% endfor %}</ul>{% endif %}
+            </div>
+            {% if x.verdict != 'interdit' %}
+            <form method="post" class="proposition-action">
+              <input type="hidden" name="action" value="reprendre"><input type="hidden" name="source" value="{{ x.source }}"><input type="hidden" name="source_id" value="{{ x.id }}">
+              {% if x.verdict == 'a_confirmer' %}<label class="petit"><input type="checkbox" name="confirme" value="1" required> Elles montrent bien une pièce équivalente</label>{% endif %}
+              <button type="submit" class="{{ 'primaire' if x.verdict == 'identique' else 'secondaire' }} petit" data-occupe>{{ icone('image') }}Reprendre {{ x.photos|length }} photo{{ 's' if x.photos|length > 1 }}</button>
+            </form>
+            {% endif %}
+          </div>
+          {% endfor %}
+        </div>
         {% endif %}
       </div>
     </section>

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import sqlite3
 
-VERSION = 4
+VERSION = 5
 
 # Nomenclature des pièces MacBook : code, nom, parent (ensemble qui la contient),
 # rôle, attributs qui distinguent deux pièces commercialement différentes,
@@ -99,6 +99,10 @@ def appliquer(conn: sqlite3.Connection) -> int:
     if version < 4:
         _v4(conn)
         conn.execute("PRAGMA user_version = 4")
+        conn.commit()
+    if version < 5:
+        _v5(conn)
+        conn.execute("PRAGMA user_version = 5")
         conn.commit()
     from . import apple
     apple.charger_reference(conn)  # base Apple : ajoute les nouveautés sans toucher aux modifications
@@ -414,6 +418,25 @@ def _v4(conn: sqlite3.Connection) -> None:
         # Frais eBay d'une ligne de vente, tels qu'eBay les donne (commande) : NULL = pas encore connus.
         _ajouter(conn, "ebay_ventes", "frais_ebay", "REAL")
         _ajouter(conn, "ebay_ventes", "frais_source", "TEXT")  # ebay | ebay_reparti
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+
+
+# --------------------------------------------------------------------------
+# Version 5 : photothèque à signature complète (caractéristiques + état du produit d'origine).
+# --------------------------------------------------------------------------
+
+def _v5(conn: sqlite3.Connection) -> None:
+    conn.commit()
+    conn.execute("BEGIN")
+    try:
+        # Signature exacte (clé du groupe) des photos versées à la photothèque depuis un produit.
+        # NULL pour les jeux saisis à la main ou venus d'une version précédente : ils ne servent
+        # automatiquement que si chaque caractéristique du produit est identique (voir photos.py).
+        _ajouter(conn, "photos", "lib_cle", "TEXT")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_photos_lib_cle ON photos(lib_cle)")
         conn.execute("COMMIT")
     except Exception:
         conn.execute("ROLLBACK")

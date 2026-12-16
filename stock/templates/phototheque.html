@@ -3,7 +3,9 @@
 {% block titre %}Photothèque{% endblock %}
 {% block fil %}<a href="{{ url_for('stock.produits') }}">Produits récupérés</a><span class="sep">/</span><strong>Photothèque</strong>{% endblock %}
 {% block contenu %}
-{% call tete("Photothèque", "Photos par type de pièce, modèle, couleur et grade : elles servent automatiquement à tous les produits correspondants qui n'ont pas leurs propres photos.") %}{% endcall %}
+{% call tete("Photothèque", "Photos réutilisables. Un jeu ne sert automatiquement qu'aux produits strictement identiques (type, référence, couleur, clavier, configuration, grade, origine) ; sinon il est seulement proposé sur la fiche du produit, avec ses différences.") %}
+  <a class="bouton secondaire" href="{{ url_for('stock.photos_manquantes') }}">{{ icone('alerte') }}Photos manquantes</a>
+{% endcall %}
 <div class="grille g-principal">
   <section class="carte">
     <div class="carte-tete"><h2>{{ icone('image') }}Choisir le jeu de photos</h2></div>
@@ -22,7 +24,10 @@
     </form>
     {% if cible.lib_categorie_id %}
     <div class="carte-corps" style="border-top:1px solid var(--bord)">
-      {{ galerie(photos_cible, url_for('stock.phototheque', categorie_id=cible.lib_categorie_id, reference=cible.lib_reference or '', couleur=cible.lib_couleur or '', grade=cible.lib_grade or '')) }}
+      {% if cible.lib_cle %}<div class="encart ok" style="margin-bottom:12px">{{ icone('coche') }}<div>Jeu exact : <strong>{{ libelle_cible.libelle if libelle_cible else cible.lib_cle }}</strong>. Il sert automatiquement aux produits identiques.</div></div>
+      {% elif not cible.lib_grade %}<div class="encart attention" style="margin-bottom:12px">{{ icone('alerte') }}<div>Jeu « tous grades » : jamais utilisé automatiquement (le grade se voit sur les photos), seulement proposé produit par produit.</div></div>
+      {% elif not cible.lib_couleur %}<div class="encart attention" style="margin-bottom:12px">{{ icone('alerte') }}<div>Jeu « toutes couleurs » : utilisé automatiquement seulement pour les pièces dont la couleur ne compte pas (batterie, ventilateur…) ; sinon proposé produit par produit.</div></div>{% endif %}
+      {{ galerie(photos_cible, url_for('stock.phototheque', categorie_id=cible.lib_categorie_id, reference=cible.lib_reference or '', couleur=cible.lib_couleur or '', grade=cible.lib_grade or '', cle=cible.lib_cle or '')) }}
     </div>
     {% endif %}
   </section>
@@ -31,9 +36,9 @@
     {% if jeux %}
     <div class="tableau-conteneur"><table class="tableau compact"><tbody>
       {% for j in jeux %}
-      <tr><td><a href="{{ url_for('stock.phototheque', categorie_id=j.lib_categorie_id, reference=j.lib_reference or '', couleur=j.lib_couleur or '', grade=j.lib_grade or '') }}">
-            <strong>{{ j.categorie }}</strong></a>
-          <div class="sous">{{ j.lib_reference or 'toutes réf.' }} · {{ j.lib_couleur or 'toutes couleurs' }} · {{ ('grade ' ~ j.lib_grade) if j.lib_grade else 'tous grades' }}</div></td>
+      <tr><td><a href="{{ url_for('stock.phototheque', categorie_id=j.lib_categorie_id, reference=j.lib_reference or '', couleur=j.lib_couleur or '', grade=j.lib_grade or '', cle=j.lib_cle or '') }}">
+            <strong>{{ j.categorie }}</strong></a> {% if j.lib_cle %}<span class="badge ok">exact</span>{% else %}<span class="badge gris">saisi à la main</span>{% endif %}
+          <div class="sous">{% if j.libelle %}{{ j.libelle }}{% else %}{{ j.lib_reference or 'toutes réf.' }} · {{ j.lib_couleur or 'toutes couleurs' }} · {{ ('grade ' ~ j.lib_grade) if j.lib_grade else 'tous grades' }}{% endif %}</div></td>
         <td class="droite nombre">{{ j.n }}</td></tr>
       {% endfor %}
     </tbody></table></div>
