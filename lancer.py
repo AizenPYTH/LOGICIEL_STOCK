@@ -8,6 +8,8 @@ Options (pour le dépannage) :
   --navigateur   ouvre le logiciel dans le navigateur au lieu de la fenêtre
   --serveur      serveur seul, sans fenêtre (le téléphone Zebra fonctionne)
   --port N       autre port réseau que 8765
+  --demo         mode démonstration : données fictives dans un dossier à part
+                 (« donnees-DEMO »), port 8775, eBay désactivé
 """
 
 import argparse
@@ -20,14 +22,14 @@ import traceback
 import webbrowser
 from pathlib import Path
 
-from stock import __version__, bureau, create_app
+from stock import __version__, bureau, create_app, demo
 from stock.config import PORT_PAR_DEFAUT, dossier_donnees
 from stock.reseau import adresses_locales, port_occupe
 
 
-def afficher_adresses(port: int, dossier) -> None:
+def afficher_adresses(port: int, dossier, en_demo: bool = False) -> None:
     print("=" * 64)
-    print(f"  STOCK MAC — version {__version__}")
+    print(f"  STOCK MAC — version {__version__}" + ("  —  MODE DÉMONSTRATION (données fictives)" if en_demo else ""))
     print("=" * 64)
     print(f"  Sur ce PC          : http://localhost:{port}")
     for ip in adresses_locales():
@@ -53,7 +55,10 @@ def dans_le_navigateur(adresse: str, raison: str | None = None) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Stock Mac — gestion des Mac et pièces détachées")
-    parser.add_argument("--port", type=int, default=PORT_PAR_DEFAUT, help=f"port réseau (défaut {PORT_PAR_DEFAUT})")
+    parser.add_argument("--port", type=int, default=None,
+                        help=f"port réseau (défaut {PORT_PAR_DEFAUT}, {demo.PORT_DEMO} en démonstration)")
+    parser.add_argument("--demo", action="store_true",
+                        help="mode démonstration : données fictives dans un dossier à part, eBay désactivé")
     parser.add_argument("--navigateur", action="store_true", help="ouvrir dans le navigateur au lieu de la fenêtre")
     parser.add_argument("--serveur", "--sans-navigateur", dest="serveur", action="store_true",
                         help="serveur seul, sans fenêtre (téléphone Zebra et synchronisation eBay)")
@@ -65,32 +70,39 @@ def main() -> int:
         from stock import impression
         return impression.verifier_exe(args.verifier_impression)
 
-    dossier = dossier_donnees()
+    port = args.port or (demo.PORT_DEMO if args.demo else PORT_PAR_DEFAUT)
+    dossier = demo.dossier_demo(dossier_donnees()) if args.demo else dossier_donnees()
+    if args.demo:
+        dossier.mkdir(parents=True, exist_ok=True)
+    titre = bureau.TITRE + (" — DÉMONSTRATION" if args.demo else "")
     bureau.preparer_journal(dossier)
-    adresse = f"http://127.0.0.1:{args.port}"
+    adresse = f"http://127.0.0.1:{port}"
 
-    if port_occupe(args.port):
+    if port_occupe(port):
         if not bureau.deja_ouvert(adresse):
-            bureau.message(f"Le port {args.port} est déjà utilisé par un autre programme.\n\n"
-                           f"Fermez ce programme, ou lancez Stock Mac avec « --port 8766 ».", erreur=True)
+            bureau.message(f"Le port {port} est déjà utilisé par un autre programme.\n\n"
+                           f"Fermez ce programme, ou lancez Stock Mac avec « --port {port + 1} ».", erreur=True)
             return 1
         if args.serveur:
             return 0
-        if not args.navigateur and bureau.mettre_au_premier_plan():
+        if not args.navigateur and bureau.mettre_au_premier_plan(titre):
             return 0  # déjà ouvert : on ramène sa fenêtre devant
         # Serveur déjà lancé sans fenêtre (--serveur) : on ouvre seulement l'affichage.
         try:
             if args.navigateur:
                 raise bureau.FenetreImpossible("")
-            bureau.ouvrir_fenetre(adresse, dossier, args.verifier_fenetre)
+            bureau.ouvrir_fenetre(adresse, dossier, args.verifier_fenetre, titre)
         except bureau.FenetreImpossible:
             webbrowser.open(adresse)
         return 0
 
-    app = create_app(port=args.port)
-    afficher_adresses(args.port, app.config["DOSSIER_DONNEES"])
-    bureau.demarrer_serveur(app, args.port)
-    bureau.demarrer_services(app.config["CHEMIN_DB"])
+    app = create_app(port=port, demo=args.demo)
+    en_demo = app.config["DEMO"]  # aussi vrai si le dossier choisi est celui de la démonstration
+    if en_demo:
+        titre = bureau.TITRE + " — DÉMONSTRATION"
+    afficher_adresses(port, app.config["DOSSIER_DONNEES"], en_demo)
+    bureau.demarrer_serveur(app, port)
+    bureau.demarrer_services(app.config["CHEMIN_DB"], demo=en_demo)
 
     if args.serveur:
         print("Serveur seul : fermez ce programme pour arrêter le logiciel.")
@@ -100,7 +112,7 @@ def main() -> int:
         dans_le_navigateur(adresse)
         return 0
     try:
-        bureau.ouvrir_fenetre(adresse, app.config["DOSSIER_DONNEES"], args.verifier_fenetre)
+        bureau.ouvrir_fenetre(adresse, app.config["DOSSIER_DONNEES"], args.verifier_fenetre, titre)
     except bureau.FenetreImpossible as exc:
         if args.verifier_fenetre:
             Path(args.verifier_fenetre).write_text(json.dumps({"ok": False, "erreur": str(exc)}), encoding="utf-8")

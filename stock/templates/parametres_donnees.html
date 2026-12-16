@@ -69,6 +69,29 @@
         {% if bureau %}<button type="button" class="secondaire" data-ouvrir-dossier hidden>Ouvrir le dossier</button>{% endif %}
       </div>
     </section>
+    <section class="carte" id="demonstration">
+      <div class="carte-tete"><h2>{{ icone('eclair') }}Mode démonstration</h2>{% if mode_demo %}<span class="badge attention">ouvert</span>{% endif %}</div>
+      <div class="carte-corps">
+        {% if mode_demo %}
+        <p>Vous êtes dans la <strong>démonstration</strong> : toutes les données affichées sont fictives et rangées à part
+          (<code>{{ dossier }}</code>). Le bandeau orange « Remettre à zéro » recrée le jeu d'origine.</p>
+        {% else %}
+        <p>Une deuxième fenêtre, avec un stock <strong>fictif</strong> déjà rempli (palettes, Mac, pièces, bacs,
+          annonces en brouillon, ventes simulées), pour essayer chaque étape sans toucher à vos vraies données.</p>
+        <ul class="liste-simple">
+          <li>Dossier à part (« …-DEMO ») : votre base n'est ni lue ni modifiée.</li>
+          <li>eBay désactivé : rien n'est publié, aucune connexion au compte.</li>
+          <li>Codes à part (P-900001, MAC-901…) et « DÉMO » imprimé sur chaque étiquette.</li>
+        </ul>
+        {% endif %}
+      </div>
+      {% if not mode_demo %}
+      <form method="post" action="{{ url_for('stock.demo_ouvrir') }}" class="carte-pied">
+        <button type="submit" class="secondaire">{{ icone('eclair') }}Ouvrir la démonstration</button>
+        <span class="aide">Aussi : raccourci « Stock Mac DÉMONSTRATION » livré avec l'exe.</span>
+      </form>
+      {% endif %}
+    </section>
   </div>
 </div>
 {% endblock %}

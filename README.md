@@ -22,15 +22,18 @@ sur la pièce et je passe à la suivante.**
 
 1. [Comment ça marche](#comment-ça-marche)
 2. [Installation sur le PC](#installation-sur-le-pc)
-3. [Les 12 sections du logiciel](#les-12-sections-du-logiciel)
-4. [Le parcours d'une palette, pas à pas](#le-parcours-dune-palette-pas-à-pas)
-5. [Imprimante DYMO LabelWriter 450 Twin Turbo](#imprimante-dymo-labelwriter-450-twin-turbo)
-6. [Téléphone Zebra](#téléphone-zebra)
-7. [eBay : connexion, annonces en masse, ventes](#ebay--connexion-annonces-en-masse-ventes)
-8. [Mise à jour depuis la version 0.3](#mise-à-jour-depuis-la-version-03)
-9. [Ce qui a été vérifié, ce qui reste à essayer chez vous](#ce-qui-a-été-vérifié-ce-qui-reste-à-essayer-chez-vous)
-10. [Récupérer l'exe](#récupérer-lexe)
-11. [Pour les développeurs](#pour-les-développeurs)
+3. [Les sections du logiciel](#les-sections-du-logiciel)
+4. [Nouveautés de la version 1.1](#nouveautés-de-la-version-11)
+5. [Le parcours d'une palette, pas à pas](#le-parcours-dune-palette-pas-à-pas)
+6. [Imprimante DYMO LabelWriter 450 Twin Turbo](#imprimante-dymo-labelwriter-450-twin-turbo)
+7. [Téléphone Zebra](#téléphone-zebra)
+8. [eBay : connexion, annonces en masse, ventes](#ebay--connexion-annonces-en-masse-ventes)
+9. [Mode démonstration](#mode-démonstration)
+10. [Procédure de test en 14 étapes](#procédure-de-test-en-14-étapes)
+11. [Mise à jour depuis la version 1.0 (ou 0.3)](#mise-à-jour-depuis-la-version-10-ou-03)
+12. [Ce qui a été vérifié, ce qui reste à essayer chez vous](#ce-qui-a-été-vérifié-ce-qui-reste-à-essayer-chez-vous)
+13. [Récupérer l'exe](#récupérer-lexe)
+14. [Pour les développeurs](#pour-les-développeurs)
 
 ## Comment ça marche
 
@@ -65,13 +68,18 @@ directement par le logiciel, **sans fenêtre d'impression**.
    **Réseaux privés**. Sinon le téléphone ne pourra pas se connecter (la commande
    de pare-feu à copier est dans Paramètres → Téléphone Zebra).
 5. Les données sont dans le dossier `donnees` à côté de l'exe (base `stock.db`,
-   documents des palettes, photos). **Paramètres → Données → Télécharger une
-   sauvegarde** fait une archive complète : copiez-la régulièrement ailleurs.
+   documents des palettes, photos). Le logiciel fait **tout seul** une sauvegarde
+   complète au démarrage puis toutes les 6 heures s'il y a eu du travail
+   (**Paramètres → Sauvegardes & fiabilité**) ; indiquez-y un dossier sur une clé
+   USB ou OneDrive pour en garder aussi une copie hors du PC.
+6. Pour découvrir le logiciel sans rien toucher : double-cliquez sur
+   **`Stock Mac DEMONSTRATION.bat`** (livré à côté de l'exe) — voir
+   [Mode démonstration](#mode-démonstration).
 
 Conseils : adresse IP fixe pour le PC (réservation dans la box), raccourci de
 l'exe dans `shell:startup` pour un démarrage automatique.
 
-## Les 12 sections du logiciel
+## Les sections du logiciel
 
 | Section | À quoi elle sert |
 |---|---|
@@ -85,11 +93,77 @@ l'exe dans `shell:startup` pour un démarrage automatique.
 | **Stock et rangement** | Bacs, emplacements, zones ; pièces à ranger |
 | **Annonces eBay** | Préparer, relire, publier en masse ; annonces en ligne ; quantités |
 | **Ventes eBay** | Commandes à préparer, pièces réservées et leur emplacement |
+| **Rentabilité** | Ce que chaque palette a rapporté : achat, frais, ventes, frais eBay ; montants connus et estimés séparés |
 | **Base de données Apple** | Modèles, années, couleurs, processeurs, RAM, SSD, cartes mères — modifiable sans code |
 | **Paramètres** | Imprimante DYMO, téléphone Zebra, eBay, sauvegardes, file d'impression |
 
 Partout : la **recherche** en haut (n'importe quel code, n° de série, référence),
 et une douchette USB branchée au PC ouvre directement la fiche scannée.
+
+## Nouveautés de la version 1.1
+
+Rien de ce qui marchait en 1.0 n'a été retiré ; vos données sont reprises telles
+quelles (voir [Mise à jour](#mise-à-jour-depuis-la-version-10-ou-03)).
+
+**Aller plus vite au clavier**
+
+- **Actions** (en haut, ou **Ctrl + K**) : tapez quelques lettres (« photos manq »,
+  « démont », un code `P-000245`, une référence `A1466`…) puis Entrée.
+- Raccourcis : **g** puis une lettre (`g t` tableau de bord, `g r` réception,
+  `g d` diagnostics, `g x` démontage, `g p` produits, `g s` stock, `g a` annonces,
+  `g v` ventes, `g f` rentabilité, `g b` base Apple, `g o` paramètres…), **/** pour la
+  recherche, **?** pour la liste complète.
+- Les grands tableaux se **trient** d'un clic sur le titre d'une colonne (dates,
+  montants, quantités triés comme des nombres).
+
+**Démontage en série** — sur un Mac démonté, **Valider et appliquer à d'autres Mac**
+ouvre un **écran de contrôle** : Mac concernés, exceptions dues à leur propre
+diagnostic, pièces qui seront créées par type. **Rien n'est créé avant « Valider »**.
+Les choix peuvent être gardés comme **gabarit**. **Modifier une pièce sur plusieurs
+Mac** change en une fois ce que devient une pièce (ou son grade) sur des Mac déjà
+démontés, sans jamais recréer de pièces.
+
+**Atelier d'annonces** (Annonces eBay → **Atelier d'annonces**) — toutes les annonces préparées
+sur une page, avec **modifications groupées** (prix fixé, en %, arrondi à ,90 ;
+texte à remplacer ou à ajouter dans les titres ; catégorie, état, quantité maximale, régénérer depuis la
+fiche), un **contrôle avant publication** (titres trop longs ou en double, prix
+invalides, photo manquante, ORIGINAL sans preuve…) et l'**aperçu exact** de
+l'annonce telle que l'acheteur la verra. Les **fiches commerciales** (une par type de
+pièce) donnent le modèle du titre et de la description ; une ligne dont
+l'information est inconnue est retirée, jamais devinée.
+
+**Base de données Apple fiable** — chaque information (année, couleurs, processeurs,
+RAM, SSD, écran…) a son **statut** : *vérifié* (source Apple ou constat sur un Mac,
+avec la source notée), *possible* ou *inconnu*, plus la confiance, la date et qui
+l'a saisi. Une barre « Fiabilité » montre ce qui reste à confirmer. Recherche
+instantanée par nom (« pro 13 2017 »), identifiant (`MacBookPro14,1`) ou numéro de
+carte mère (`820-…`) relevé sur la carte. Les **écarts** constatés sur vos Mac (RAM ou SSD absents de
+la fiche) s'ajoutent en un clic, notés « possible ». Les références reçues sans
+fiche sont listées avec **Créer la fiche** ; un modèle se **duplique**.
+
+**Rentabilité des palettes** — par palette, par fournisseur, par modèle de Mac et
+par mois. Chaque montant est soit **connu** (saisi, ou donné par eBay), soit
+**estimé**, et c'est affiché. **Le prix d'achat n'est jamais réparti entre les
+pièces** : la marge se calcule sur la palette entière (ventes − achat − frais du
+lot − frais eBay − envois). Pour un résultat par modèle, vous choisissez la
+méthode (aucune par défaut, part égale par Mac, au prorata de ce que rapporte
+chaque Mac, ou prix saisi Mac par Mac). Frais de palette (transport, douane,
+réparation…) sur la fiche du lot.
+
+**Photos sans erreur de partage** — une photo n'est reprise automatiquement que
+d'un produit **strictement identique** (type, modèle, couleur, grade, origine). Un
+grade ou une couleur différents : interdit ; une information inconnue d'un côté :
+« à confirmer ». Une pièce avec un défaut ne reçoit jamais la photo d'une autre.
+**Photos manquantes** liste les produits sans photo et reprend en un clic les photos
+identiques disponibles.
+
+**Sauvegardes et fiabilité** (Paramètres → Sauvegardes & fiabilité) — sauvegarde
+automatique (au démarrage puis toutes les 6 h, 30 gardées), copie dans un dossier de
+votre choix, restauration contrôlée (l'état remplacé est lui-même sauvegardé),
+vérification de la base, journal des erreurs, protection contre les doubles clics.
+
+**Mode démonstration** — un stock fictif complet, à part de vos vraies données
+(voir [Mode démonstration](#mode-démonstration)).
 
 ## Le parcours d'une palette, pas à pas
 
@@ -378,59 +452,300 @@ Les ventes sont relues toutes les 3 minutes. Pour une vente d'un produit `PR-…
 3. si la commande est **annulée**, les pièces réservées reviennent en stock.
 
 Les annonces faites avant le logiciel (EBAY MANAGER, site eBay) sont visibles
-dans l'onglet *Sur eBay* ; celles par pièce de la version 0.3 continuent de
+dans l'onglet *Tout le compte eBay* ; celles par pièce de la version 0.3 continuent de
 fonctionner (onglet *Pièces*).
 
-## Mise à jour depuis la version 0.3
+## Mode démonstration
 
-Remplacez simplement l'exe et relancez-le dans le même dossier. Au premier
-démarrage :
+Pour découvrir le logiciel, former quelqu'un ou essayer l'impression automatique
+**sans rien toucher à votre vrai stock**.
 
-- une **copie complète de l'ancienne base** est faite à côté d'elle
-  (`donnees\stock-avant-v2-AAAAMMJJ-HHMMSS.db`) avant toute modification ;
-- la base est mise à jour **sans perte** : palettes, Mac, pièces, bacs, emplacements,
-  historique, photos, annonces, ventes eBay et réglages sont conservés ; les tests
-  de l'ancien diagnostic sont recopiés dans le nouveau diagnostic détaillé ;
-- les anciennes pièces gardent leur code et leur QR. Comme leur grade (et souvent
-  la référence de leur Mac) n'étaient pas notés, elles sont **« à compléter »** :
-  indiquez la référence sur la fiche du Mac et le grade sur la fiche de la pièce,
-  elle rejoint alors son produit ;
-- l'imprimante déjà réglée (Zebra) reste choisie ; passez en mode DYMO dans
-  Paramètres quand la DYMO est installée.
+**Ouvrir** : double-clic sur **`Stock Mac DEMONSTRATION.bat`** (à côté de l'exe),
+ou **Paramètres → Pièces, grades & données → Ouvrir la démonstration**, ou en ligne de
+commande `LogicielStock.exe --demo`. Une deuxième fenêtre « Stock Mac — DÉMONSTRATION »
+s'ouvre ; votre logiciel habituel peut rester ouvert à côté.
+
+**Ce qu'elle contient** (entièrement fictif, fournisseur « DÉMO – Fournisseur fictif ») :
+deux palettes (`LOT-901` traitée, `LOT-902` reçue et à diagnostiquer), 12 Mac (deux avec
+un défaut, un qui attend son démontage), environ 140 pièces, des bacs avec des pièces
+rangées et deux batteries « à ranger », des produits avec leurs brouillons d'annonce,
+des photos dessinées « PHOTO DE DÉMONSTRATION », trois ventes simulées (une déjà mise
+au colis, deux à préparer au Zebra) et des frais de palette pour la rentabilité.
+
+**Pourquoi on ne peut pas la confondre avec le vrai stock** :
+
+- elle travaille dans un **dossier à part** (`donnees-DEMO`, à côté de `donnees`) : votre
+  base n'est **ni ouverte ni modifiée**. Seul le format de vos étiquettes est lu (en
+  lecture seule) pour que les étiquettes de démonstration sortent au bon format ;
+- un **bandeau orange « MODE DÉMONSTRATION »** est sur toutes les pages, y compris
+  sur le Zebra, et le titre des fenêtres commence par « DÉMO » ;
+- ses codes sont à part (`LOT-901`, `MAC-901`, `P-900001`, `PR-90001`, `BAC-ECR-91`) et
+  **chaque étiquette imprimée porte « DÉMO »** ;
+- **eBay est coupé** : pas de connexion au compte, pas de reprise d'EBAY MANAGER, aucune
+  requête envoyée, rien de publié ni retiré. Les annonces se préparent et se contrôlent
+  normalement, seul l'envoi est refusé ;
+- elle n'imprime pas d'elle-même : l'impression automatique y est décochée au départ ;
+- une sauvegarde de la démonstration ne peut pas être restaurée dans le vrai logiciel,
+  ni l'inverse ;
+- elle écoute sur le port 8775 (le Zebra s'y connecte à `http://<PC>:8775/scan`) ; le vrai
+  logiciel reste sur 8765.
+
+**Remettre à zéro** : bouton du bandeau orange → tout ce qui a été fait dans la
+démonstration est effacé et le jeu d'origine revient. Pour la supprimer complètement,
+fermez-la et supprimez le dossier `donnees-DEMO`.
+
+## Procédure de test en 14 étapes
+
+À faire une fois, dans l'ordre, la première fois que vous installez la 1.1. Chaque
+étape dit **quoi faire**, **ce qui doit se passer** et **que faire si ça ne marche
+pas**. Les étapes 7, 8, 11 et 12 se font dans la **démonstration** (rien ne touche au vrai
+stock) ; les autres dans votre logiciel habituel. Notez ce qui ne va pas : le message
+exact et la page.
+
+### 1. Première installation
+
+- **Faire** : fermez l'ancien Stock Mac. Copiez `LogicielStock.exe` et
+  `Stock Mac DEMONSTRATION.bat` dans votre dossier (par exemple `C:\LogicielStock\`, à côté
+  du dossier `donnees` existant). Double-cliquez sur l'exe. Si Windows le demande,
+  autorisez l'accès aux **réseaux privés**.
+- **Attendu** : la fenêtre « Stock Mac » s'ouvre sur le tableau de bord ; en bas du menu,
+  **Version 1.1.0**.
+- **Si ça bloque** : « WebView2 n'est pas installé » → le logiciel s'ouvre dans le
+  navigateur en attendant ; installez *Microsoft Edge WebView2 Runtime* (gratuit, site de
+  Microsoft). « Port déjà utilisé » → un autre programme occupe le port 8765 : fermez-le
+  ou lancez l'exe avec `--port 8766`. Les détails sont dans `donnees\journal.txt`.
+
+### 2. Récupérer les anciennes données
+
+- **Faire** : rien de plus que l'étape 1 — la 1.1 doit être lancée **dans le même dossier**
+  que la 1.0 (celui qui contient `donnees`). Ouvrez ensuite **Paramètres → Sauvegardes &
+  fiabilité**.
+- **Attendu** : palettes, Mac, pièces, bacs, produits, annonces, ventes et réglages sont
+  tous là, avec les mêmes codes (comparez les chiffres du tableau de bord avec ceux de la
+  1.0). Dans l'historique des sauvegardes, une sauvegarde **« avant-maj »** a été faite
+  automatiquement juste avant la mise à jour de la base. **Vérifier la base** ne signale
+  aucun problème.
+- **Si ça bloque** : rien n'est perdu. Des chiffres différents → ne travaillez pas
+  dessus et notez-les. Pour revenir à la 1.0 : fermez la 1.1, ouvrez l'archive
+  `donnees\sauvegardes\…-avant-maj.zip`, remettez son `stock.db` dans `donnees` et relancez
+  l'ancien exe.
+
+### 3. Vérifier la base Apple
+
+- **Faire** : **Base de données Apple**. Regardez la barre **Fiabilité**, puis le filtre
+  **À confirmer**. Ouvrez les modèles que vous traitez le plus (A1466, A1708, A2337…) et
+  comparez année, couleurs, RAM et SSD avec vos Mac ou les pages Apple
+  « Identifier votre modèle ». Pour une information juste : cochez-la dans **Fiabilité des
+  informations**, choisissez « vérifié », indiquez la source (adresse de la page Apple, ou
+  « constaté sur MAC-045 ») et enregistrez.
+- **Attendu** : l'information passe en *vérifié* avec la source, la date et votre nom ;
+  la barre de fiabilité avance. Les informations livrées avec le logiciel restent
+  *possible* tant que vous ne les avez pas confirmées.
+- **Si ça bloque** : une information fausse → corrigez-la dans la fiche (en indiquant d'où
+  vient la correction). Un modèle absent → **Créer la fiche** (depuis la réception ou la
+  carte « Références absentes »).
+
+### 4. Brancher la DYMO 450 Twin Turbo
+
+- **Faire** : installez le pilote DYMO (DYMO Connect for Desktop, ou DYMO Label
+  Software 8.7), branchez la DYMO en USB, chargez les deux rouleaux. **Paramètres →
+  Imprimante DYMO & étiquettes** : mode **DYMO**, choisissez la DYMO dans la liste.
+- **Attendu** : en bas du menu, le voyant **Étiquettes** n'indique plus « DYMO absente ».
+- **Si ça bloque** : la DYMO doit apparaître dans Windows (Paramètres → Imprimantes et
+  scanners), ni en pause ni hors connexion. Après l'installation du pilote, rebranchez
+  le câble et attendez quelques secondes.
+
+### 5. Test du rouleau gauche
+
+- **Faire** : **Paramètres → Rouleaux de la DYMO 450 Twin Turbo** : vérifiez le format du
+  rouleau gauche (57 × 32 mm par défaut), puis **Enregistrer et imprimer un test** sur le
+  rouleau gauche.
+- **Attendu** : une seule étiquette sort, **du rouleau gauche**, sans fenêtre Windows :
+  QR code, `P-000245`, « TEST — Rouleau gauche », rien de coupé. Le QR se lit au Zebra.
+- **Si ça bloque** : elle sort à droite → le rouleau choisi pour les pièces est inversé
+  (réglage « Rouleau des QR codes des pièces »). Texte coupé ou décalé → corrigez
+  largeur, hauteur et « Format de papier du pilote » selon vos étiquettes. Rien ne sort →
+  **File d'impression** : le message dit pourquoi.
+
+### 6. Test du rouleau droit
+
+- **Faire** : même chose avec **Enregistrer et imprimer un test** sur le rouleau droit.
+- **Attendu** : l'étiquette sort **du rouleau droit** (« TEST — Rouleau droit »).
+- **Si ça bloque** : mêmes réponses qu'à l'étape 5.
+
+### 7. Test de l'impression automatique (dans la démonstration)
+
+- **Faire** : ouvrez la démonstration. **Paramètres → Automatismes** : cochez
+  **Imprimer automatiquement à la validation** et enregistrez. **Démontage** → `MAC-908`
+  (le Mac qui attend) → **Valider le démontage**.
+- **Attendu** : environ une seconde après, les étiquettes des pièces créées sortent
+  toutes seules, sans fenêtre ni clic, marquées **« DÉMO »** avec des codes `P-9…`. Dans
+  **File d'impression**, elles passent à « imprimée ». Aucune n'est imprimée deux fois.
+- **Si ça bloque** : **File d'impression** affiche l'état de chaque étiquette et le message
+  de l'imprimante. Vérifiez que le mode est bien **DYMO** (et pas « navigateur »).
+
+### 8. Test d'interruption d'impression (dans la démonstration)
+
+- **Faire** : débranchez le câble USB de la DYMO. Sur la fiche d'un produit de la
+  démonstration, cliquez **Réimprimer les … QR** (plusieurs étiquettes). Attendez 30
+  secondes, puis rebranchez la DYMO.
+- **Attendu** : pendant la coupure, les étiquettes restent **en attente** (voyant orange,
+  « DYMO absente ») ; rien n'est perdu ni marqué imprimé. Une fois rebranchée, elles
+  sortent **toutes seules**, chacune **une seule fois**.
+- **Si ça bloque** : une étiquette en **erreur** → **File d'impression → Relancer les
+  erreurs**. Si Windows garde un travail bloqué, videz la file d'attente de la DYMO dans
+  Windows puis relancez.
+
+### 9. Connecter le Zebra
+
+- **Faire** : **Paramètres → Téléphone Zebra** : scannez le QR code de la page avec le Zebra
+  (même Wi-Fi que le PC) ou tapez l'adresse indiquée (`http://<PC>:8765/scan` ; pour la
+  démonstration, `:8775`). Réglez DataWedge comme indiqué (comme EBAY MANAGER).
+- **Attendu** : sur le Zebra, **Connecté au PC** (point vert) ; sur le PC, en bas du menu,
+  **Zebra : connecté**.
+- **Si ça bloque** : PC et Zebra sur le même Wi-Fi ; pare-feu → réseaux privés autorisés
+  ou commande à copier sur cette même page ; adresse du PC changée → réservez-lui une
+  adresse fixe dans la box.
+
+### 10. Scanner une pièce
+
+- **Faire** : au Zebra, mode **Rechercher**, gâchette sur une étiquette de pièce (une
+  étiquette de test ou de démonstration convient).
+- **Attendu** : la fiche s'affiche aussitôt : palette → Mac → pièce → produit, statut et
+  emplacement.
+- **Si ça bloque** : rien ne se passe → profil DataWedge (sortie clavier + touche Entrée).
+  Code mal lu → nettoyez l'étiquette, éloignez un peu le Zebra ; un code tapé avec un
+  clavier QWERTY est corrigé tout seul.
+
+### 11. Ranger dans un bac (dans la démonstration)
+
+- **Faire** : imprimez l'étiquette du bac `BAC-BAT-91` (fiche du bac → **Étiquette du bac**) et celles des
+  batteries « à ranger » (**Stock et rangement**). Au Zebra, mode **Ranger** : scannez le
+  bac, puis chaque batterie.
+- **Attendu** : chaque scan confirme « rangée dans BAC-BAT-91 » avec l'emplacement ; sur le
+  PC, les batteries ne sont plus « à ranger ».
+- **Si ça bloque** : « ce bac est réservé à la catégorie … » → prenez le bac du bon type.
+  Pièce réservée ou vendue → le message dit pourquoi elle ne peut pas être rangée.
+
+### 12. Préparer une commande (dans la démonstration)
+
+- **Faire** : **Ventes eBay** : les commandes simulées `DEMO-00002` et `DEMO-00003` sont
+  à préparer, avec la pièce réservée et son bac. Au Zebra, mode **Commande** : scannez la
+  pièce réservée (étiquette réimprimée depuis sa fiche).
+- **Attendu** : « P-9… préparée — commande DEMO-00002 » ; la pièce sort du stock (vendue, avec la commande et
+  l'acheteur dans son historique). Une pièce **identique** prise à la place la remplace ;
+  une pièce qu'aucune commande n'attend est **refusée**.
+- **Si ça bloque** : « Aucune commande en attente » → ce n'est pas une pièce de ce produit.
+
+### 13. Connecter eBay (dans votre logiciel habituel)
+
+- **Faire** : **Paramètres → eBay**. Si EBAY MANAGER est installé sur ce PC : **Reprendre
+  les réglages d'EBAY MANAGER**. Sinon : identifiants de l'application, puis **Connecter
+  mon compte eBay** (une fenêtre eBay s'ouvre, acceptez). Ensuite **Relire politiques et
+  emplacements** et choisissez-les.
+- **Attendu** : « Connecté en tant que *votre pseudo* ». Après quelques minutes :
+  **Annonces eBay → Tout le compte eBay** montre vos annonces existantes et **Ventes eBay** vos
+  ventes récentes. La connexion seule ne modifie rien sur eBay, et EBAY MANAGER n'est
+  pas modifié.
+- **Si ça bloque** : le message d'eBay s'affiche en haut de la page. Connexion expirée ou
+  refusée → **Connecter mon compte eBay** à nouveau. Pas de politiques → créez-les sur eBay
+  (politiques de vente), puis **Relire**.
+
+### 14. Publier quelques annonces de test
+
+Ce sont de **vraies annonces** sur votre compte : un acheteur peut les acheter.
+
+- **Faire** : choisissez **un** produit peu cher avec une photo. **Atelier d'annonces** :
+  cochez-le, **Quantité maximale = 1**, vérifiez titre, prix, état et l'**aperçu**, puis
+  **Publier la sélection**. Contrôlez l'annonce sur eBay (titre, catégorie,
+  caractéristiques, photos, état, prix, quantité 1). Si tout est juste, laissez-la ou
+  **Retirer l'annonce** (page d'annonce du produit). Recommencez ensuite avec 2 ou 3
+  produits.
+- **Attendu** : le n° d'annonce s'affiche ; l'annonce est visible sur eBay avec quantité 1.
+  Après un retrait, l'annonce est terminée sur eBay et les pièces restent en stock.
+- **Si ça bloque** : une annonce refusée passe dans l'onglet **Erreurs** avec le message
+  d'eBay (caractéristique obligatoire, catégorie, photo…) : corrigez puis republiez.
+
+## Mise à jour depuis la version 1.0 (ou 0.3)
+
+Fermez l'ancien logiciel, remplacez l'exe **dans le même dossier** (celui qui contient
+`donnees`) et relancez-le. Au premier démarrage :
+
+- une **sauvegarde complète** de l'ancienne base (base, documents, photos) est faite
+  **avant toute modification** : `donnees\sauvegardes\stock-…-avant-maj.zip`, visible et
+  restaurable dans **Paramètres → Sauvegardes & fiabilité** ; elle n'est jamais supprimée
+  automatiquement ;
+- la base est mise à jour **sans perte** : seules des tables et des colonnes sont
+  ajoutées ; palettes, Mac, pièces, codes et QR, bacs, produits, photos, annonces, ventes,
+  historique et réglages restent tels quels ;
+- **depuis la 1.0** : les fiches Apple que vous aviez **créées et cochées « vérifiées »**
+  le restent (information par information). Les fiches livrées avec le logiciel, que la
+  1.0 marquait vérifiées d'office, repassent à *possible* (vos retouches sont gardées) en
+  attendant votre confirmation. Les numéros de carte mère déjà saisis sont gardés et notés
+  *possible* (« saisi avant la version 1.1, source non notée ») ;
+- **depuis la 0.3** : les tests de l'ancien diagnostic sont recopiés dans le diagnostic
+  détaillé ; les anciennes pièces gardent leur code et leur QR mais, leur grade (et souvent
+  la référence de leur Mac) n'étant pas notés, elles sont **« à compléter »** : indiquez la
+  référence sur la fiche du Mac et le grade sur la fiche de la pièce, elle rejoint alors
+  son produit. L'imprimante déjà réglée (Zebra) reste choisie ; passez en mode DYMO quand
+  la DYMO est installée.
+
+Pour revenir en arrière : fermez le logiciel, remettez le `stock.db` de l'archive
+« avant-maj » dans `donnees` et relancez l'ancien exe.
 
 ## Ce qui a été vérifié, ce qui reste à essayer chez vous
 
-**Vérifié automatiquement** (à chaque modification, sur GitHub) :
+Trois niveaux, à ne pas confondre : des **tests automatiques**, des **simulations** (de
+faux eBay, fausse DYMO, faux Zebra) et des **tests sur votre vrai matériel**, que seul
+vous pouvez faire.
 
-- 138 tests : réception (texte, Excel, CSV, PDF, contrôles de couleur, doublons),
-  diagnostic, démontage, ensembles, preuve d'origine, démontage en masse,
-  regroupement, annonces par produit, quantités, réservation, préparation au
-  Zebra, annulation, file d'impression (doublons, rouleaux, erreurs, relance,
-  imprimante absente), migration d'une vraie base 0.3 ;
-- un parcours complet sur une base neuve (palette de 6 Mac → 61 pièces →
-  8 produits → 8 annonces → vente → colis préparé au Zebra) ;
-- l'exe Windows est fabriqué, démarré, toutes les pages s'ouvrent, la fenêtre
-  WebView2 s'ouvre ;
-- **l'impression Windows depuis l'exe** : le serveur de fabrication n'a pas de
-  DYMO ; l'exe y imprime réellement par le pilote Windows, sans aucune fenêtre et
-  avec exactement le même code que pour la DYMO : directement vers « Microsoft
-  Print to PDF », puis par **la file d'impression complète en mode DYMO** (une
-  imprimante « DYMO » d'essai qui écrit dans un fichier) : vérification de
-  l'imprimante, envoi sur le rouleau gauche puis droit, suivi du travail dans la
-  file Windows jusqu'au statut « imprimée ».
+**Tests automatiques** (refaits sur GitHub à chaque modification) — 212 tests :
 
-**À essayer sur votre matériel et votre compte** (impossible sans eux) :
+- réception (texte, Excel, CSV, PDF, contrôles de couleur, doublons), diagnostic,
+  démontage, ensembles, preuve d'origine, démontage en série avec écran de contrôle et
+  gabarits, modification groupée de Mac déjà démontés, regroupement en produits ;
+- atelier d'annonces : modifications groupées, contrôle avant publication, fiches
+  commerciales, aperçu ; annonces par produit, quantités, réservation, préparation au
+  Zebra, annulation ;
+- rentabilité : montants connus et estimés séparés, aucune répartition du prix d'achat
+  entre les pièces, méthodes de valorisation, frais de lot, frais eBay répartis ;
+- photos : partage strict (identique / à confirmer / interdit), photos manquantes ;
+- base Apple : statut et source de chaque information, recherche, écarts, mise à jour
+  depuis la 1.0 sans rien marquer « vérifié » à tort ;
+- sauvegardes : automatiques, restauration contrôlée, vérification et réparation de la
+  base, doubles clics, écritures simultanées ;
+- interface : chaque action rapide mène à une page, aucune page n'affiche d'erreur
+  technique ;
+- mode démonstration : dossier à part, refus d'ouvrir une base réelle (qui n'est pas
+  modifiée d'un octet), eBay coupé, « DÉMO » sur les étiquettes, remise à zéro,
+  sauvegardes jamais mélangées ;
+- migration d'une base 0.3 et d'une base **fabriquée avec le vrai code de la version
+  1.0.0** (pas la vôtre : je n'y ai pas accès) — palettes, Mac, pièces rangées, annonce
+  publiée, vente préparée, impressions, réglages DYMO : aucune ligne perdue ni modifiée,
+  intégrité vérifiée, copie avant mise à jour créée, le travail continue normalement.
 
-- **DYMO 450 Twin Turbo** : étiquette de test sur chaque rouleau ; vérifier que
-  le rouleau gauche / droit est le bon, le format, la taille du QR, la lecture au
-  Zebra ; débrancher la DYMO pendant qu'une étiquette attend, la rebrancher ;
-- **eBay** : publier d'abord 2 ou 3 annonces et les vérifier sur eBay (catégorie,
-  caractéristiques, photos, quantité), puis une série ; contrôler la quantité
-  après une vente et les premières ventes dans « Ventes eBay ». Les appels eBay
-  ont été vérifiés contre un faux serveur qui reproduit l'API, pas contre eBay ;
-- **base Apple** : jetez un œil aux modèles que vous traitez le plus (couleurs,
-  années) et corrigez-les dans « Base de données Apple » si besoin ;
-- **Zebra** : scanner une étiquette DYMO, les modes Ranger et Commande.
+**Vérifié aussi** : toutes les pages ouvertes dans un vrai navigateur (Chromium), en
+grand écran et en fenêtre étroite, sans débordement ni erreur, y compris la
+démonstration ; l'exe Windows est fabriqué et démarré (normal et `--demo`), toutes les
+pages répondent, la fenêtre WebView2 s'ouvre.
+
+**Simulé seulement — ce ne sont pas des tests sur votre matériel** :
+
+- **eBay** : tous les appels ont été vérifiés contre un **faux serveur** qui reproduit
+  l'API eBay. **Aucune annonce n'a été publiée** et aucune requête n'est partie vers votre
+  compte ;
+- **DYMO** : le serveur de fabrication n'a pas de DYMO. L'exe y imprime réellement par le
+  pilote Windows, sans fenêtre, avec exactement le même code que pour la DYMO, vers
+  « Microsoft Print to PDF » et vers une imprimante « DYMO » d'essai qui écrit dans un
+  fichier (vérification, rouleau gauche puis droit, suivi du travail Windows) ;
+- **Zebra** : la page Zebra et ses modes ont été pilotés depuis un navigateur qui imite
+  un téléphone ; DataWedge et la lecture des étiquettes n'ont pas pu être essayés ;
+- **base Apple** : rien n'a été ajouté ni « vérifié » faute de pouvoir consulter les
+  pages d'Apple ; c'est à vous de confirmer (étape 3).
+
+**À faire sur votre matériel et votre compte** : la
+[procédure de test en 14 étapes](#procédure-de-test-en-14-étapes) — en particulier la
+DYMO (étapes 4 à 8), le Zebra (9 à 12) et eBay (13 et 14).
 
 ## Récupérer l'exe
 
@@ -469,10 +784,17 @@ pyinstaller --noconfirm --onefile --windowed --name LogicielStock --icon stock/s
 | `stock/dymo.py` | DYMO par le pilote Windows (GDI) : rouleau, format, état, suivi des travaux |
 | `stock/impression.py` | File d'impression : envoi, doublons, erreurs, relance ; Zebra ZPL |
 | `stock/etiquettes.py` | Dessin des étiquettes (QR / Code 128) en image, ZPL et HTML |
+| `stock/fiches.py` | Fiches commerciales par type de pièce (titre et description d'annonce sans code) |
+| `stock/rentabilite.py` | Rentabilité des palettes : montants connus et estimés, marges |
+| `stock/sauvegardes.py` | Sauvegardes automatiques et manuelles, vérification, restauration contrôlée |
+| `stock/demo.py` | Mode démonstration : dossier séparé, jeu de données fictif, remise à zéro |
 | `stock/web.py`, `stock/web_atelier.py`, `stock/web_ebay.py` | Pages du PC et API du Zebra |
+| `stock/web_atelier_annonces.py`, `stock/web_rentabilite.py`, `stock/web_fiabilite.py` | Atelier d'annonces, rentabilité, sauvegardes et journal des erreurs |
 | `stock/ebay/` | OAuth, appels eBay, annonces par pièce et par produit (`produits_ebay.py`), synchronisation, reprise d'EBAY MANAGER |
 | `stock/templates/`, `stock/static/` | Écrans ; polices incluses (licence OFL), fonctionne sans Internet |
+| `outils/Stock Mac DEMONSTRATION.bat` | Raccourci livré à côté de l'exe : ouvre la démonstration (`--demo`) |
 
-Options de l'exe : `--port 8765`, `--navigateur`, `--serveur` (sans fenêtre).
+Options de l'exe : `--port 8765`, `--navigateur`, `--serveur` (sans fenêtre),
+`--demo` (démonstration : dossier `donnees-DEMO`, port 8775, eBay coupé).
 Sans console, les messages vont dans `donnees\journal.txt`. Variable
 `STOCK_DONNEES` pour placer les données ailleurs.

@@ -416,6 +416,9 @@ def ebay_revue():
         elif action == "publier":
             if not coches:
                 flash("Cochez les annonces à publier.", "erreur")
+            elif current_app.config.get("DEMO"):
+                from . import MESSAGE_EBAY_DEMO
+                flash(MESSAGE_EBAY_DEMO + " Vos modifications sont enregistrées.", "attention")
             elif not compte.connecte(compte.reglages(c)):
                 flash("Connectez d'abord le compte eBay (Paramètres → eBay).", "erreur")
             elif current_app.config.get("TESTING"):

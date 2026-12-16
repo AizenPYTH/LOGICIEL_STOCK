@@ -8,6 +8,17 @@
 
 <div class="grille g2">
   <div class="pile">
+    {% if mode_demo %}
+    <section class="carte panneau-accent">
+      <div class="carte-tete"><h2>{{ icone('lien') }}Compte eBay</h2><span class="badge attention">démonstration</span></div>
+      <div class="carte-corps">
+        <p>eBay est <strong>désactivé</strong> dans la démonstration : aucune connexion au compte, aucune reprise
+          d'EBAY MANAGER, aucune annonce publiée, aucune requête envoyée. Les ventes affichées sont simulées.</p>
+        <p class="aide">Les annonces se préparent, se relisent et se contrôlent normalement (Atelier d'annonces) ;
+          seul l'envoi à eBay est refusé. Pour votre vrai compte, ouvrez Stock Mac normalement.</p>
+      </div>
+    </section>
+    {% else %}
     {% if ebay_manager_dispo and not etat_ebay.connecte %}
     <section class="carte panneau-accent">
       <div class="carte-tete"><h2>{{ icone('magie') }}EBAY MANAGER est installé sur ce PC</h2><span class="label">recommandé</span></div>
@@ -65,6 +76,7 @@
         {% endif %}
       </div>
     </section>
+    {% endif %}
 
     <form method="post" class="carte">
       <div class="carte-tete"><h2>{{ icone('reglages') }}Identifiants de l'application</h2><span class="label">developer.ebay.com</span></div>

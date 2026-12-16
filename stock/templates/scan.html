@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
   <meta name="mobile-web-app-capable" content="yes">
-  <title>Scanner — Stock Mac</title>
+  <title>{{ "DÉMO · " if mode_demo }}Scanner — Stock Mac</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ version }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='scan.css') }}?v={{ version }}">
 </head>
-<body class="page-scan">
+<body class="page-scan"{{ " data-demo" if mode_demo }}>
   <header class="scan-entete">
     <a class="scan-marque" href="{{ url_for('stock.accueil') }}"><span class="carre-marque">SM</span><span>Stock Mac</span></a>
     <span class="liaison" id="liaison" data-etat="attente"><i class="point attente"></i><span>Connexion…</span></span>
@@ -19,6 +19,7 @@
     </form>
   </header>
 
+  {% if mode_demo %}<div class="bandeau-demo scan" role="note"><strong>MODE DÉMONSTRATION</strong><span>Données fictives — rien ne touche au vrai stock.</span></div>{% endif %}
   {% if not operateur %}<div class="scan-message">Indiquez votre prénom en haut à droite : il est noté dans l'historique.</div>{% endif %}
 
   <nav class="modes" aria-label="Que voulez-vous faire ?">

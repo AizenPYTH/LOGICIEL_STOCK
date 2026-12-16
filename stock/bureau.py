@@ -90,12 +90,12 @@ def deja_ouvert(adresse: str) -> bool:
         return False
 
 
-def mettre_au_premier_plan() -> bool:
+def mettre_au_premier_plan(titre: str = TITRE) -> bool:
     """Si la fenêtre du logiciel est déjà ouverte, on la ramène devant au lieu d'en ouvrir une autre."""
     if sys.platform != "win32":
         return False
     user32 = ctypes.windll.user32
-    hwnd = user32.FindWindowW(None, TITRE)
+    hwnd = user32.FindWindowW(None, titre)
     if not hwnd:
         return False
     if user32.IsIconic(hwnd):
@@ -120,11 +120,14 @@ def demarrer_serveur(app, port: int) -> threading.Thread:
     return t
 
 
-def demarrer_services(chemin_db) -> threading.Thread:
+def demarrer_services(chemin_db, demo: bool = False) -> threading.Thread | None:
     """Au démarrage : file d'impression des étiquettes, reprise des réglages d'EBAY MANAGER si besoin,
-    puis synchronisation eBay automatique."""
+    puis synchronisation eBay automatique. Démonstration : seulement la file d'impression
+    (étiquettes marquées « DÉMO ») ; ni sauvegardes, ni EBAY MANAGER, ni eBay."""
     from . import db, impression, sauvegardes
     impression.demarrer(chemin_db)
+    if demo:
+        return None
     sauvegardes.demarrer(Path(chemin_db), Path(chemin_db).parent)
     from .ebay import ebay_manager, synchro
     from .ebay.client import ErreurEbay
@@ -317,7 +320,7 @@ def _verifier(fenetre, fichier: str) -> None:
     fenetre.destroy()
 
 
-def ouvrir_fenetre(adresse: str, dossier: Path, verifier: str | None = None) -> None:
+def ouvrir_fenetre(adresse: str, dossier: Path, verifier: str | None = None, titre: str = TITRE) -> None:
     """Ouvre la fenêtre et rend la main quand elle est fermée. FenetreImpossible si WebView2 manque."""
     if sys.platform != "win32":
         raise FenetreImpossible("La fenêtre du logiciel n'existe que sous Windows.")
@@ -333,7 +336,7 @@ def ouvrir_fenetre(adresse: str, dossier: Path, verifier: str | None = None) -> 
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True  # « Voir sur eBay » → navigateur habituel
     largeur, hauteur, agrandie = _taille(webview)
     fenetre = webview.create_window(
-        TITRE, adresse + "/?fenetre=bureau", js_api=Pont(adresse, dossier),
+        titre, adresse + "/?fenetre=bureau", js_api=Pont(adresse, dossier),
         width=largeur, height=hauteur, min_size=(1024, 640), maximized=agrandie,
         background_color=FOND, confirm_close=not verifier, text_select=True, zoomable=True,
     )

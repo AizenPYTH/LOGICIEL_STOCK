@@ -14,7 +14,7 @@ PAGES = ["/", "/reception", "/lots", "/macs", "/diagnostic", "/demontage", "/pro
 
 
 def actions(page: str) -> list:
-    bloc = re.search(r'<script type="application/json" id="actions-rapides"[^>]*>(.*?)</script>', page, re.S)
+    bloc = re.search(r'<script type="application/json" id="actions-rapides"[^>]*>(.*?)</script>', page, re.DOTALL)
     return json.loads(bloc.group(1))
 
 

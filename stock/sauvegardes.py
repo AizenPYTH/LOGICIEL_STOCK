@@ -217,6 +217,8 @@ def verifier_archive(chemin: Path) -> dict:
                     tables = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
                     comptes = _comptes(c)
                     version = c.execute("PRAGMA user_version").fetchone()[0]
+                    demo = "parametres" in tables and bool(c.execute(
+                        "SELECT 1 FROM parametres WHERE cle = 'mode_demo' AND valeur = '1'").fetchone())
                 finally:
                     c.close()
     except (zipfile.BadZipFile, ErreurSauvegarde, sqlite3.DatabaseError, OSError) as exc:
@@ -231,7 +233,9 @@ def verifier_archive(chemin: Path) -> dict:
     if ok:
         messages.append(f"Base intacte (version {version}) : " + ", ".join(
             f"{v} {k}" for k, v in comptes.items() if v is not None and k in ("lots", "macs", "pieces", "produits")) + ".")
-    return {"ok": ok, "messages": messages, "manifeste": m, "comptes": comptes, "version": version}
+    if demo:
+        messages.append("Sauvegarde de la DÉMONSTRATION (données fictives).")
+    return {"ok": ok, "messages": messages, "manifeste": m, "comptes": comptes, "version": version, "demo": demo}
 
 
 def importer(donnees: Path, nom_origine: str, contenu: bytes) -> dict:
@@ -256,6 +260,13 @@ def restaurer(conn, donnees: Path, nom: str, operateur: str | None = None) -> di
         raise ErreurSauvegarde("Restauration refusée : " + " ".join(v["messages"]))
     if (v.get("version") or 0) > migrations.VERSION:
         raise ErreurSauvegarde("Cette sauvegarde vient d'une version plus récente du logiciel : mettez d'abord le logiciel à jour.")
+    from .demo import est_demo
+    if v.get("demo") and not est_demo(conn):
+        raise ErreurSauvegarde("Restauration refusée : c'est une sauvegarde de la démonstration (données fictives). "
+                               "Elle ne peut pas remplacer vos vraies données.")
+    if est_demo(conn) and not v.get("demo"):
+        raise ErreurSauvegarde("Restauration refusée : la démonstration ne reprend pas de vraies données. "
+                               "Restaurez cette sauvegarde dans Stock Mac ouvert normalement.")
     conn.commit()
     avant = creer(conn, donnees, "avant-restauration", operateur, f"avant de restaurer {nom}")
     donnees = Path(donnees)

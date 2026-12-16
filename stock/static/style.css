@@ -782,3 +782,18 @@ th.triable:focus-visible { outline: 2px solid var(--accent); outline-offset: -2p
 .voile-palette.avec-aide { padding-top: 6vh; }
 .voile-palette.avec-aide .palette ul { max-height: 22vh; }
 .voile-palette.avec-aide .palette-aide { max-height: 50vh; overflow-y: auto; }
+
+/* Mode démonstration : bandeau permanent, impossible à confondre avec le vrai stock */
+.bandeau-demo { display: flex; align-items: center; gap: 14px; padding: 9px 20px; background: repeating-linear-gradient(-45deg, #fff4e5, #fff4e5 14px, #ffecd1 14px, #ffecd1 28px);
+  border-bottom: 2px solid #f79009; color: #7a2e0e; font-size: 13px; line-height: 1.35; }
+.bandeau-demo strong { flex: none; padding: 3px 9px; border-radius: 6px; background: #f79009; color: #fff; letter-spacing: .04em; font-size: 12px; }
+.bandeau-demo span { flex: 1; min-width: 0; }
+.bandeau-demo form { flex: none; margin: 0; }
+.bandeau-demo.scan { flex-wrap: wrap; padding: 8px 14px; gap: 8px; }
+body[data-demo] .carre-marque { background: #f79009; box-shadow: none; }
+@media (max-width: 900px) { .bandeau-demo { flex-wrap: wrap; } }
+.liste-simple { margin: 10px 0 0; padding-left: 18px; display: grid; gap: 4px; color: var(--doux); }
+
+/* L'attribut hidden l'emporte toujours (sinon un « display: grid » le contredit : panneau « Nouvel emplacement
+   du bac » visible en permanence sur la page Zebra en 1.0, note de défaut du démontage…). */
+[hidden] { display: none !important; }

@@ -19,6 +19,7 @@ import segno
 from . import services
 
 MODULES_QR = 21  # nos codes (≤ 12 caractères) tiennent dans un QR version 1
+MARQUE_DEMO = "DÉMO"  # en tête de toute étiquette de la base de démonstration
 
 
 @dataclass
@@ -75,7 +76,17 @@ def _ligne_modele(attrs: dict, avec_annee: bool = True) -> str:
 
 
 def etiquette_pour(conn, code: str) -> Etiquette | None:
-    """Le code imprimé ne contient que l'identifiant ; le texte autour aide à la lecture humaine."""
+    """Le code imprimé ne contient que l'identifiant ; le texte autour aide à la lecture humaine.
+    Base de démonstration : « DÉMO » en tête de chaque étiquette, pour ne jamais la confondre avec le vrai stock."""
+    e = _etiquette_pour(conn, code)
+    if e is not None:
+        from . import demo
+        if demo.est_demo(conn):
+            e.titre = f"{MARQUE_DEMO} · {e.titre}"
+    return e
+
+
+def _etiquette_pour(conn, code: str) -> Etiquette | None:
     if code.upper().startswith("TEST"):
         return etiquette_test(code.upper())
     trouve = services.resoudre(conn, code)
@@ -414,6 +425,8 @@ def image(e: Etiquette, largeur_px: int, hauteur_px: int, dpi: int = 300, mode: 
     module_min = max(2, round(0.25 * mm))  # barres d'au moins 0,25 mm pour le lecteur du Zebra
     gros = "JetBrainsMono-ExtraBold.ttf"
     lignes = [e.titre] + list(e.lignes) if avec_nom else []
+    if not avec_nom and e.titre.startswith(MARQUE_DEMO):
+        lignes = [MARQUE_DEMO]  # même sans le nom de la pièce, une étiquette de démonstration le dit
 
     if mode == "code128":
         y = m

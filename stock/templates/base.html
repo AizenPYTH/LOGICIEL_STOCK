@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f7f9">
   <link rel="icon" href="{{ url_for('static', filename='logiciel.png') }}">
-  <title>{% block titre %}Stock Mac{% endblock %} — Stock Mac</title>
+  <title>{{ "DÉMO · " if mode_demo }}{% block titre %}Stock Mac{% endblock %} — Stock Mac</title>
   <link rel="preload" href="{{ url_for('static', filename='polices/instrument-sans-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="{{ url_for('static', filename='polices/jetbrains-mono-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ version }}">
   {% block tete %}{% endblock %}
 </head>
-<body{{ " data-bureau" if bureau }}>
+<body{{ " data-bureau" if bureau }}{{ " data-demo" if mode_demo }}>
 {% set page = request.endpoint or '' %}
 {% macro lien(endpoint, actifs, texte, ico, compte=None, chaud=False) -%}
   {% set actif = page in actifs %}
@@ -60,6 +60,18 @@
   </aside>
 
   <div class="principal">
+    {% if mode_demo %}
+    <div class="bandeau-demo" role="note">
+      <strong>MODE DÉMONSTRATION</strong>
+      <span>Données fictives, dans un dossier à part : vos vraies données ne sont ni lues ni modifiées.
+        eBay est désactivé (rien n'est publié) ; les étiquettes imprimées portent « DÉMO ».</span>
+      <form method="post" action="{{ url_for('stock.demo_reinitialiser') }}"
+            data-confirmer="Effacer tout ce qui a été fait dans la démonstration et recréer le jeu fictif d'origine ?"
+            data-confirmer-bouton="Remettre à zéro">
+        <button type="submit" class="secondaire petit">Remettre à zéro</button>
+      </form>
+    </div>
+    {% endif %}
     <header class="barre">
       <div class="fil">{% block fil %}<strong>{{ self.titre() }}</strong>{% endblock %}</div>
       <form class="barre-recherche" action="{{ url_for('stock.aller') }}" method="get" role="search">

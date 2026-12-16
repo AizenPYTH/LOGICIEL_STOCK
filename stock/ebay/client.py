@@ -65,7 +65,18 @@ def _transport_urllib(methode: str, url: str, entetes: dict, corps: bytes | None
 transport = _transport_urllib
 
 
+# Mode démonstration : aucune requête ne part vers eBay (message affiché à la place).
+BLOCAGE: str | None = None
+
+
+def bloquer(raison: str | None) -> None:
+    global BLOCAGE
+    BLOCAGE = raison
+
+
 def envoyer(methode: str, url: str, entetes: dict, corps: bytes | None = None, delai: float = 45.0):
+    if BLOCAGE:
+        raise ErreurEbay(BLOCAGE)
     return transport(methode, url, entetes, corps, delai)
 
 

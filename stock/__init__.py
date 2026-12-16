@@ -9,17 +9,28 @@ from flask import Flask
 from . import db
 from .config import PORT_PAR_DEFAUT, dossier_donnees, dossier_ressources
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 
-def create_app(dossier: Path | None = None, port: int = PORT_PAR_DEFAUT) -> Flask:
+MESSAGE_EBAY_DEMO = ("Mode démonstration : eBay est désactivé, rien n'est envoyé ni publié. "
+                     "Fermez la démonstration et ouvrez Stock Mac normalement pour utiliser votre compte eBay.")
+
+
+def create_app(dossier: Path | None = None, port: int = PORT_PAR_DEFAUT, demo: bool = False) -> Flask:
+    """demo=True : base de démonstration, dans un dossier à part (jamais le dossier réel)."""
     ressources = dossier_ressources()
     app = Flask(
         __name__,
         template_folder=str(ressources / "templates"),
         static_folder=str(ressources / "static"),
     )
-    donnees = Path(dossier) if dossier else dossier_donnees()
+    from . import demo as mode_demo
+    if demo:
+        reel = Path(dossier) if dossier else dossier_donnees()
+        donnees = mode_demo.dossier_demo(reel)
+        mode_demo.verifier_dossier(donnees / "stock.db")  # avant toute écriture : jamais une base réelle
+    else:
+        donnees = Path(dossier) if dossier else dossier_donnees()
     (donnees / "documents").mkdir(parents=True, exist_ok=True)
     app.config.update(
         DOSSIER_DONNEES=donnees,
@@ -32,6 +43,20 @@ def create_app(dossier: Path | None = None, port: int = PORT_PAR_DEFAUT) -> Flas
     )
     _journal_des_erreurs(donnees)
     db.initialiser(app.config["CHEMIN_DB"])
+    conn = db.connecter(app.config["CHEMIN_DB"])
+    try:
+        if demo and not mode_demo.est_demo(conn):
+            # Refuse une base réelle. Format des étiquettes repris (en lecture seule) de la vraie base.
+            reglages = mode_demo.reglages_impression(reel / "stock.db") if reel != donnees else None
+            mode_demo.preparer(conn, donnees, reglages)
+        app.config["DEMO"] = mode_demo.est_demo(conn)
+    finally:
+        conn.close()
+    if app.config["DEMO"]:
+        from .ebay import client
+        client.bloquer(MESSAGE_EBAY_DEMO)
+        # Cookie de session à part : démonstration et logiciel réel peuvent être ouverts en même temps.
+        app.config["SESSION_COOKIE_NAME"] = "session_demo"
 
     from .web import bp
     app.register_blueprint(bp)

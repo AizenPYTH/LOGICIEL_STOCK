@@ -141,6 +141,8 @@ def etat_systeme() -> dict:
         ebay.update(classe="attente", texte="erreur de synchro")
     elif ebay["connecte"] and synchro["en_cours"]:
         ebay.update(texte="synchronisation…")
+    if current_app.config.get("DEMO"):
+        ebay.update(classe="", texte="désactivé (démo)")
     return {
         "ebay": ebay,
         "synchro": synchro,
@@ -161,6 +163,58 @@ def _cookie_bureau(reponse):
     return reponse
 
 
+# Mode démonstration : ce qui toucherait au vrai compte eBay est refusé avant même d'arriver à la page.
+ACTIONS_EBAY_INTERDITES_EN_DEMO = {
+    "stock.ebay_connexion", "stock.ebay_code", "stock.ebay_reprendre", "stock.ebay_synchroniser",
+    "stock.ebay_actualiser", "stock.ebay_emplacement",
+}
+
+
+@bp.before_app_request
+def _garde_demo():
+    if not current_app.config.get("DEMO"):
+        return None
+    interdit = request.endpoint in ACTIONS_EBAY_INTERDITES_EN_DEMO or (
+        request.endpoint == "stock.parametres_ebay" and request.method == "POST")
+    if not interdit:
+        return None
+    from . import MESSAGE_EBAY_DEMO
+    flash(MESSAGE_EBAY_DEMO, "attention")
+    return redirect(url_for("stock.parametres_ebay"))
+
+
+@bp.route("/demo/reinitialiser", methods=["POST"])
+def demo_reinitialiser():
+    if not current_app.config.get("DEMO"):
+        abort(404)
+    from . import demo
+    dossier = Path(current_app.config["DOSSIER_DONNEES"]) / "photos"
+    ecrire(lambda c: demo.reinitialiser(c, dossier),
+           "Démonstration remise à zéro : le jeu de données fictif d'origine est revenu.")
+    return redirect(url_for("stock.accueil"))
+
+
+@bp.route("/demo/ouvrir", methods=["POST"])
+def demo_ouvrir():
+    """Ouvre la démonstration dans une deuxième fenêtre (autre processus, autre dossier, autre port)."""
+    if current_app.config.get("DEMO"):
+        return redirect(url_for("stock.accueil"))
+    if request.remote_addr not in ("127.0.0.1", "::1"):
+        flash("La démonstration s'ouvre depuis le PC du logiciel.", "erreur")
+    elif current_app.config.get("TESTING"):
+        flash("Démonstration non lancée pendant les tests automatiques.", "info")
+    else:
+        import subprocess
+        import sys
+        if getattr(sys, "frozen", False):
+            commande = [sys.executable, "--demo"]
+        else:
+            commande = [sys.executable, str(Path(__file__).resolve().parent.parent / "lancer.py"), "--demo"]
+        subprocess.Popen(commande, close_fds=True)  # notre propre programme, avec --demo
+        flash("La démonstration s'ouvre dans une deuxième fenêtre (bandeau orange « MODE DÉMONSTRATION »).", "ok")
+    return redirect(url_for("stock.parametres_donnees") + "#demonstration")
+
+
 @bp.app_context_processor
 def _contexte():
     stats = services.statistiques(conn())
@@ -179,6 +233,7 @@ def _contexte():
         "nav": stats,
         "etat": etat_systeme(),
         "bureau": mode_bureau(),
+        "mode_demo": bool(current_app.config.get("DEMO")),
     }
 
 
@@ -760,7 +815,8 @@ def api_statut():
 @bp.route("/api/logiciel")
 def api_logiciel():
     """Permet à un deuxième lancement de reconnaître le logiciel déjà ouvert."""
-    return jsonify({"logiciel": "Stock Mac", "version": current_app.config["VERSION"]})
+    return jsonify({"logiciel": "Stock Mac", "version": current_app.config["VERSION"],
+                    "demo": bool(current_app.config.get("DEMO"))})
 
 
 @bp.route("/api/etat")
