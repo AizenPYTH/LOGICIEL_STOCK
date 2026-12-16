@@ -40,6 +40,7 @@
     <label class="champ"><span>Cycles de batterie</span><input type="number" name="cycles_batterie" value="{{ mac.cycles_batterie if mac.cycles_batterie is not none else '' }}" min="0" max="5000"></label>
   </div>
   <p class="aide" data-aide-modele>{% if mac.reference and not liste_ref %}<span style="color:var(--danger)">Référence {{ mac.reference }} inconnue de la base Apple.</span>
+    <a href="{{ url_for('stock.apple_modele', reference=mac.reference) }}">Créer sa fiche</a> (avec ce que vous constatez sur ce Mac).
     {% elif choisi %}{{ choisi.libelle }}{% if choisi.ram_soudee %} · mémoire soudée{% endif %}{% if choisi.ssd_soude %} · SSD soudé{% endif %}{% endif %}</p>
   <datalist id="liste-references">{% for r in references %}<option value="{{ r.reference }}">{{ r.famille }} {{ '%g'|format(r.pouces) if r.pouces }}" {{ r.debut }}{{ '–' ~ r.fin if r.fin != r.debut }}</option>{% endfor %}</datalist>
   <datalist id="liste-ram">{% if choisi %}{% for v in choisi.ram %}<option value="{{ v }}">{% endfor %}{% endif %}</datalist>

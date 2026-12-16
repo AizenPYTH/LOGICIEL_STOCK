@@ -384,7 +384,8 @@
       var mots = champ.value.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').split(/\s+/).filter(Boolean);
       var vus = 0;
       tableau.querySelectorAll('tbody tr').forEach(function (tr) {
-        var t = tr.textContent.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+        var t = (tr.textContent + ' ' + (tr.getAttribute('data-recherche') || '')).toLowerCase()
+          .normalize('NFD').replace(/[̀-ͯ]/g, '');
         var ok = mots.every(function (m) { return t.indexOf(m) >= 0; });
         tr.hidden = !ok; if (ok) { vus++; }
       });

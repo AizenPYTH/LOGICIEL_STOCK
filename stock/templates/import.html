@@ -56,6 +56,7 @@
         <td><input type="text" name="serie_{{ i }}" value="{{ x.numero_serie or '' }}" class="mono" maxlength="14"></td>
         <td style="min-width:220px">
           {% for e in x.erreurs %}<div class="controle erreur">{{ icone('alerte') }}{{ e }}</div>{% endfor %}
+          {% if x.reference_absente %}<a class="bouton discret petit" href="{{ url_for('stock.apple_modele', reference=x.reference_absente) }}" target="_blank">{{ icone('plus') }}Créer la fiche {{ x.reference_absente }}</a>{% endif %}
           {% for e in x.avertissements %}<div class="controle attention">{{ icone('info') }}{{ e }}</div>{% endfor %}
           {% for e in x.infos %}<div class="controle info">{{ icone('coche') }}{{ e }}</div>{% endfor %}
           {% if not x.erreurs and not x.avertissements and not x.infos and not x.ignoree %}<div class="controle ok">{{ icone('coche') }}{{ x.modele_libelle or 'OK' }}</div>{% endif %}

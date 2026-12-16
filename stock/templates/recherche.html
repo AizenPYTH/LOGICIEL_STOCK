@@ -11,7 +11,7 @@
 </form>
 
 {% if resultats %}
-  {% set total = resultats.lots|length + resultats.macs|length + resultats.pieces|length + resultats.produits|length %}
+  {% set total = resultats.lots|length + resultats.macs|length + resultats.pieces|length + resultats.produits|length + resultats.modeles|length %}
   {% if total == 0 %}<div class="carte">{{ vide("Aucun résultat pour « " ~ q ~ " »", "Vérifiez le code scanné ou essayez un autre mot.", "recherche") }}</div>{% endif %}
 
   {% if resultats.lots %}
@@ -39,6 +39,13 @@
   <div class="section-titre"><h2>Pièces <span class="compte">{{ resultats.pieces|length }}</span></h2></div>
   <div class="carte"><div class="tableau-conteneur"><table class="tableau"><tbody>
     {% for p in resultats.pieces %}<tr><td><a class="code" href="{{ url_for('stock.piece', code=p.code) }}">{{ p.code }}</a></td><td>{{ p.categorie }}</td><td class="code">{{ p.mac_code }}</td><td>{{ p.bac_code or '' }} <span class="muet">{{ p.emplacement or '' }}</span></td><td>{{ badge(p.statut, STATUTS_PIECE) }}</td></tr>{% endfor %}
+  </tbody></table></div></div>
+  {% endif %}
+
+  {% if resultats.modeles %}
+  <div class="section-titre"><h2>Modèles Apple <span class="compte">{{ resultats.modeles|length }}</span></h2></div>
+  <div class="carte"><div class="tableau-conteneur"><table class="tableau"><tbody>
+    {% for m in resultats.modeles %}<tr><td><a class="code" href="{{ url_for('stock.apple_modele', modele_id=m.id) }}">{{ m.reference }}</a></td><td>{{ m.famille }} {{ '%g"'|format(m.pouces) if m.pouces }}</td><td>{{ m.periode or m.annee or '' }}</td><td class="doux">{{ m.nom_apple or '' }}{{ ' · ' ~ m.identifiant if m.identifiant }}</td></tr>{% endfor %}
   </tbody></table></div></div>
   {% endif %}
 {% endif %}

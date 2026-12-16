@@ -2,23 +2,45 @@
 {% from "macros.html" import tete, vide, couleur, inconnu with context %}
 {% block titre %}Base de données Apple{% endblock %}
 {% block contenu %}
-{% call tete("Base de données Apple", "Modèles, années, couleurs, processeurs, mémoire et stockage. Données relevées sur les fiches techniques Apple ; ce qui n'est pas vérifié est affiché « inconnu ».") %}
+{% call tete("Base de données Apple", "Modèles, couleurs, processeurs, mémoire, stockage et cartes mères. Chaque information est vérifiée, possible ou inconnue, avec sa source et sa date : rien n'est inventé ni deviné.") %}
   <a class="bouton primaire" href="{{ url_for('stock.apple_modele') }}">{{ icone('plus') }}Nouveau modèle</a>
 {% endcall %}
+
+{% set renseignees = totaux.verifie + totaux.possible %}
+<div class="grille g4" style="margin-bottom:16px">
+  <div class="carte kpi"><span class="kpi-titre">{{ icone('base') }}Modèles</span><span class="kpi-valeur">{{ nb_modeles }}</span>
+    <span class="kpi-sous">{{ stock_par_ref|length }} référence{{ 's' if stock_par_ref|length > 1 }} dans votre stock</span></div>
+  <a class="carte kpi ok lien-kpi" href="{{ url_for('stock.apple', etat='verifies') }}"><span class="kpi-titre">{{ icone('coche') }}Informations vérifiées</span>
+    <span class="kpi-valeur">{{ totaux.verifie }}</span>{% set pct = (100 * totaux.verifie / renseignees) if renseignees else 0 %}
+    <span class="kpi-sous">{{ 'moins de 1' if 0 < pct < 1 else pct|round|int }} % des informations renseignées</span></a>
+  <a class="carte kpi attention lien-kpi" href="{{ url_for('stock.apple', etat='a_confirmer') }}"><span class="kpi-titre">{{ icone('alerte') }}À confirmer</span>
+    <span class="kpi-valeur">{{ totaux.possible }}</span><span class="kpi-sous">référence livrée ou source non vérifiée</span></a>
+  <a class="carte kpi lien-kpi" href="{{ url_for('stock.apple', etat='manquantes') }}"><span class="kpi-titre">{{ icone('info') }}Inconnues</span>
+    <span class="kpi-valeur">{{ totaux.inconnu }}</span><span class="kpi-sous">à renseigner quand vous les constatez</span></a>
+</div>
 
 <div class="grille g-principal">
   <section class="carte">
     <form class="filtres" method="get">
-      <input type="search" name="q" value="{{ q }}" placeholder="A1466, 2017, MacBook Air…">
-      <a class="puce-filtre {{ 'actif' if not famille }}" href="{{ url_for('stock.apple', q=q) }}">Tous</a>
-      {% for f in familles %}<a class="puce-filtre {{ 'actif' if famille == f }}" href="{{ url_for('stock.apple', famille=f, q=q) }}">{{ f }}</a>{% endfor %}
+      <input type="search" name="q" value="{{ q }}" placeholder="A1466, pro 13 2017, MacBookPro14,1, i5 2.3, 820-00875, gris sidéral…"
+             data-filtre-tableau="#table-apple" aria-label="Rechercher un modèle" style="flex:1 1 320px">
+      {% if famille %}<input type="hidden" name="famille" value="{{ famille }}">{% endif %}
+      {% if filtre_etat %}<input type="hidden" name="etat" value="{{ filtre_etat }}">{% endif %}
       <button type="submit" class="secondaire">{{ icone('recherche') }}Chercher</button>
+      <span class="doux petit"><span data-compte-filtre="#table-apple">{{ modeles|length }}</span> modèle(s)</span>
     </form>
-    <div class="tableau-conteneur"><table class="tableau compact">
-      <thead><tr><th>Réf.</th><th>Modèle</th><th>Année</th><th>Couleurs</th><th>Processeurs</th><th>Mémoire</th><th>Stockage</th><th>Particularités</th><th class="droite">Mac</th></tr></thead>
+    <div class="filtres" style="padding-top:0">
+      <a class="puce-filtre {{ 'actif' if not famille }}" href="{{ url_for('stock.apple', q=q, etat=filtre_etat) }}">Toutes familles</a>
+      {% for fa in familles %}<a class="puce-filtre {{ 'actif' if famille == fa }}" href="{{ url_for('stock.apple', famille=fa, q=q, etat=filtre_etat) }}">{{ fa }}</a>{% endfor %}
+      <span class="sep-filtres"></span>
+      {% for k, texte in [('', 'Tous'), ('a_confirmer', 'À confirmer'), ('manquantes', 'Infos manquantes'), ('verifies', 'Entièrement vérifiés'), ('modifies', 'Modifiés'), ('en_stock', 'Dans mon stock')] %}
+        <a class="puce-filtre {{ 'actif' if filtre_etat == k }}" href="{{ url_for('stock.apple', famille=famille, q=q, etat=k) }}">{{ texte }}</a>{% endfor %}
+    </div>
+    <div class="tableau-conteneur"><table class="tableau compact" id="table-apple">
+      <thead><tr><th>Réf.</th><th>Modèle</th><th>Année</th><th>Couleurs</th><th>Processeurs</th><th>Mémoire</th><th>Stockage</th><th>Fiabilité</th><th class="droite">Mac</th></tr></thead>
       <tbody>
-      {% for m in modeles %}
-        <tr>
+      {% for m in modeles %}{% set fi = fiabilite[m.id] %}
+        <tr data-recherche="{{ index.get(m.id, '') }}">
           <td><a class="code" href="{{ url_for('stock.apple_modele', modele_id=m.id) }}">{{ m.reference }}</a></td>
           <td class="titre-ligne"><a href="{{ url_for('stock.apple_modele', modele_id=m.id) }}">{{ m.famille }} {{ '%g"'|format(m.pouces) if m.pouces }}</a>
             <div class="sous">{{ m.nom_apple or '' }}{{ ' · ' ~ m.identifiant if m.identifiant }}</div></td>
@@ -27,11 +49,13 @@
           <td class="nombre">{{ nb_processeurs.get(m.id) or '' }}{% if not nb_processeurs.get(m.id) %}<span class="inconnu">inconnus</span>{% endif %}</td>
           <td class="sous">{{ (m.ram_options|replace(',', ' / ') ~ ' Go') if m.ram_options else '' }}{% if not m.ram_options %}<span class="inconnu">inconnue</span>{% endif %}{{ ' · soudée' if m.ram_soudee }}</td>
           <td class="sous">{{ (m.ssd_options|replace(',', ' / ') ~ ' Go') if m.ssd_options else '' }}{% if not m.ssd_options %}<span class="inconnu">inconnu</span>{% endif %}{{ ' · soudé' if m.ssd_soude }}</td>
-          <td class="sous">{{ 'Touch Bar ' if m.touch_bar }}{{ 'Touch ID ' if m.touch_id }}{{ 'sans ventilateur' if not m.ventilateur }}</td>
+          <td><div class="fiabilite" title="{{ fi.verifie }} vérifiée(s), {{ fi.possible }} possible(s), {{ fi.inconnu }} inconnue(s)">
+              {% if fi.verifie %}<i class="v" style="flex:{{ fi.verifie }}"></i>{% endif %}{% if fi.possible %}<i class="p" style="flex:{{ fi.possible }}"></i>{% endif %}{% if fi.inconnu %}<i class="i" style="flex:{{ fi.inconnu }}"></i>{% endif %}</div>
+            <div class="sous">{{ fi.verifie }}/{{ fi.verifie + fi.possible + fi.inconnu }} vérifiées</div></td>
           <td class="droite nombre">{{ stock_par_ref.get(m.reference, '') }}{% if m.modifie %} <span class="badge violet" title="Fiche modifiée à la main : jamais écrasée">modifiée</span>{% endif %}</td>
         </tr>
       {% else %}
-        <tr><td colspan="9">{{ vide("Aucun modèle", "Aucun modèle ne correspond.", "base") }}</td></tr>
+        <tr><td colspan="9">{{ vide("Aucun modèle", "Aucun modèle ne correspond. Vérifiez la référence gravée sous le Mac, ou créez la fiche.", "base") }}</td></tr>
       {% endfor %}
       </tbody>
     </table></div>
@@ -39,16 +63,50 @@
 
   <div class="pile">
     <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('info') }}À propos des données</h2></div>
+      <div class="carte-tete"><h2>{{ icone('info') }}Fiabilité des données</h2></div>
       <div class="carte-corps">
-        <p class="doux">Référence livrée : version {{ version.valeur if version else '?' }}, {{ modeles|length }} modèle{{ 's' if modeles|length != 1 }} affiché{{ 's' if modeles|length != 1 }}.
-          Les couleurs proposées pour un Mac sont toujours celles de son modèle.</p>
-        <p class="doux" style="margin-top:8px">Les numéros de carte mère (820-xxxxx) ne sont pas pré-remplis : renseignez-les depuis la fiche du modèle quand vous les lisez sur une carte.</p>
+        <ul class="legende-fiabilite">
+          <li><i class="v"></i><div><strong>Vérifié</strong> — confirmé sur une source Apple ou constaté sur un Mac en main, avec la source et la date.</div></li>
+          <li><i class="p"></i><div><strong>Possible</strong> — référence livrée non encore confirmée, fournisseur, forum, ou liste peut-être incomplète.</div></li>
+          <li><i class="i"></i><div><strong>Inconnu</strong> — non renseigné : jamais deviné, ni dans les titres eBay.</div></li>
+        </ul>
+        <p class="doux petit" style="margin-top:10px">Référence livrée : version {{ version_reference.valeur if version_reference else '?' }}.
+          Cartes mères : {{ cartes.renseignees or 0 }} numéro{{ 's' if (cartes.renseignees or 0) > 1 }} 820- renseigné{{ 's' if (cartes.renseignees or 0) > 1 }} sur {{ cartes.n }} configurations, dont {{ cartes.verifiees or 0 }} lu{{ 's' if (cartes.verifiees or 0) > 1 }} sur une carte.</p>
       </div>
-      <form class="carte-pied" method="post" data-confirmer="Recharger la référence Apple livrée ? Vos fiches modifiées sont conservées." data-confirmer-bouton="Recharger">
+      <form class="carte-pied" method="post" data-confirmer="Recharger la référence Apple livrée ?" data-confirmer-detail="Vos fiches modifiées sont conservées. Une information que vous aviez confirmée et que la référence change redevient « possible »." data-confirmer-bouton="Recharger">
         <input type="hidden" name="action" value="recharger"><button type="submit" class="discret petit">{{ icone('actualiser') }}Recharger la référence livrée</button>
       </form>
     </section>
+
+    {% if ecarts %}
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('alerte') }}Écarts relevés sur vos Mac</h2><span class="badge attention">{{ ecarts|length }}</span></div>
+      <div class="carte-corps"><p class="doux petit" style="margin-bottom:8px">Mémoire ou stockage saisi sur un Mac mais absent des options du modèle : soit le Mac est mal saisi, soit la fiche est incomplète.</p>
+        <ul class="liste-ecarts">
+        {% for e in ecarts[:12] %}
+          <li><div><a class="code" href="{{ url_for('stock.apple_modele', modele_id=e.modele_id) }}">{{ e.reference }}</a> <span class="doux">{{ e.periode }}</span> — {{ e.nom }} <strong>{{ e.valeur }} Go</strong>
+              <div class="sous">sur {% for code in e.macs[:4] %}<a class="code" href="{{ url_for('stock.mac', code=code) }}">{{ code }}</a>{{ ', ' if not loop.last }}{% endfor %}{{ ' +' ~ (e.macs|length - 4) if e.macs|length > 4 }} · connu : {{ (e.connues|join(' / ') ~ ' Go') if e.connues else 'rien' }}</div></div>
+            <form method="post" class="en-ligne" data-confirmer="Ajouter {{ e.valeur }} Go aux options de {{ e.reference }} ?" data-confirmer-detail="Seulement si vous l'avez constaté vous-même sur {{ e.macs[0] }} (À propos de ce Mac). Sinon, corrigez la fiche du Mac." data-confirmer-bouton="Ajouter">
+              <input type="hidden" name="action" value="constat"><input type="hidden" name="modele_id" value="{{ e.modele_id }}"><input type="hidden" name="champ" value="{{ e.champ }}">
+              <input type="hidden" name="valeur" value="{{ e.valeur }}"><input type="hidden" name="mac" value="{{ e.macs[0] }}">
+              <button type="submit" class="discret petit">Ajouter</button></form></li>
+        {% endfor %}
+        </ul></div>
+    </section>
+    {% endif %}
+
+    {% if absentes %}
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('base') }}Références absentes de la base</h2></div>
+      <div class="carte-corps"><ul class="liste-ecarts">
+        {% for r in absentes %}
+          <li><div><span class="code">{{ r.reference }}</span> <span class="doux petit">{{ r.nb }} Mac : {{ r.macs }}</span></div>
+            <a class="bouton discret petit" href="{{ url_for('stock.apple_modele', reference=r.reference) }}">{{ icone('plus') }}Créer la fiche</a></li>
+        {% endfor %}
+      </ul></div>
+    </section>
+    {% endif %}
+
     <form class="carte" method="post">
       <input type="hidden" name="action" value="couleur">
       <div class="carte-tete"><h2>{{ icone('etoile') }}Couleurs</h2></div>

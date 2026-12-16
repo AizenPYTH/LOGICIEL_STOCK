@@ -4,7 +4,7 @@ démontage (un Mac ou en masse), produits récupérés, pièces, bacs et base de
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 from flask import (abort, current_app, flash, jsonify, redirect, render_template, request, send_from_directory, url_for)
@@ -1043,25 +1043,51 @@ def apple_page():
             ecrire(lambda cx: apple.ajouter_couleur(cx, f.get("couleur"), f.get("anglais"), f.get("alias", "")),
                    "Couleur enregistrée.")
         elif f.get("action") == "recharger":
-            n, _ = ecrire(lambda cx: apple.charger_reference(cx, forcer=True))
-            flash("Référence Apple rechargée : les fiches que vous avez modifiées sont conservées.", "ok")
-        return redirect(url_for("stock.apple"))
+            _, erreur = ecrire(lambda cx: apple.charger_reference(cx, forcer=True))
+            if not erreur:
+                flash("Référence Apple rechargée : les fiches que vous avez modifiées sont conservées.", "ok")
+        elif f.get("action") == "constat":
+            _constat(f)
+        return redirect(retour_sur(url_for("stock.apple")))
     famille = request.args.get("famille", "")
-    q = request.args.get("q", "").strip().upper()
-    lignes = apple.modeles(c, famille=famille or None)
-    if q:
-        lignes = [m for m in lignes if q in (m["reference"] or "") or q in (m["nom_apple"] or "").upper()
-                  or q in str(m["annee"] or "")]
+    etat = request.args.get("etat", "")
+    q = request.args.get("q", "").strip()
+    index = apple.index_recherche(c)
+    tous = apple.modeles(c)
+    fiabilite = {m["id"]: apple.bilan(apple.provenance(c, m)) for m in tous}
     stock_par_ref = {r[0]: r[1] for r in c.execute("SELECT reference, COUNT(*) FROM macs WHERE reference IS NOT NULL"
                                                    " GROUP BY reference")}
+    filtres = {
+        "a_confirmer": lambda m: fiabilite[m["id"]]["possible"] > 0,
+        "manquantes": lambda m: fiabilite[m["id"]]["inconnu"] > 0,
+        "verifies": lambda m: fiabilite[m["id"]]["possible"] == 0 and fiabilite[m["id"]]["inconnu"] == 0,
+        "modifies": lambda m: bool(m["modifie"]),
+        "en_stock": lambda m: m["reference"] in stock_par_ref,
+    }
+    lignes = apple.rechercher(c, q, index) if q else tous
+    lignes = [m for m in lignes if (not famille or m["famille"] == famille) and (etat not in filtres or filtres[etat](m))]
+    totaux = {s: sum(x[s] for x in fiabilite.values()) for s in apple.STATUTS}
+    cartes = c.execute("SELECT COUNT(*) AS n, COUNT(numero) AS renseignees,"
+                       " SUM(numero_statut = 'verifie') AS verifiees FROM apple_cartes_meres").fetchone()
     return render_template(
-        "apple.html", modeles=lignes, famille=famille, q=q, familles=apple.FAMILLES,
+        "apple.html", modeles=lignes, nb_modeles=len(tous), famille=famille, filtre_etat=etat, q=q, familles=apple.FAMILLES,
         couleurs={m["id"]: apple.couleurs_de(c, m["reference"], m["id"]) for m in lignes},
         nb_processeurs={r[0]: r[1] for r in c.execute("SELECT modele_id, COUNT(*) FROM apple_processeurs GROUP BY modele_id")},
-        toutes_couleurs=apple.toutes_couleurs(c), stock_par_ref=stock_par_ref,
-        version=c.execute("SELECT valeur FROM parametres WHERE cle = 'apple_reference_version'").fetchone(),
+        toutes_couleurs=apple.toutes_couleurs(c), stock_par_ref=stock_par_ref, fiabilite=fiabilite, totaux=totaux,
+        cartes=cartes, index=index, ecarts=apple.ecarts(c), absentes=apple.references_absentes(c),
+        version_reference=c.execute("SELECT valeur FROM parametres WHERE cle = 'apple_reference_version'").fetchone(),
     )
 
+
+def _constat(f) -> None:
+    """Ajoute aux options d'un modèle une mémoire / un stockage constaté sur un Mac (avec confirmation)."""
+    ecrire(lambda cx: apple.ajouter_constat(cx, operateur(), int(f.get("modele_id") or 0), f.get("champ", ""),
+                                            f.get("valeur"), f.get("mac", "")),
+           f"{f.get('valeur')} Go ajouté aux options (constaté sur {f.get('mac', '')}) : information « possible ».")
+
+
+_CHAMPS_FICHE = ("reference", "famille", "pouces", "annee", "periode", "identifiant", "nom_apple", "ecran", "ram_options",
+                 "ssd_options", "ram_soudee", "ssd_soude", "touch_bar", "touch_id", "wifi_carte", "ventilateur", "notes")
 
 
 @bp.route("/apple/modeles/<int:modele_id>", methods=["GET", "POST"])
@@ -1071,24 +1097,52 @@ def apple_modele(modele_id):
     m = _ou_404(apple.modele(c, modele_id)) if modele_id else None
     if request.method == "POST":
         f = request.form
-        if f.get("action") == "carte":
-            ecrire(lambda cx: apple.enregistrer_numero_carte(cx, int(f.get("carte_id", "0")), f.get("numero"), f.get("note")),
+        action = f.get("action")
+        if action == "carte":
+            ecrire(lambda cx: apple.enregistrer_numero_carte(cx, int(f.get("carte_id", "0")), f.get("numero"), f.get("note"),
+                                                             f.get("lu") == "1", f.get("source")),
                    "Carte mère enregistrée.")
+            return redirect(url_for("stock.apple_modele", modele_id=modele_id))
+        if action == "qualifier":
+            ecrire(lambda cx: apple.qualifier(cx, operateur(), modele_id, f.getlist("champs"), f.get("statut", ""),
+                                              f.get("source_type", ""), f.get("source"), f.get("confiance") or None,
+                                              f.get("date")),
+                   lambda n: f"{n} information(s) mise(s) à jour : {apple.STATUTS.get(f.get('statut'), '').lower()}.")
+            return redirect(url_for("stock.apple_modele", modele_id=modele_id) + "#fiabilite")
+        if action == "constat":
+            _constat(f)
             return redirect(url_for("stock.apple_modele", modele_id=modele_id))
         donnees = {k: f.get(k) for k in f}
         donnees["couleurs"] = f.getlist("couleurs")
-        nouvel_id, erreur = ecrire(lambda cx: apple.enregistrer_modele(cx, donnees, modele_id), "Fiche modèle enregistrée.")
+        nouvel_id, erreur = ecrire(lambda cx: apple.enregistrer_modele(cx, donnees, modele_id, operateur()),
+                                   "Fiche modèle enregistrée.")
         if not erreur:
             return redirect(url_for("stock.apple_modele", modele_id=nouvel_id))
-        return redirect(url_for("stock.apple_modele", modele_id=modele_id) if modele_id else url_for("stock.apple"))
-    procs = apple.processeurs(c, modele_id) if m else []
+        return redirect(url_for("stock.apple_modele", modele_id=modele_id) if modele_id
+                        else url_for("stock.apple_modele", reference=f.get("reference", "")))
+    # Nouveau modèle : pré-rempli depuis une référence vue en stock, ou en copie d'un modèle voisin.
+    modele_source = apple.modele(c, request.args.get("depuis", type=int)) if not m and request.args.get("depuis") else None
+    base = m or modele_source
+    prerempli = {k: base[k] for k in _CHAMPS_FICHE} if base else {}
+    if not m:
+        prerempli["reference"] = (request.args.get("reference") or prerempli.get("reference") or "").upper()
+        if modele_source:  # l'année et la période sont à saisir : c'est ce qui distingue le nouveau modèle
+            prerempli.update(annee=None, periode=None, identifiant=None, nom_apple=None)
+    procs = apple.processeurs(c, base["id"]) if base else []
+    valeurs = apple.valeurs_champs(c, m) if m else {}
     return render_template(
-        "apple_modele.html", m=m, familles=apple.FAMILLES, toutes_couleurs=apple.toutes_couleurs(c),
-        couleurs=apple.couleurs_de(c, m["reference"], m["id"]) if m else [],
+        "apple_modele.html", m=m, f=prerempli, modele_source=modele_source, familles=apple.FAMILLES,
+        toutes_couleurs=apple.toutes_couleurs(c),
+        couleurs=apple.couleurs_de(c, base["reference"], base["id"]) if base else [],
         processeurs=procs, cartes=apple.cartes_meres(c, modele_id) if m else [],
         texte_processeurs="\n".join(f"{p['nom']} | {p['frequence_ghz'] or ''} | {p['coeurs'] or ''}".rstrip(" |")
                                     for p in procs),
         pieces=apple.pieces_applicables(c, m) if m else [],
         macs=c.execute("SELECT COUNT(*) FROM macs WHERE modele_id = ?", (modele_id,)).fetchone()[0] if m else 0,
+        provenance=apple.provenance(c, m, valeurs) if m else [], STATUTS_APPLE=apple.STATUTS,
+        TYPES_SOURCE=apple.TYPES_SOURCE, TYPES_CHOISIS=apple.TYPES_CHOISIS, CONFIANCES=apple.CONFIANCES,
+        ecarts=apple.ecarts(c, modele_id) if m else [], aujourdhui=date.today().isoformat(),
+        historique=c.execute("SELECT * FROM historique WHERE objet = ? AND action = 'Base Apple' ORDER BY id DESC LIMIT 30",
+                             (m["reference"],)).fetchall() if m else [],
         nom_processeur=apple.nom_processeur, options=apple.options,
     )

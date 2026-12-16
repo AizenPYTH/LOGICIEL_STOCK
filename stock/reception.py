@@ -248,6 +248,7 @@ def verifier(conn, lignes: list[dict]) -> list[dict]:
             continue
         modeles = apple.modeles(conn, reference=ref)
         if not modeles:
+            ligne["reference_absente"] = ref
             ligne["erreurs"].append(f"Référence {ref} inconnue de la base Apple. Corrigez-la, ou ajoutez ce modèle"
                                     " dans « Base de données Apple ».")
             continue

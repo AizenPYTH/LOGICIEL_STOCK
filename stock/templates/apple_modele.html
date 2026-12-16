@@ -1,54 +1,119 @@
 {% extends "base.html" %}
-{% from "macros.html" import tete, couleur with context %}
+{% from "macros.html" import tete, couleur, journal, vide with context %}
 {% block titre %}{{ (m.reference ~ ' ' ~ (m.periode or m.annee or '')) if m else 'Nouveau modèle' }}{% endblock %}
 {% block fil %}<a href="{{ url_for('stock.apple') }}">Base de données Apple</a><span class="sep">/</span><strong>{{ m.reference if m else 'Nouveau modèle' }}</strong>{% endblock %}
 {% block contenu %}
 {% if m %}
+  {% set nb = {'verifie': 0, 'possible': 0, 'inconnu': 0} %}
+  {% for x in provenance %}{% set _ = nb.update({x.statut: nb[x.statut] + 1}) %}{% endfor %}
   {% call tete(m.famille ~ (' %g"'|format(m.pouces) if m.pouces else '') ~ ' (' ~ (m.periode or m.annee or '?') ~ ')', (m.nom_apple or '') ~ (' — ' ~ m.identifiant if m.identifiant else ''), surtitre="Modèle Apple", code=m.reference) %}
     {% if m.modifie %}<span class="badge violet">Fiche modifiée à la main</span>{% else %}<span class="badge info">Référence livrée</span>{% endif %}
+    <span class="badge ok">{{ nb.verifie }} vérifiée{{ 's' if nb.verifie > 1 }}</span>
+    {% if nb.possible %}<span class="badge attention">{{ nb.possible }} à confirmer</span>{% endif %}
+    {% if nb.inconnu %}<span class="badge gris">{{ nb.inconnu }} inconnue{{ 's' if nb.inconnu > 1 }}</span>{% endif %}
+    <a class="bouton secondaire" href="{{ url_for('stock.apple_modele', depuis=m.id) }}" title="Nouveau modèle pré-rempli avec cette fiche : précisez l'année et vérifiez chaque information">{{ icone('plus') }}Dupliquer</a>
   {% endcall %}
+{% elif modele_source %}
+  {% call tete("Nouveau modèle", "Copie de " ~ modele_source.reference ~ " (" ~ (modele_source.periode or modele_source.annee) ~ ") : indiquez l'année et vérifiez chaque information avant d'enregistrer.", surtitre="Base de données Apple") %}{% endcall %}
 {% else %}
-  {% call tete("Nouveau modèle", "À n'utiliser que pour un modèle absent de la référence, avec des données vérifiées.", surtitre="Base de données Apple") %}{% endcall %}
+  {% call tete("Nouveau modèle", "Pour un modèle absent de la référence. Ne remplissez que ce que vous avez constaté ou lu sur une source : le reste reste « inconnu ».", surtitre="Base de données Apple") %}{% endcall %}
 {% endif %}
 
 <div class="grille g-principal">
+  <div class="pile">
+  {% if m %}
+  <form class="carte" method="post" id="fiabilite">
+    <input type="hidden" name="action" value="qualifier">
+    <div class="carte-tete"><h2>{{ icone('coche') }}Fiabilité des informations</h2>
+      <span class="doux petit">Cochez, puis indiquez d'où vient l'information.</span></div>
+    <div class="tableau-conteneur"><table class="tableau compact tableau-fiabilite">
+      <thead><tr><th class="case"><input type="checkbox" data-tout-cocher="champs" aria-label="Tout cocher"></th><th>Information</th><th>Valeur</th><th>Statut</th><th>Source, confiance, date</th></tr></thead>
+      <tbody>
+      {% for x in provenance %}
+        <tr class="statut-{{ x.statut }}">
+          <td class="case">{% if x.statut != 'inconnu' %}<input type="checkbox" name="champs" value="{{ x.champ }}" aria-label="{{ x.nom }}">{% endif %}</td>
+          <td><strong>{{ x.nom }}</strong></td>
+          <td class="valeur-info">{% if x.valeur %}{{ x.valeur }}{% else %}<span class="inconnu">non renseigné — à compléter dans la fiche</span>{% endif %}</td>
+          <td><span class="badge {{ {'verifie': 'ok', 'possible': 'attention', 'inconnu': 'gris'}[x.statut] }}">{{ STATUTS_APPLE[x.statut] }}</span></td>
+          <td class="sous">{% if x.source_type %}<strong>{{ TYPES_SOURCE[x.source_type][0] }}</strong>
+              {% if x.source and x.source_type != 'livree' %}<div class="source-texte" title="{{ x.source }}">{{ x.source|truncate(90) }}</div>{% endif %}
+              <div>Confiance {{ (CONFIANCES[x.confiance] if x.confiance else '?')|lower }} · {{ x.date|date_fr if x.date else 'date ?' }}{{ ' · ' ~ x.par if x.par }}</div>
+            {% else %}—{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% if provenance|selectattr('source_type', 'equalto', 'livree')|list %}
+    <p class="note-livree">« Référence livrée » : {{ m.source or 'données fournies avec le logiciel' }} Ces informations n'ont pas encore été confirmées sur votre poste.</p>
+    {% endif %}
+    <div class="carte-corps formulaire qualifier">
+      <div class="ligne-champs">
+        <label class="champ"><span>Pour les informations cochées</span>
+          <select name="statut"><option value="verifie">Vérifié</option><option value="possible">Possible</option></select></label>
+        <label class="champ"><span>Source</span>
+          <select name="source_type">{% for k in TYPES_CHOISIS %}<option value="{{ k }}">{{ TYPES_SOURCE[k][0] }}</option>{% endfor %}</select></label>
+        <label class="champ"><span>Confiance <small>vide = selon la source</small></span>
+          <select name="confiance"><option value="">Selon la source</option>{% for k, v in CONFIANCES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+      </div>
+      <div class="ligne-champs">
+        <label class="champ" style="flex:3"><span>Précision <small>adresse de la page Apple, document, ou code du Mac</small></span>
+          <input type="text" name="source" placeholder="support.apple.com/kb/SP…, MAC-012…"></label>
+        <label class="champ"><span>Date</span><input type="date" name="date" value="{{ aujourdhui }}"></label>
+      </div>
+    </div>
+    <div class="carte-pied"><button type="submit" class="primaire" data-occupe>{{ icone('valider') }}Enregistrer la provenance</button>
+      <span class="doux petit">« Vérifié » demande une source Apple ou un Mac en main. Fournisseur, forum ou saisie sans source : « possible ».</span></div>
+  </form>
+  {% endif %}
+
+  {% set a_base = f.get('famille') %}
   <form class="carte" method="post">
     <div class="carte-tete"><h2>{{ icone('portable') }}Fiche du modèle</h2></div>
     <div class="carte-corps formulaire">
       <div class="ligne-champs">
-        <label class="champ"><span>Référence *</span><input type="text" name="reference" value="{{ m.reference if m else '' }}" required class="mono" placeholder="A1466"></label>
-        <label class="champ"><span>Famille *</span><select name="famille" required>{% for f in familles %}<option {{ 'selected' if m and m.famille == f }}>{{ f }}</option>{% endfor %}</select></label>
-        <label class="champ"><span>Taille (pouces)</span><input type="text" name="pouces" value="{{ '%g'|format(m.pouces) if m and m.pouces else '' }}" inputmode="decimal"></label>
+        <label class="champ"><span>Référence *</span><input type="text" name="reference" value="{{ f.get('reference') or '' }}" required class="mono" placeholder="A1466"></label>
+        <label class="champ"><span>Famille *</span><select name="famille" required>{% for fa in familles %}<option {{ 'selected' if f.get('famille') == fa }}>{{ fa }}</option>{% endfor %}</select></label>
+        <label class="champ"><span>Taille (pouces)</span><input type="text" name="pouces" value="{{ '%g'|format(f.pouces) if f.get('pouces') else '' }}" inputmode="decimal"></label>
       </div>
       <div class="ligne-champs">
-        <label class="champ"><span>Année</span><input type="number" name="annee" value="{{ m.annee if m and m.annee else '' }}" min="2006" max="2035"></label>
-        <label class="champ"><span>Période <small>(ex. « Mi-2017 »)</small></span><input type="text" name="periode" value="{{ m.periode if m and m.periode else '' }}"></label>
-        <label class="champ"><span>Identifiant Apple</span><input type="text" name="identifiant" value="{{ m.identifiant if m and m.identifiant else '' }}" placeholder="MacBookAir7,2"></label>
+        <label class="champ"><span>Année</span><input type="number" name="annee" value="{{ f.get('annee') or '' }}" min="2006" max="2035" {{ 'autofocus' if modele_source }}></label>
+        <label class="champ"><span>Période <small>(ex. « Mi-2017 »)</small></span><input type="text" name="periode" value="{{ f.get('periode') or '' }}"></label>
+        <label class="champ"><span>Identifiant Apple</span><input type="text" name="identifiant" value="{{ f.get('identifiant') or '' }}" placeholder="MacBookAir7,2"></label>
       </div>
-      <label class="champ"><span>Nom Apple</span><input type="text" name="nom_apple" value="{{ m.nom_apple if m and m.nom_apple else '' }}" placeholder="MacBook Air (13 pouces, 2017)"></label>
-      <label class="champ"><span>Écran</span><input type="text" name="ecran" value="{{ m.ecran if m and m.ecran else '' }}"></label>
+      <label class="champ"><span>Nom Apple</span><input type="text" name="nom_apple" value="{{ f.get('nom_apple') or '' }}" placeholder="MacBook Air (13 pouces, 2017)"></label>
+      <label class="champ"><span>Écran</span><input type="text" name="ecran" value="{{ f.get('ecran') or '' }}"></label>
       <div class="ligne-champs">
-        <label class="champ"><span>Mémoire possible (Go) <small>vide = inconnue</small></span><input type="text" name="ram_options" value="{{ (m.ram_options or '')|replace(',', ', ') if m else '' }}" placeholder="8, 16"></label>
-        <label class="champ"><span>Stockage possible (Go) <small>vide = inconnu</small></span><input type="text" name="ssd_options" value="{{ (m.ssd_options or '')|replace(',', ', ') if m else '' }}" placeholder="128, 256, 512"></label>
+        <label class="champ"><span>Mémoire possible (Go) <small>vide = inconnue</small></span><input type="text" name="ram_options" value="{{ (f.get('ram_options') or '')|replace(',', ', ') }}" placeholder="8, 16"></label>
+        <label class="champ"><span>Stockage possible (Go) <small>vide = inconnu</small></span><input type="text" name="ssd_options" value="{{ (f.get('ssd_options') or '')|replace(',', ', ') }}" placeholder="128, 256, 512"></label>
       </div>
       <div class="cases">
         {% for k, texte in [('ram_soudee', 'Mémoire soudée'), ('ssd_soude', 'SSD soudé'), ('touch_bar', 'Touch Bar'), ('touch_id', 'Touch ID'), ('wifi_carte', 'Carte Wi-Fi séparée'), ('ventilateur', 'Ventilateur')] %}
-          <label class="case-ligne"><input type="checkbox" name="{{ k }}" value="1" {{ 'checked' if (m and m[k]) or (not m and k in ('ram_soudee', 'ventilateur')) }}><span>{{ texte }}</span></label>
+          <label class="case-ligne"><input type="checkbox" name="{{ k }}" value="1" {{ 'checked' if (a_base and f.get(k)) or (not a_base and k in ('ram_soudee', 'ventilateur')) }}><span>{{ texte }}</span></label>
         {% endfor %}
       </div>
       <div class="champ"><span>Couleurs qui existent pour ce modèle</span>
         <div class="cases">{% for c in toutes_couleurs %}<label class="case-ligne"><input type="checkbox" name="couleurs" value="{{ c.couleur }}" {{ 'checked' if c.couleur in couleurs }}><span>{{ couleur(c.couleur) }}</span></label>{% endfor %}</div></div>
       <label class="champ"><span>Processeurs <small>— une ligne par processeur : nom | GHz | cœurs (GHz vide si Apple ne le publie pas)</small></span>
         <textarea name="processeurs" rows="5" class="mono">{{ texte_processeurs }}</textarea></label>
-      <div class="ligne-champs">
-        <label class="champ"><span>Source des données</span><input type="text" name="source" value="{{ m.source if m and m.source else '' }}" placeholder="support.apple.com/kb/SP…"></label>
-        <label class="case-ligne" style="align-self:end"><input type="checkbox" name="verifie" value="1" {{ 'checked' if m and m.verifie }}><span>Données vérifiées</span></label>
-      </div>
-      <label class="champ"><span>Notes</span><textarea name="notes" rows="2">{{ m.notes if m and m.notes else '' }}</textarea></label>
+      <fieldset class="provenance-saisie">
+        <legend>D'où viennent les informations que vous {{ 'modifiez' if m else 'saisissez' }} ?</legend>
+        <div class="ligne-champs">
+          <label class="champ"><span>Source</span>
+            <select name="info_source_type">{% for k in TYPES_CHOISIS %}<option value="{{ k }}" {{ 'selected' if k == 'saisie' }}>{{ TYPES_SOURCE[k][0] }}</option>{% endfor %}</select></label>
+          <label class="champ" style="flex:2"><span>Précision</span><input type="text" name="info_source" placeholder="support.apple.com/kb/SP…, MAC-012…"></label>
+        </div>
+        <div class="cases">
+          <label class="case-ligne"><input type="radio" name="info_statut" value="possible" checked><span>Possible (à confirmer)</span></label>
+          <label class="case-ligne"><input type="radio" name="info_statut" value="verifie"><span>Vérifié (source Apple ou Mac en main)</span></label>
+        </div>
+        <p class="aide">Seules les informations nouvelles ou modifiées prennent cette provenance ; les autres gardent la leur.</p>
+      </fieldset>
+      <label class="champ"><span>Notes</span><textarea name="notes" rows="2">{{ f.get('notes') or '' }}</textarea></label>
     </div>
-    <div class="carte-pied"><button type="submit" class="primaire">{{ icone('valider') }}Enregistrer</button>
+    <div class="carte-pied"><button type="submit" class="primaire" data-occupe>{{ icone('valider') }}Enregistrer</button>
       <span class="doux petit">Une fiche modifiée ici n'est plus jamais remplacée par la référence livrée.</span></div>
   </form>
+  </div>
 
   <div class="pile">
     {% if m %}
@@ -57,20 +122,44 @@
       {% if cartes %}
       <div class="tableau-conteneur"><table class="tableau compact"><tbody>
         {% for cm in cartes %}
-        <tr><td><strong>{{ cm.processeur or 'Processeur ?' }}</strong>{{ (' ' ~ ('%g'|format(cm.frequence_ghz)).replace('.', ',') ~ ' GHz') if cm.frequence_ghz }}<div class="sous">{{ (cm.ram_go ~ ' Go') if cm.ram_go else 'RAM non soudée' }}</div></td>
-          <td><form method="post" style="display:flex;gap:6px"><input type="hidden" name="action" value="carte"><input type="hidden" name="carte_id" value="{{ cm.id }}">
-            <input type="text" name="numero" value="{{ cm.numero or '' }}" placeholder="820-…" class="mono" style="width:120px">
-            <input type="hidden" name="note" value="{{ cm.note or '' }}"><button type="submit" class="discret petit">OK</button></form></td></tr>
+        <tr><td><div class="carte-mere-tete"><span><strong>{{ cm.processeur or 'Processeur ?' }}</strong>{{ (' ' ~ ('%g'|format(cm.frequence_ghz)).replace('.', ',') ~ ' GHz') if cm.frequence_ghz }} · {{ (cm.ram_go ~ ' Go') if cm.ram_go else 'RAM non soudée' }}</span>
+            {% if cm.numero %}<span class="badge {{ 'ok' if cm.numero_statut == 'verifie' else 'attention' }}" title="{{ cm.numero_source or '' }}{{ ' · ' ~ (cm.numero_le|date_fr) if cm.numero_le }}">{{ STATUTS_APPLE.get(cm.numero_statut or 'possible') }}</span>{% endif %}</div>
+          <form method="post" class="carte-mere-form"><input type="hidden" name="action" value="carte"><input type="hidden" name="carte_id" value="{{ cm.id }}">
+            <input type="text" name="numero" value="{{ cm.numero or '' }}" placeholder="820-…" class="mono" aria-label="Numéro de carte mère">
+            <select name="lu" aria-label="Provenance du numéro"><option value="1" {{ 'selected' if cm.numero_statut == 'verifie' }}>lu sur la carte</option><option value="0" {{ 'selected' if cm.numero and cm.numero_statut != 'verifie' }}>trouvé ailleurs</option></select>
+            <input type="text" name="source" value="{{ cm.numero_source if cm.numero_source and cm.numero_source not in ('Lu sur la carte', 'Source non précisée') else '' }}" placeholder="Mac, document…" aria-label="Source du numéro">
+            <input type="hidden" name="note" value="{{ cm.note or '' }}"><button type="submit" class="discret petit">OK</button></form>
+          {% if cm.numero and cm.numero_source %}<div class="sous">{{ cm.numero_source }}{{ ' · ' ~ (cm.numero_le|date_fr) if cm.numero_le }}</div>{% endif %}</td></tr>
         {% endfor %}
       </tbody></table></div>
       {% else %}<div class="carte-corps"><p class="doux">Renseignez d'abord les processeurs.</p></div>{% endif %}
     </section>
+
+    {% if ecarts %}
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('alerte') }}Écarts relevés sur vos Mac</h2></div>
+      <div class="carte-corps"><ul class="liste-ecarts">
+        {% for e in ecarts %}
+        <li><div>{{ e.nom }} <strong>{{ e.valeur }} Go</strong> sur {% for code in e.macs[:4] %}<a class="code" href="{{ url_for('stock.mac', code=code) }}">{{ code }}</a>{{ ', ' if not loop.last }}{% endfor %}
+            <div class="sous">connu : {{ (e.connues|join(' / ') ~ ' Go') if e.connues else 'rien' }}</div></div>
+          <form method="post" class="en-ligne" data-confirmer="Ajouter {{ e.valeur }} Go aux options de {{ m.reference }} ?" data-confirmer-detail="Seulement si vous l'avez constaté vous-même sur {{ e.macs[0] }} (À propos de ce Mac). Sinon, corrigez la fiche du Mac." data-confirmer-bouton="Ajouter">
+            <input type="hidden" name="action" value="constat"><input type="hidden" name="modele_id" value="{{ m.id }}"><input type="hidden" name="champ" value="{{ e.champ }}">
+            <input type="hidden" name="valeur" value="{{ e.valeur }}"><input type="hidden" name="mac" value="{{ e.macs[0] }}">
+            <button type="submit" class="discret petit">Ajouter</button></form></li>
+        {% endfor %}
+      </ul></div>
+    </section>
+    {% endif %}
+
     <section class="carte">
       <div class="carte-tete"><h2>{{ icone('couches') }}Pièces de ce modèle</h2></div>
       <div class="carte-corps"><div class="pastilles">{% for p in pieces %}<span class="badge {{ 'ensemble' if p.role == 'ensemble' else 'contour' }}">{{ p.nom }}</span>{% endfor %}</div>
         <p class="aide" style="margin-top:8px">Nomenclature proposée au démontage (sans Touch Bar, Touch ID, ventilateur… quand le modèle n'en a pas).</p></div>
     </section>
-    <section class="carte"><div class="carte-corps"><p class="doux">{{ macs }} Mac enregistré{{ 's' if macs != 1 }} avec ce modèle.</p></div></section>
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('historique') }}Modifications</h2><span class="doux petit">{{ macs }} Mac avec ce modèle</span></div>
+      <div class="carte-corps serre">{% if historique %}{{ journal(historique) }}{% else %}<p class="doux petit">Aucune modification depuis la version 1.1.</p>{% endif %}</div>
+    </section>
     {% endif %}
   </div>
 </div>

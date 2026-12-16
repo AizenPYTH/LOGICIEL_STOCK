@@ -9,8 +9,9 @@ recopiées à l'identique.
 from __future__ import annotations
 
 import sqlite3
+from datetime import datetime
 
-VERSION = 5
+VERSION = 6
 
 # Nomenclature des pièces MacBook : code, nom, parent (ensemble qui la contient),
 # rôle, attributs qui distinguent deux pièces commercialement différentes,
@@ -103,6 +104,10 @@ def appliquer(conn: sqlite3.Connection) -> int:
     if version < 5:
         _v5(conn)
         conn.execute("PRAGMA user_version = 5")
+        conn.commit()
+    if version < 6:
+        _v6(conn)
+        conn.execute("PRAGMA user_version = 6")
         conn.commit()
     from . import apple
     apple.charger_reference(conn)  # base Apple : ajoute les nouveautés sans toucher aux modifications
@@ -437,6 +442,47 @@ def _v5(conn: sqlite3.Connection) -> None:
         # automatiquement que si chaque caractéristique du produit est identique (voir photos.py).
         _ajouter(conn, "photos", "lib_cle", "TEXT")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_photos_lib_cle ON photos(lib_cle)")
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+
+
+# --------------------------------------------------------------------------
+# Version 6 : base Apple — provenance de chaque information (vérifié / possible / inconnu,
+# source, date, confiance) et des numéros de carte mère.
+# --------------------------------------------------------------------------
+
+def _v6(conn: sqlite3.Connection) -> None:
+    conn.commit()
+    conn.execute("BEGIN")
+    try:
+        conn.execute("""CREATE TABLE IF NOT EXISTS apple_infos (
+            modele_id INTEGER NOT NULL REFERENCES apple_modeles(id) ON DELETE CASCADE,
+            champ TEXT NOT NULL,                 -- annee | identite | ecran | couleurs | processeurs | ram | ssd | equipement
+            statut TEXT NOT NULL,                -- verifie | possible (inconnu = information vide, jamais stocké)
+            source_type TEXT NOT NULL,           -- apple | mac | fournisseur | tiers | livree | saisie | v10
+            source TEXT, confiance TEXT NOT NULL, date_info TEXT, par TEXT, maj_le TEXT NOT NULL,
+            PRIMARY KEY (modele_id, champ))""")
+        for colonne, definition in [("numero_statut", "TEXT"), ("numero_source", "TEXT"), ("numero_le", "TEXT")]:
+            _ajouter(conn, "apple_cartes_meres", colonne, definition)
+        maintenant = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        # Numéros 820- saisis avant la 1.1 : on ne sait pas s'ils ont été lus sur une carte -> « possible ».
+        conn.execute("UPDATE apple_cartes_meres SET numero_statut = 'possible',"
+                     " numero_source = 'Saisi avant la version 1.1 (source non notée)', numero_le = ?"
+                     " WHERE numero IS NOT NULL AND numero_statut IS NULL", (maintenant,))
+        # Fiches créées par l'utilisateur et cochées « Données vérifiées » en 1.0 : cette déclaration est gardée
+        # (champ par champ, pour les informations renseignées). La référence livrée était marquée vérifiée
+        # automatiquement : elle redevient « possible » tant que personne ne l'a confirmée.
+        from . import apple
+        for m in conn.execute("SELECT * FROM apple_modeles WHERE origine = 'utilisateur' AND verifie = 1").fetchall():
+            for champ, valeur in apple.valeurs_champs(conn, m).items():
+                if valeur:
+                    conn.execute(
+                        "INSERT OR IGNORE INTO apple_infos (modele_id, champ, statut, source_type, source, confiance,"
+                        " date_info, par, maj_le) VALUES (?, ?, 'verifie', 'v10', ?, 'haute', ?, NULL, ?)",
+                        (m["id"], champ, m["source"] or "Déclaré vérifié en version 1.0", m["maj_le"], maintenant))
+        conn.execute("UPDATE apple_modeles SET verifie = 0 WHERE origine = 'reference'")
         conn.execute("COMMIT")
     except Exception:
         conn.execute("ROLLBACK")

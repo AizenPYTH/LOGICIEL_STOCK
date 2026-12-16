@@ -8,6 +8,7 @@ celles d'eBay dans web_ebay (même blueprint).
 from __future__ import annotations
 
 import io
+import re
 import sqlite3
 import tempfile
 import zipfile
@@ -268,6 +269,10 @@ def aller():
         return redirect(url_fiche(trouve))
     if apple.reference_connue(conn(), code.strip().upper()):
         return redirect(url_for("stock.macs", reference=code.strip().upper()))
+    if re.fullmatch(r"820-\d{4,5}(-[A-Z0-9]+)?", code.strip().upper()):  # numéro de carte mère
+        modeles = apple.rechercher(conn(), code.strip())
+        if len(modeles) == 1:
+            return redirect(url_for("stock.apple_modele", modele_id=modeles[0]["id"]))
     return redirect(url_for("stock.recherche", q=code.strip()))
 
 
@@ -275,6 +280,8 @@ def aller():
 def recherche():
     q = request.args.get("q", "").strip()
     resultats = services.rechercher(conn(), q) if q else None
+    if resultats is not None:
+        resultats["modeles"] = apple.rechercher(conn(), q)[:20]
     return render_template("recherche.html", q=q, resultats=resultats)
 
 
