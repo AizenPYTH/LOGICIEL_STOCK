@@ -1,0 +1,349 @@
+"""Évolutions de la base, appliquées au démarrage sans perdre les données existantes.
+
+La version de la base est rangée dans « PRAGMA user_version ». Chaque migration
+ajoute des colonnes ou des tables ; quand SQLite ne permet pas de modifier une
+table (colonne devenue facultative), la table est reconstruite et ses lignes
+recopiées à l'identique.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+
+VERSION = 2
+
+# Nomenclature des pièces MacBook : code, nom, parent (ensemble qui la contient),
+# rôle, attributs qui distinguent deux pièces commercialement différentes,
+# nom utilisé dans les titres d'annonces.
+NOMENCLATURE = [
+    # code, nom, parent, rôle, attributs, nom pour les titres
+    ("ECR", "Écran complet", None, "ensemble", "reference,couleur", "Écran LCD Complet"),
+    ("DAL", "Dalle LCD", "ECR", "composant", "reference", "Dalle LCD"),
+    ("CAM", "Caméra FaceTime", "ECR", "composant", "reference", "Caméra FaceTime"),
+    ("NAPE", "Nappe écran", "ECR", "composant", "reference", "Nappe Écran"),
+    ("CHA", "Charnières", "ECR", "composant", "reference,couleur", "Charnières"),
+    ("ANT", "Antennes Wi-Fi", "ECR", "composant", "reference", "Antennes Wi-Fi"),
+    ("TC", "Top case", None, "ensemble", "reference,couleur,clavier,contenu", "Top Case"),
+    ("CLA", "Clavier", "TC", "composant", "reference,clavier", "Clavier"),
+    ("TRK", "Trackpad", "TC", "composant", "reference,couleur", "Trackpad"),
+    ("HP", "Haut-parleurs", "TC", "composant", "reference", "Haut-parleurs"),
+    ("BAT", "Batterie", "TC", "composant", "reference", "Batterie"),
+    ("TB", "Touch Bar", "TC", "composant", "reference", "Touch Bar"),
+    ("TID", "Touch ID", "TC", "composant", "reference", "Touch ID"),
+    ("NAPT", "Nappe trackpad", "TC", "composant", "reference", "Nappe Trackpad"),
+    ("NAPB", "Nappe batterie", "TC", "composant", "reference", "Nappe Batterie"),
+    ("MIC", "Microphone", "TC", "composant", "reference", "Microphone"),
+    ("CM", "Carte mère", None, "ensemble", "reference,annee,processeur,ram,ssd", "Carte Mère"),
+    ("SSD", "SSD", "CM", "composant", "reference,ssd", "SSD"),
+    ("RAM", "Mémoire RAM", "CM", "composant", "ram", "Mémoire RAM"),
+    ("AIR", "Carte Wi-Fi / Bluetooth", "CM", "composant", "reference", "Carte Wi-Fi Bluetooth"),
+    ("DISS", "Dissipateur", "CM", "composant", "reference", "Dissipateur"),
+    ("VEN", "Ventilateur", None, "piece", "reference", "Ventilateur"),
+    ("COQ", "Coque inférieure", None, "piece", "reference,couleur", "Coque Inférieure"),
+    ("IO", "Carte I/O / ports", None, "piece", "reference", "Carte I/O"),
+    ("DCIN", "Connecteur de charge", None, "piece", "reference", "Connecteur de Charge"),
+    ("NAP", "Nappes / câbles", None, "piece", "reference", "Nappe"),
+    ("ALI", "Chargeur", None, "accessoire", "reference", "Chargeur"),
+    ("AUT", "Autre", None, "piece", "reference", "Pièce"),
+]
+
+# Points de diagnostic : code, nom, pièces concernées (un défaut ici = pièces non retenues d'office).
+POINTS_DIAGNOSTIC = [
+    ("ECRAN", "Écran", "ECR,DAL,NAPE"),
+    ("CARTE_MERE", "Carte mère", "CM"),
+    ("CLAVIER", "Clavier", "CLA"),
+    ("TRACKPAD", "Trackpad", "TRK"),
+    ("BATTERIE", "Batterie", "BAT"),
+    ("VENTILATEUR", "Ventilateur", "VEN"),
+    ("HAUT_PARLEURS", "Haut-parleurs", "HP"),
+    ("WEBCAM", "Webcam", "CAM"),
+    ("WIFI", "Wi-Fi / Bluetooth", "AIR,ANT"),
+    ("CONNECTEURS", "Connecteurs internes / nappes", "NAP,NAPT,NAPB"),
+    ("PORTS", "Ports (USB, charge, jack)", "IO,DCIN"),
+    ("STOCKAGE", "Stockage (SSD)", "SSD"),
+    ("TOUCH_BAR", "Touch Bar", "TB"),
+    ("TOUCH_ID", "Touch ID", "TID"),
+    ("MICRO", "Microphone", "MIC"),
+]
+
+# Ancienne catégorie (diagnostic v1) -> point de diagnostic
+ANCIENS_TESTS = {"ECR": "ECRAN", "CM": "CARTE_MERE", "BAT": "BATTERIE", "CLA": "CLAVIER", "TRK": "TRACKPAD",
+                 "SSD": "STOCKAGE", "HP": "HAUT_PARLEURS", "CAM": "WEBCAM", "VEN": "VENTILATEUR", "NAP": "CONNECTEURS"}
+
+
+def _colonnes(conn, table: str) -> set[str]:
+    return {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+
+
+def _ajouter(conn, table: str, colonne: str, definition: str) -> None:
+    if colonne not in _colonnes(conn, table):
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {colonne} {definition}")
+
+
+def _maintenant() -> str:
+    from datetime import datetime
+    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def appliquer(conn: sqlite3.Connection) -> int:
+    """Amène la base à la dernière version. Renvoie la version atteinte."""
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    if version < 2:
+        _v2(conn)
+        conn.execute("PRAGMA user_version = 2")
+        conn.commit()
+    from . import apple
+    apple.charger_reference(conn)  # base Apple : ajoute les nouveautés sans toucher aux modifications
+    conn.commit()
+    return VERSION
+
+
+# --------------------------------------------------------------------------
+# Version 2 : base Apple, nomenclature, diagnostic détaillé, démontage par ensembles,
+# grades et origine, groupes et produits commerciaux, file d'impression.
+# --------------------------------------------------------------------------
+
+def _v2(conn: sqlite3.Connection) -> None:
+    conn.commit()
+    conn.execute("PRAGMA foreign_keys = OFF")
+    conn.execute("BEGIN")
+    try:
+        _v2_tables(conn)
+        _v2_nomenclature(conn)
+        _v2_fournisseurs(conn)
+        _v2_diagnostic(conn)
+        _v2_reconstruire_photos(conn)
+        _v2_reconstruire_annonces(conn)
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+    finally:
+        conn.execute("PRAGMA foreign_keys = ON")
+    erreurs = conn.execute("PRAGMA foreign_key_check").fetchall()
+    if erreurs:
+        raise RuntimeError(f"Migration : références incohérentes ({len(erreurs)}).")
+
+
+def _v2_tables(conn) -> None:
+    instructions = [
+        """CREATE TABLE IF NOT EXISTS fournisseurs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, nom TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            contact TEXT, telephone TEXT, email TEXT, notes TEXT, cree_le TEXT NOT NULL)""",
+        # Base Apple
+        """CREATE TABLE IF NOT EXISTS apple_modeles (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            reference TEXT NOT NULL,             -- A1466 (numéro de modèle gravé sous le Mac)
+            famille TEXT NOT NULL,               -- MacBook Air, MacBook Pro…
+            pouces REAL, annee INTEGER, periode TEXT,
+            nom_apple TEXT,                      -- MacBook Air (13-inch, 2017)
+            identifiant TEXT,                    -- MacBookAir7,2
+            ecran TEXT, ram_options TEXT, ram_soudee INTEGER NOT NULL DEFAULT 1,
+            ssd_options TEXT, ssd_soude INTEGER NOT NULL DEFAULT 0,
+            touch_bar INTEGER NOT NULL DEFAULT 0, touch_id INTEGER NOT NULL DEFAULT 0,
+            wifi_carte INTEGER NOT NULL DEFAULT 0, ventilateur INTEGER NOT NULL DEFAULT 1,
+            source TEXT, verifie INTEGER NOT NULL DEFAULT 0,
+            origine TEXT NOT NULL DEFAULT 'reference',  -- reference (livrée) | utilisateur
+            modifie INTEGER NOT NULL DEFAULT 0,         -- 1 : modifié à la main, jamais écrasé
+            notes TEXT, maj_le TEXT,
+            UNIQUE (reference, annee, periode))""",
+        "CREATE INDEX IF NOT EXISTS idx_apple_modeles_ref ON apple_modeles(reference)",
+        """CREATE TABLE IF NOT EXISTS apple_couleurs (
+            modele_id INTEGER NOT NULL REFERENCES apple_modeles(id) ON DELETE CASCADE,
+            couleur TEXT NOT NULL, PRIMARY KEY (modele_id, couleur))""",
+        """CREATE TABLE IF NOT EXISTS apple_processeurs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            modele_id INTEGER NOT NULL REFERENCES apple_modeles(id) ON DELETE CASCADE,
+            nom TEXT NOT NULL, frequence_ghz REAL, coeurs INTEGER, ordre INTEGER NOT NULL DEFAULT 0)""",
+        """CREATE TABLE IF NOT EXISTS apple_cartes_meres (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            modele_id INTEGER NOT NULL REFERENCES apple_modeles(id) ON DELETE CASCADE,
+            processeur_id INTEGER REFERENCES apple_processeurs(id) ON DELETE CASCADE,
+            ram_go INTEGER, numero TEXT,         -- 820-xxxxx : à renseigner, jamais deviné
+            note TEXT, UNIQUE (modele_id, processeur_id, ram_go))""",
+        """CREATE TABLE IF NOT EXISTS apple_couleurs_noms (
+            couleur TEXT PRIMARY KEY, anglais TEXT, alias TEXT)""",
+        # Diagnostic détaillé
+        """CREATE TABLE IF NOT EXISTS points_diagnostic (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL UNIQUE, nom TEXT NOT NULL,
+            pieces TEXT, ordre INTEGER NOT NULL DEFAULT 0, actif INTEGER NOT NULL DEFAULT 1)""",
+        """CREATE TABLE IF NOT EXISTS diagnostics (
+            mac_id INTEGER NOT NULL REFERENCES macs(id) ON DELETE CASCADE,
+            point_id INTEGER NOT NULL REFERENCES points_diagnostic(id),
+            etat TEXT NOT NULL,                  -- ok | defectueux | absent | non_teste
+            commentaire TEXT, maj_le TEXT, maj_par TEXT,
+            PRIMARY KEY (mac_id, point_id))""",
+        # Démontage : une décision par type de pièce et par Mac
+        """CREATE TABLE IF NOT EXISTS demontages (
+            mac_id INTEGER NOT NULL REFERENCES macs(id) ON DELETE CASCADE,
+            categorie_id INTEGER NOT NULL REFERENCES categories(id),
+            decision TEXT NOT NULL,              -- vente | ensemble | interne | inutilisable | non_recupere | absent
+            grade TEXT, origine TEXT, quantite INTEGER NOT NULL DEFAULT 1, note TEXT,
+            maj_le TEXT, maj_par TEXT, PRIMARY KEY (mac_id, categorie_id))""",
+        """CREATE TABLE IF NOT EXISTS gabarits (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, nom TEXT NOT NULL, reference TEXT,
+            decisions TEXT NOT NULL, mac_source TEXT, cree_le TEXT NOT NULL, maj_le TEXT NOT NULL)""",
+        # Groupes de pièces identiques et produits commerciaux
+        """CREATE TABLE IF NOT EXISTS groupes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, cle TEXT NOT NULL UNIQUE,
+            categorie_id INTEGER NOT NULL REFERENCES categories(id),
+            reference TEXT, couleur TEXT, grade TEXT, origine TEXT,
+            attributs TEXT, libelle TEXT NOT NULL, cree_le TEXT NOT NULL)""",
+        """CREATE TABLE IF NOT EXISTS produits (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL UNIQUE,   -- PR-00012 (SKU eBay)
+            groupe_id INTEGER NOT NULL UNIQUE REFERENCES groupes(id),
+            prix TEXT, notes TEXT, cree_le TEXT NOT NULL, maj_le TEXT NOT NULL)""",
+        # Pièces attribuées à une vente eBay (plusieurs si quantité > 1)
+        """CREATE TABLE IF NOT EXISTS ventes_pieces (
+            commande_id TEXT NOT NULL, ligne_id TEXT NOT NULL,
+            piece_id INTEGER NOT NULL REFERENCES pieces(id),
+            statut TEXT NOT NULL DEFAULT 'reservee',    -- reservee | preparee
+            maj_le TEXT NOT NULL, PRIMARY KEY (commande_id, ligne_id, piece_id))""",
+        # Import des listes fournisseurs (analyse à valider avant création)
+        """CREATE TABLE IF NOT EXISTS imports (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, lot_id INTEGER NOT NULL REFERENCES lots(id) ON DELETE CASCADE,
+            source TEXT, lignes TEXT NOT NULL, statut TEXT NOT NULL DEFAULT 'a_valider',
+            cree_le TEXT NOT NULL, valide_le TEXT)""",
+        # File d'impression des étiquettes
+        """CREATE TABLE IF NOT EXISTS impressions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            code TEXT NOT NULL,                  -- identifiant imprimé (P-000245, BAC-…)
+            rouleau TEXT,                        -- gauche | droit (DYMO Twin Turbo)
+            statut TEXT NOT NULL DEFAULT 'en_attente',  -- en_attente | imprimee | erreur | annulee
+            origine TEXT NOT NULL DEFAULT 'auto',       -- auto | manuel | reimpression | test
+            tentatives INTEGER NOT NULL DEFAULT 0, erreur TEXT, imprimante TEXT,
+            operateur TEXT, cree_le TEXT NOT NULL, imprime_le TEXT)""",
+        "CREATE INDEX IF NOT EXISTS idx_impressions_statut ON impressions(statut, id)",
+        # Jamais deux impressions en attente du même code (double clic, double validation…)
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_impressions_unique ON impressions(code) WHERE statut = 'en_attente'",
+    ]
+    for sql in instructions:
+        if sql:
+            conn.execute(sql)
+
+    # Colonnes ajoutées aux tables existantes
+    for colonne, definition in [
+        ("parent_code", "TEXT"), ("role", "TEXT NOT NULL DEFAULT 'piece'"), ("attributs", "TEXT"),
+        ("nom_titre", "TEXT"), ("description", "TEXT"),
+    ]:
+        _ajouter(conn, "categories", colonne, definition)
+    for colonne, definition in [
+        ("fournisseur_id", "INTEGER REFERENCES fournisseurs(id)"), ("prix_achat", "REAL"),
+        ("devise", "TEXT DEFAULT 'EUR'"), ("facture", "TEXT"),
+    ]:
+        _ajouter(conn, "lots", colonne, definition)
+    for colonne, definition in [
+        ("reference", "TEXT"), ("modele_id", "INTEGER REFERENCES apple_modeles(id)"), ("couleur", "TEXT"),
+        ("processeur_id", "INTEGER REFERENCES apple_processeurs(id)"), ("ram_go", "INTEGER"), ("ssd_go", "INTEGER"),
+        ("clavier", "TEXT"), ("grade", "TEXT"), ("prix_achat", "REAL"), ("cycles_batterie", "INTEGER"),
+        ("origine_constatee", "INTEGER NOT NULL DEFAULT 0"), ("origine_note", "TEXT"),
+    ]:
+        _ajouter(conn, "macs", colonne, definition)
+    for colonne, definition in [
+        ("parent_id", "INTEGER REFERENCES pieces(id)"), ("grade", "TEXT"),
+        ("origine", "TEXT NOT NULL DEFAULT 'inconnue'"), ("preuve_origine", "TEXT"),
+        ("groupe_id", "INTEGER REFERENCES groupes(id)"), ("attributs", "TEXT"),
+    ]:
+        _ajouter(conn, "pieces", colonne, definition)
+    _ajouter(conn, "bacs", "zone", "TEXT")
+    _ajouter(conn, "ebay_ventes", "produit_id", "INTEGER REFERENCES produits(id) ON DELETE SET NULL")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_pieces_groupe ON pieces(groupe_id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_pieces_parent ON pieces(parent_id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_macs_reference ON macs(reference)")
+
+
+def _v2_nomenclature(conn) -> None:
+    existants = {r["code"] for r in conn.execute("SELECT code FROM categories")}
+    for i, (code, nom, parent, role, attributs, titre) in enumerate(NOMENCLATURE):
+        i += 1
+        if code in existants:
+            conn.execute(
+                "UPDATE categories SET parent_code = ?, role = ?, attributs = ?, nom_titre = ?,"
+                " ordre = ?, nom = CASE WHEN code IN ('CLA', 'COQ', 'ALI') THEN ? ELSE nom END WHERE code = ?",
+                (parent, role, attributs, titre, i, nom, code))
+        else:
+            conn.execute(
+                "INSERT INTO categories (code, nom, ordre, actif, parent_code, role, attributs, nom_titre)"
+                " VALUES (?, ?, ?, 1, ?, ?, ?, ?)", (code, nom, i, parent, role, attributs, titre))
+    for i, (code, nom, pieces) in enumerate(POINTS_DIAGNOSTIC):
+        conn.execute("INSERT OR IGNORE INTO points_diagnostic (code, nom, pieces, ordre) VALUES (?, ?, ?, ?)",
+                     (code, nom, pieces, i))
+    for cle, valeur in {
+        "impression_auto": "1", "impression_integrees": "1", "impression_nom": "1",
+        "dymo_imprimante": "", "dymo_rouleau_pieces": "gauche", "dymo_rouleau_autres": "droit",
+        "dymo_gauche_format": "", "dymo_gauche_largeur_mm": "57", "dymo_gauche_hauteur_mm": "32",
+        "dymo_gauche_code": "qr",
+        "dymo_droit_format": "", "dymo_droit_largeur_mm": "57", "dymo_droit_hauteur_mm": "32",
+        "dymo_droit_code": "qr_code128",
+        "titre_couleur_langue": "en", "grade_par_defaut": "B",
+    }.items():
+        conn.execute("INSERT OR IGNORE INTO parametres (cle, valeur) VALUES (?, ?)", (cle, valeur))
+
+
+def _v2_fournisseurs(conn) -> None:
+    for (nom,) in conn.execute("SELECT DISTINCT fournisseur FROM lots WHERE fournisseur IS NOT NULL").fetchall():
+        conn.execute("INSERT OR IGNORE INTO fournisseurs (nom, cree_le) VALUES (?, ?)", (nom.strip(), _maintenant()))
+    conn.execute("UPDATE lots SET fournisseur_id = (SELECT f.id FROM fournisseurs f WHERE f.nom = TRIM(lots.fournisseur))"
+                 " WHERE fournisseur_id IS NULL")
+
+
+def _v2_diagnostic(conn) -> None:
+    """Recopie les tests de la version 1 (par catégorie) dans le diagnostic détaillé."""
+    points = {r["code"]: r["id"] for r in conn.execute("SELECT id, code FROM points_diagnostic")}
+    lignes = conn.execute(
+        "SELECT t.mac_id, t.resultat, t.commentaire, c.code, m.diagnostic_le, m.diagnostic_par"
+        " FROM tests t JOIN categories c ON c.id = t.categorie_id JOIN macs m ON m.id = t.mac_id").fetchall()
+    for t in lignes:
+        point = points.get(ANCIENS_TESTS.get(t["code"], ""))
+        if point:
+            conn.execute(
+                "INSERT OR IGNORE INTO diagnostics (mac_id, point_id, etat, commentaire, maj_le, maj_par)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (t["mac_id"], point, t["resultat"], t["commentaire"], t["diagnostic_le"], t["diagnostic_par"]))
+    # Pièces déjà créées : grade inconnu (à renseigner), origine inconnue (aucune preuve)
+    conn.execute("UPDATE pieces SET grade = CASE WHEN test_avant_demontage = 'defectueux' THEN 'HS' END"
+                 " WHERE grade IS NULL")
+
+
+def _v2_reconstruire_photos(conn) -> None:
+    if "produit_id" in _colonnes(conn, "photos"):
+        return
+    conn.execute("""CREATE TABLE photos_v2 (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        piece_id INTEGER REFERENCES pieces(id) ON DELETE CASCADE,       -- photo d'une pièce précise (défaut…)
+        produit_id INTEGER REFERENCES produits(id) ON DELETE CASCADE,   -- photo du produit (groupe)
+        mac_id INTEGER REFERENCES macs(id) ON DELETE CASCADE,           -- photo de diagnostic
+        point_id INTEGER REFERENCES points_diagnostic(id),
+        lib_categorie_id INTEGER REFERENCES categories(id),             -- photothèque : type de pièce
+        lib_reference TEXT, lib_couleur TEXT, lib_grade TEXT,           -- … pour ce modèle, couleur, grade
+        fichier TEXT NOT NULL, ordre INTEGER NOT NULL DEFAULT 0, url_ebay TEXT, legende TEXT,
+        ajoute_le TEXT NOT NULL)""")
+    conn.execute("INSERT INTO photos_v2 (id, piece_id, fichier, ordre, url_ebay, ajoute_le)"
+                 " SELECT id, piece_id, fichier, ordre, url_ebay, ajoute_le FROM photos")
+    conn.execute("DROP TABLE photos")
+    conn.execute("ALTER TABLE photos_v2 RENAME TO photos")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_photos_piece ON photos(piece_id, ordre)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_photos_produit ON photos(produit_id, ordre)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_photos_lib ON photos(lib_categorie_id, lib_reference)")
+
+
+def _v2_reconstruire_annonces(conn) -> None:
+    if "produit_id" in _colonnes(conn, "annonces"):
+        return
+    conn.execute("""CREATE TABLE annonces_v2 (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        piece_id INTEGER UNIQUE REFERENCES pieces(id),          -- ancienne annonce d'une seule pièce
+        produit_id INTEGER UNIQUE REFERENCES produits(id),      -- annonce d'un produit (quantité)
+        titre TEXT, description TEXT, prix TEXT, etat TEXT,
+        categorie_ebay_id TEXT, categorie_ebay_nom TEXT, aspects TEXT,
+        quantite INTEGER,                                       -- quantité publiée sur eBay
+        offre_id TEXT, annonce_id TEXT,
+        statut TEXT NOT NULL DEFAULT 'brouillon',               -- brouillon | publiee | erreur | terminee | vendue
+        erreur TEXT, cree_le TEXT NOT NULL, maj_le TEXT NOT NULL, publie_le TEXT)""")
+    conn.execute(
+        "INSERT INTO annonces_v2 (id, piece_id, titre, description, prix, etat, categorie_ebay_id, categorie_ebay_nom,"
+        " aspects, quantite, offre_id, annonce_id, statut, erreur, cree_le, maj_le, publie_le)"
+        " SELECT id, piece_id, titre, description, prix, etat, categorie_ebay_id, categorie_ebay_nom, aspects, 1,"
+        " offre_id, annonce_id, statut, erreur, cree_le, maj_le, publie_le FROM annonces")
+    conn.execute("DROP TABLE annonces")
+    conn.execute("ALTER TABLE annonces_v2 RENAME TO annonces")

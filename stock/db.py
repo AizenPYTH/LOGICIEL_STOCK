@@ -3,24 +3,8 @@
 import sqlite3
 from pathlib import Path
 
+from . import migrations
 from .config import dossier_ressources
-
-CATEGORIES_PAR_DEFAUT = [
-    ("ECR", "Écran"),
-    ("CM", "Carte mère"),
-    ("BAT", "Batterie"),
-    ("CLA", "Clavier / Topcase"),
-    ("TRK", "Trackpad"),
-    ("SSD", "Stockage (SSD / disque)"),
-    ("RAM", "Mémoire RAM"),
-    ("HP", "Haut-parleurs"),
-    ("CAM", "Caméra"),
-    ("VEN", "Ventilateur"),
-    ("ALI", "Alimentation / Chargeur"),
-    ("COQ", "Coque / Châssis"),
-    ("NAP", "Nappes / Câbles"),
-    ("AUT", "Autre"),
-]
 
 PARAMETRES_PAR_DEFAUT = {
     # navigateur : impression par la fenêtre d'impression (toutes marques)
@@ -54,15 +38,12 @@ def initialiser(chemin_db: Path) -> None:
     try:
         schema = (dossier_ressources() / "schema.sql").read_text(encoding="utf-8")
         conn.executescript(schema)
-        if conn.execute("SELECT COUNT(*) FROM categories").fetchone()[0] == 0:
-            conn.executemany(
-                "INSERT INTO categories (code, nom, ordre) VALUES (?, ?, ?)",
-                [(code, nom, i) for i, (code, nom) in enumerate(CATEGORIES_PAR_DEFAUT)],
-            )
         conn.executemany(
             "INSERT OR IGNORE INTO parametres (cle, valeur) VALUES (?, ?)",
             list(PARAMETRES_PAR_DEFAUT.items()),
         )
         conn.commit()
+        # Nomenclature des pièces, base Apple, nouvelles tables : sans perte des données existantes
+        migrations.appliquer(conn)
     finally:
         conn.close()
