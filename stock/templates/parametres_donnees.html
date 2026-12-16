@@ -45,7 +45,10 @@
         <p class="doux" style="margin-bottom:6px">Dossier des données :</p>
         <div class="commande"><code>{{ dossier }}</code></div>
         <p class="aide">Téléchargez une sauvegarde complète (base + documents + photos) et copiez-la sur une clé USB ou un cloud, au moins une fois par semaine.</p>
-        <a class="bouton" href="{{ url_for('stock.sauvegarde') }}">{{ icone('telecharger') }}Télécharger une sauvegarde</a>
+        <div class="actions">
+          <a class="bouton" href="{{ url_for('stock.sauvegarde') }}">{{ icone('telecharger') }}Télécharger une sauvegarde</a>
+          {% if bureau %}<button type="button" class="secondaire" data-ouvrir-dossier hidden>Ouvrir le dossier</button>{% endif %}
+        </div>
       </div>
     </section>
   </div>

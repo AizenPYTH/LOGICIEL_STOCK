@@ -36,6 +36,8 @@ class FauxEbay:
                             "params": dict(urllib.parse.parse_qsl(u.query)), "entetes": entetes, "corps": corps})
         for m, chemin, statut, reponse in self.regles:
             if m == methode and chemin.fullmatch(u.path):
+                if callable(reponse):
+                    statut, reponse = reponse(corps, dict(urllib.parse.parse_qsl(u.query)))
                 if reponse is None:
                     return statut, b""
                 if isinstance(reponse, bytes):
@@ -316,6 +318,8 @@ def test_publication_complete(conn, ebay, tmp_path):
     assert ligne["statut"] == "publiee" and ligne["offre_id"] == "OFFRE-1"
     assert annonces.photos(conn, p["id"])[0]["url_ebay"].startswith("https://i.ebayimg.com/")
     assert services.historique(conn, p["code"])[0]["action"] == "Mise en vente eBay"
+    miroir = conn.execute("SELECT * FROM ebay_annonces WHERE item_id = '387654321012'").fetchone()
+    assert miroir["source"] == "logiciel" and miroir["piece_id"] == p["id"] and miroir["statut"] == "en_ligne"
 
     # Republier ne renvoie pas la photo et met à jour l'annonce existante.
     nb_photos = sum(1 for a in ebay.appels if a["chemin"] == "/ws/api.dll")

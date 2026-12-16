@@ -145,3 +145,53 @@ CREATE TABLE IF NOT EXISTS ebay_memoire (
     aspects            TEXT,
     maj_le             TEXT
 );
+
+-- Toutes les annonces du compte eBay, telles que relues chez eBay (y compris celles créées
+-- avant ce logiciel ou par EBAY MANAGER). Reliées à une pièce quand le SKU est son code.
+CREATE TABLE IF NOT EXISTS ebay_annonces (
+    item_id          TEXT PRIMARY KEY,        -- n° de l'annonce eBay
+    sku              TEXT,
+    titre            TEXT NOT NULL,
+    prix             TEXT,                    -- "45.00"
+    devise           TEXT,
+    quantite         INTEGER NOT NULL DEFAULT 1,
+    quantite_vendue  INTEGER NOT NULL DEFAULT 0,
+    photo            TEXT,                    -- adresse https de la photo principale
+    url              TEXT,
+    statut           TEXT NOT NULL DEFAULT 'en_ligne',  -- en_ligne | vendue | terminee
+    piece_id         INTEGER REFERENCES pieces(id) ON DELETE SET NULL,
+    source           TEXT NOT NULL DEFAULT 'importee',  -- importee | logiciel
+    mise_en_ligne_le TEXT,
+    vu_le            TEXT,                    -- dernière fois relue chez eBay
+    maj_le           TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ebay_annonces_piece ON ebay_annonces(piece_id);
+CREATE INDEX IF NOT EXISTS idx_ebay_annonces_sku ON ebay_annonces(sku);
+
+-- Ventes eBay (une ligne par article d'une commande), relues toutes les 3 minutes.
+CREATE TABLE IF NOT EXISTS ebay_ventes (
+    commande_id     TEXT NOT NULL,
+    ligne_id        TEXT NOT NULL,
+    item_id         TEXT,
+    sku             TEXT,
+    titre           TEXT,
+    quantite        INTEGER NOT NULL DEFAULT 1,
+    montant         TEXT,                     -- total de la ligne "45.90"
+    devise          TEXT,
+    acheteur        TEXT,                     -- pseudo eBay
+    ville           TEXT,                     -- « 13001 Marseille (FR) » : pour info, pas l'adresse
+    vendue_le       TEXT NOT NULL,
+    statut_paiement TEXT,
+    statut_envoi    TEXT NOT NULL DEFAULT 'a_expedier',  -- a_expedier | expediee
+    annulee         INTEGER NOT NULL DEFAULT 0,
+    piece_id        INTEGER REFERENCES pieces(id) ON DELETE SET NULL,
+    bac_code        TEXT,                     -- où prendre la pièce (relevé au moment de la vente)
+    emplacement     TEXT,
+    sortie_auto     INTEGER NOT NULL DEFAULT 0,  -- 1 : la pièce a été sortie du stock par cette vente
+    vue             INTEGER NOT NULL DEFAULT 0,  -- 0 : nouvelle vente pas encore signalée sur le PC
+    cree_le         TEXT NOT NULL,
+    maj_le          TEXT NOT NULL,
+    PRIMARY KEY (commande_id, ligne_id)
+);
+CREATE INDEX IF NOT EXISTS idx_ebay_ventes_piece ON ebay_ventes(piece_id);
+CREATE INDEX IF NOT EXISTS idx_ebay_ventes_date ON ebay_ventes(vendue_le);

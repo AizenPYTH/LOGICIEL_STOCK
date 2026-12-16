@@ -19,6 +19,7 @@ from werkzeug.utils import secure_filename
 from . import db, etiquettes, impression, reseau, services, zebra
 from .ebay import annonces as ebay_annonces
 from .ebay import compte as ebay_compte
+from .ebay import synchro as ebay_synchro
 from .icones import icone
 from .services import ErreurMetier
 
@@ -109,11 +110,34 @@ def etat_systeme() -> dict:
     mode = params.get("imprimante_mode", "navigateur")
     pret = mode == "navigateur" or (mode == "zebra_reseau" and params.get("imprimante_ip")) or (
         mode == "zebra_windows" and params.get("imprimante_windows"))
+    ebay = ebay_compte.etat(conn())
+    synchro = ebay_synchro.etat(conn())
+    ebay = {**ebay, "classe": "ok" if ebay["connecte"] else ("attente" if ebay["configure"] else "")}
+    if ebay["connecte"] and synchro["erreur"]:
+        ebay.update(classe="attente", texte="erreur de synchro")
+    elif ebay["connecte"] and synchro["en_cours"]:
+        ebay.update(texte="synchronisation…")
     return {
-        "ebay": ebay_compte.etat(conn()),
+        "ebay": ebay,
+        "synchro": synchro,
         "imprimante": {"classe": "ok" if pret else "attente", "texte": MODES_IMPRIMANTE.get(mode, mode)},
         "zebra": zebra.etat(),
     }
+
+
+def mode_bureau() -> bool:
+    """Vrai dans la fenêtre du logiciel (exe), faux dans un navigateur ou sur le Zebra.
+
+    La fenêtre s'ouvre sur « /?fenetre=bureau » ; un cookie garde l'information ensuite.
+    """
+    return request.args.get("fenetre") == "bureau" or request.cookies.get("fenetre") == "bureau"
+
+
+@bp.after_app_request
+def _cookie_bureau(reponse):
+    if request.args.get("fenetre") == "bureau" and request.cookies.get("fenetre") != "bureau":
+        reponse.set_cookie("fenetre", "bureau", max_age=10 * 365 * 86400, samesite="Lax", httponly=True)
+    return reponse
 
 
 @bp.app_context_processor
@@ -128,6 +152,7 @@ def _contexte():
         "version": current_app.config["VERSION"],
         "nav": stats,
         "etat": etat_systeme(),
+        "bureau": mode_bureau(),
     }
 
 
@@ -167,6 +192,9 @@ def accueil():
         adresses=adresses,
         qr_adresse=etiquettes.svg_qr(adresses[0]) if adresses else None,
         aujourdhui=date_longue(datetime.now()).capitalize(),
+        dernieres_ventes=conn().execute(
+            "SELECT v.*, p.code AS piece_code FROM ebay_ventes v LEFT JOIN pieces p ON p.id = v.piece_id"
+            " WHERE v.annulee = 0 ORDER BY v.vendue_le DESC LIMIT 4").fetchall(),
     )
 
 
@@ -483,6 +511,8 @@ def piece(code):
         historique=services.historique(conn(), code, 50),
         photos=ebay_annonces.photos(conn(), p["id"]),
         annonce=ebay_annonces.annonce_de(conn(), p["id"]),
+        vente=conn().execute("SELECT * FROM ebay_ventes WHERE piece_id = ? ORDER BY vendue_le DESC LIMIT 1",
+                             (p["id"],)).fetchone(),
         bacs=conn().execute(
             "SELECT * FROM bacs WHERE categorie_id IS NULL OR categorie_id = ? ORDER BY code", (p["categorie_id"],)
         ).fetchall(),
@@ -860,10 +890,17 @@ def api_statut():
                     "heure": datetime.now().strftime("%H:%M:%S")})
 
 
+@bp.route("/api/logiciel")
+def api_logiciel():
+    """Permet à un deuxième lancement de reconnaître le logiciel déjà ouvert."""
+    return jsonify({"logiciel": "Stock Mac", "version": current_app.config["VERSION"]})
+
+
 @bp.route("/api/etat")
 def api_etat():
-    """États affichés en bas du menu du PC (eBay, imprimante, Zebra), rafraîchis toutes les 10 s."""
-    return jsonify(etat_systeme())
+    """États affichés en bas du menu du PC (eBay, imprimante, Zebra), rafraîchis toutes les 10 s,
+    et nouvelles ventes eBay à signaler."""
+    return jsonify({**etat_systeme(), "nouvelles_ventes": ebay_synchro.nouvelles_ventes(conn())})
 
 
 @bp.app_errorhandler(404)

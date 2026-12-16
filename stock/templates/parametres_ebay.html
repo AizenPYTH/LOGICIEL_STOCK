@@ -8,17 +8,42 @@
 
 <div class="grille-2">
   <div class="pile">
+    {% if ebay_manager_dispo and not etat_ebay.connecte %}
+    <section class="panneau panneau-accent">
+      <div class="panneau-tete"><h2>{{ icone('magie') }}EBAY MANAGER est installé sur ce PC</h2><span class="label">recommandé</span></div>
+      <div class="panneau-corps">
+        <p class="doux">Reprenez en un clic son <strong style="color:var(--texte)">Client ID, Client Secret, RuName</strong>, sa connexion au compte eBay et ses politiques de vente : rien à recopier depuis developer.ebay.com.</p>
+        <form action="{{ url_for('stock.ebay_reprendre') }}" method="post" class="actions">
+          <button type="submit" class="grand">{{ icone('telecharger') }}Reprendre les réglages d'EBAY MANAGER</button>
+        </form>
+      </div>
+    </section>
+    {% endif %}
+
     <section class="panneau">
       <div class="panneau-tete"><h2>{{ icone('lien') }}Compte eBay</h2>
         <span class="statut-ligne"><i class="point {{ 'ok' if etat_ebay.connecte else ('attente' if etat_ebay.configure else '') }}"></i><span>{{ etat_ebay.texte }}{% if etat_ebay.sandbox %} · sandbox{% endif %}</span></span></div>
       <div class="panneau-corps">
         {% if etat_ebay.connecte %}
-          <p class="doux">Connecté en tant que <strong style="color:var(--texte)">{{ r.ebay_utilisateur or 'compte eBay' }}</strong>. Les jetons sont gardés chiffrés sur ce PC et renouvelés automatiquement.</p>
-          <div class="actions" style="margin-top:6px">
-            <form action="{{ url_for('stock.ebay_actualiser') }}" method="post"><button type="submit" class="secondaire">{{ icone('actualiser') }}Relire politiques et emplacements</button></form>
+          <p class="doux">Connecté en tant que <strong style="color:var(--texte)">{{ r.ebay_utilisateur or 'compte eBay' }}</strong>{% if r.ebay_repris_le %} — réglages repris d'EBAY MANAGER le {{ r.ebay_repris_le }}{% endif %}. Les jetons sont gardés chiffrés sur ce PC et renouvelés automatiquement.</p>
+          <dl class="fiche" style="margin-top:12px">
+            <dt>Annonces sur eBay</dt><dd>{{ synchro.sur_ebay }} <span class="muet">· relues {{ synchro.annonces_le }}</span></dd>
+            <dt>Ventes</dt><dd>{{ synchro.a_expedier }} à expédier <span class="muet">· relues {{ synchro.ventes_le }}</span></dd>
+            {% if synchro.erreur %}<dt>Dernière erreur</dt><dd style="color:#f07a7a">{{ synchro.erreur }}</dd>{% endif %}
+          </dl>
+          <div class="actions" style="margin-top:12px">
+            <form action="{{ url_for('stock.ebay_synchroniser') }}" method="post"><input type="hidden" name="retour" value="{{ url_for('stock.parametres_ebay') }}">
+              <button type="submit" {{ 'disabled' if synchro.en_cours }}>{{ icone('actualiser') }}{{ 'Synchronisation…' if synchro.en_cours else 'Synchroniser maintenant' }}</button></form>
+            <form action="{{ url_for('stock.ebay_actualiser') }}" method="post"><button type="submit" class="secondaire">Relire politiques et emplacements</button></form>
             <form action="{{ url_for('stock.ebay_deconnexion') }}" method="post"><button type="submit" class="danger">Déconnecter</button></form>
           </div>
         {% elif etat_ebay.configure %}
+          {% if bureau %}
+          <p class="doux">Une fenêtre eBay s'ouvre : connectez-vous et acceptez l'autorisation. <strong style="color:var(--texte)">C'est tout</strong> : le logiciel récupère la connexion tout seul, comme EBAY MANAGER.</p>
+          <div class="actions">
+            <a class="bouton grand" href="{{ url_for('stock.ebay_connexion') }}" target="_blank" rel="noopener" data-connexion-ebay>{{ icone('lien') }}<span>Connecter mon compte eBay</span></a>
+          </div>
+          {% else %}
           <ol class="etapes">
             <li><span>Cliquez sur <strong>Connecter mon compte eBay</strong> : eBay s'ouvre dans un nouvel onglet ; acceptez l'autorisation.</span></li>
             <li><span>Sur la page eBay qui s'affiche ensuite, copiez <strong>l'adresse complète</strong> (barre d'adresse, elle contient « code= »).</span></li>
@@ -27,7 +52,8 @@
           <div class="actions">
             <a class="bouton grand" href="{{ url_for('stock.ebay_connexion') }}" target="_blank" rel="noopener" data-connexion-ebay>{{ icone('externe') }}Connecter mon compte eBay</a>
           </div>
-          <form action="{{ url_for('stock.ebay_code') }}" method="post" id="form-code-ebay" style="margin-top:14px">
+          {% endif %}
+          <form action="{{ url_for('stock.ebay_code') }}" method="post" id="form-code-ebay" style="margin-top:14px" {{ 'hidden' if bureau }}>
             <label for="adresse">Adresse de la page eBay (ou code)</label>
             <div class="ligne-form">
               <div style="flex:1 1 320px"><input id="adresse" type="text" name="adresse" class="code" placeholder="https://…&code=v%5E1.1…" autocomplete="off" required></div>
@@ -35,7 +61,7 @@
             </div>
           </form>
         {% else %}
-          <p class="doux">Renseignez d'abord les identifiants de votre application eBay ci-dessous — <strong style="color:var(--texte)">les mêmes que dans EBAY MANAGER</strong> (Paramètres → eBay), ou depuis developer.ebay.com → Application Keys.</p>
+          <p class="doux">{% if ebay_manager_dispo %}Utilisez le bouton ci-dessus, ou renseignez{% else %}Renseignez d'abord{% endif %} les identifiants de votre application eBay ci-dessous — <strong style="color:var(--texte)">les mêmes que dans EBAY MANAGER</strong> (Paramètres → eBay), ou depuis developer.ebay.com → Application Keys.</p>
         {% endif %}
       </div>
     </section>

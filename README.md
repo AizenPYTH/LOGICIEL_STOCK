@@ -1,9 +1,10 @@
 # Logiciel Stock Mac — du camion au stock
 
-Logiciel Windows (`LogicielStock.exe`) pour suivre les Mac reçus en palette et
-leurs pièces détachées, avec un **téléphone Zebra** pour scanner, une
-**imprimante d'étiquettes** QR code / code-barres et la **mise en vente sur
-eBay** en quelques secondes.
+Logiciel Windows (`LogicielStock.exe`, dans sa propre fenêtre) pour suivre les
+Mac reçus en palette et leurs pièces détachées, avec un **téléphone Zebra** pour
+scanner, une **imprimante d'étiquettes** QR code / code-barres, la **mise en
+vente sur eBay** en quelques secondes et le **suivi des ventes eBay** (la pièce
+vendue sort du stock toute seule, avec le bac où aller la chercher).
 
 But : retrouver l'origine de chaque pièce sans saisir deux fois la même
 information. On scanne l'écran `P-000125` : le logiciel retrouve le Mac
@@ -18,7 +19,8 @@ LOT-001 (palette) → MAC-045 (ordinateur) → P-000125 (pièce) → BAC-ECR-01 
 ```
  ┌──────────────────────────── PC Windows ────────────────────────────┐
  │  LogicielStock.exe  =  base de données + écrans du logiciel         │
- │  (ouvert dans le navigateur du PC : http://localhost:8765)          │
+ │  (dans sa propre fenêtre, comme EBAY MANAGER) ⇄ eBay (annonces,     │
+ │   ventes)                                                           │
  └──────────────┬───────────────────────────────┬─────────────────────┘
                 │ Wi-Fi                          │ USB ou réseau
    ┌────────────┴────────────┐       ┌──────────┴───────────┐
@@ -59,9 +61,13 @@ Chaque action est notée dans l'historique avec le prénom de l'opérateur.
 
 1. Téléchargez `LogicielStock.exe` (voir « Récupérer l'exe » plus bas) et
    placez-le dans un dossier à vous, par exemple `C:\LogicielStock\`.
-2. Double-cliquez dessus. Une fenêtre noire s'ouvre (le moteur du logiciel)
-   puis le navigateur affiche le tableau de bord.
-   **Laissez la fenêtre noire ouverte** ; la fermer arrête le logiciel.
+2. Double-cliquez dessus : la fenêtre **Stock Mac** s'ouvre (pas de navigateur,
+   pas de fenêtre noire). Tant qu'elle est ouverte, le téléphone Zebra peut se
+   connecter et les ventes eBay arrivent ; la fermer arrête le logiciel (il
+   demande confirmation). Relancer l'exe quand il est déjà ouvert ramène
+   simplement sa fenêtre devant.
+   La fenêtre utilise *Microsoft Edge WebView2*, déjà présent sur Windows 10 et 11.
+   S'il manquait, le logiciel le dit et s'ouvre dans le navigateur à la place.
 3. La première fois, Windows demande d'autoriser l'accès au réseau : cochez
    **Réseaux privés** et acceptez. Sans cela, le téléphone ne pourra pas se connecter.
    Si la fenêtre n'est pas apparue, ouvrez « Invite de commandes » **en
@@ -151,17 +157,24 @@ lecteur le lit, et toutes les informations restent dans le logiciel.
 
 ### Connecter le compte (une seule fois)
 
-Dans **Paramètres → eBay** :
+**Si EBAY MANAGER est configuré sur ce PC, il n'y a rien à faire** : au premier
+démarrage, le logiciel reprend tout seul le Client ID, le Client Secret, le
+RuName, la connexion au compte et les politiques de vente d'EBAY MANAGER (même
+session Windows). Pas besoin de retourner sur developer.ebay.com. Le bouton
+**Paramètres → eBay → Reprendre les réglages d'EBAY MANAGER** fait la même chose
+à la demande. EBAY MANAGER n'est jamais modifié ; les deux logiciels utilisent le
+même compte eBay en même temps sans se gêner.
+
+Sinon, dans **Paramètres → eBay** :
 
 1. **Identifiants de l'application** : Client ID (App ID), Client Secret
    (Cert ID) et RuName. Ce sont **les mêmes que dans EBAY MANAGER**
    (Paramètres → eBay) ; sinon, sur developer.ebay.com → *Application Keys*
    (Production). Le secret est chiffré avec la session Windows et n'est jamais réaffiché.
-2. **Connecter mon compte eBay** : la page d'autorisation eBay s'ouvre ;
-   connectez-vous et acceptez. eBay affiche ensuite une page (souvent vide ou
-   « Vous avez accordé l'accès ») : **copiez son adresse** (Ctrl+L puis Ctrl+C)
-   et revenez au logiciel. Le code est détecté tout seul dans le
-   presse-papiers ; sinon collez l'adresse dans le champ et validez.
+2. **Connecter mon compte eBay** : une petite fenêtre eBay s'ouvre ;
+   connectez-vous et acceptez. **C'est tout** : comme EBAY MANAGER, le logiciel
+   intercepte le retour d'eBay et se connecte seul. (Dans un navigateur, avec
+   `--navigateur`, il faut copier l'adresse de la page eBay finale et la coller.)
 3. Le logiciel relit vos **politiques de vente** (livraison, paiement, retour)
    et votre **emplacement d'expédition**. S'il n'y en a qu'un de chaque, il
    est choisi d'office ; sinon choisissez-les. Sans emplacement, créez-le
@@ -205,6 +218,33 @@ photos hébergées par eBay, place de marché EBAY_FR) : EAN « Non applicable �
 jamais de MPN dans la fiche produit, reprise d'une offre déjà existante au lieu
 d'un doublon.
 
+### Annonces déjà sur eBay et ventes
+
+Le logiciel **voit tout ce qui est sur eBay**, y compris les annonces faites
+avant lui (par EBAY MANAGER ou sur le site eBay) :
+
+- **Annonces eBay → Sur eBay** : toutes les annonces en ligne du compte
+  (photo, titre, prix, quantité, lien), avec recherche. Une annonce dont le SKU
+  est un code de pièce (`P-000125`, ce que fait ce logiciel) est **reliée** à la
+  pièce automatiquement ; pour les autres, scannez ou tapez le code de la pièce
+  dans « Relier ». Relues toutes les 6 heures (quota eBay) ou avec
+  **Synchroniser avec eBay**.
+- **Ventes eBay** (menu) : les commandes des 90 derniers jours puis les
+  nouvelles, relues **toutes les 3 minutes**. Une vente d'une pièce reliée la
+  **sort du stock automatiquement** (statut *Vendue*, historique « eBay ») et
+  indique **le bac et l'étagère où aller la chercher**. Une alerte « Vendu sur
+  eBay » apparaît dans le logiciel.
+  - *À expédier* : ce qu'il reste à envoyer (passe en *Expédiée* dès que c'est
+    fait sur eBay).
+  - *À vérifier* : vente d'une annonce non reliée (reliez-la à sa pièce), ou
+    vente **annulée** : la pièce n'est jamais remise en stock toute seule,
+    cliquez sur « Remettre en stock » une fois l'objet retrouvé.
+- Le tableau de bord et la fiche de chaque pièce affichent aussi la vente
+  (date, acheteur, montant, à expédier ou expédiée).
+
+Le logiciel lit les annonces et les ventes, il ne modifie ni ne termine aucune
+annonce faite ailleurs.
+
 ## Récupérer l'exe
 
 L'exe est fabriqué automatiquement par GitHub à chaque modification
@@ -218,34 +258,37 @@ Python 3.11 ou plus récent.
 
 ```bash
 pip install -r requirements.txt pytest
-python lancer.py            # démarre sur http://localhost:8765
-python -m pytest -q         # tests
+python lancer.py --navigateur   # http://localhost:8765 (la fenêtre n'existe que sous Windows)
+python -m pytest -q             # tests
 ```
 
 Fabriquer l'exe à la main sous Windows :
 
 ```bash
 pip install pyinstaller
-pyinstaller --noconfirm --onefile --console --name LogicielStock --add-data "stock/templates;stock/templates" --add-data "stock/static;stock/static" --add-data "stock/schema.sql;stock" --hidden-import win32print --hidden-import win32crypt lancer.py
+pyinstaller --noconfirm --onefile --windowed --name LogicielStock --icon stock/static/logiciel.ico --add-data "stock/templates;stock/templates" --add-data "stock/static;stock/static" --add-data "stock/schema.sql;stock" --hidden-import win32print --hidden-import win32crypt --hidden-import clr --collect-all pythonnet --collect-all clr_loader --hidden-import webview.platforms.edgechromium lancer.py
 ```
 
 Organisation du code :
 
 | Fichier | Rôle |
 |---|---|
-| `lancer.py` | Point d'entrée de l'exe : démarre le serveur et ouvre le navigateur |
+| `lancer.py` | Point d'entrée de l'exe : démarre le serveur et ouvre la fenêtre |
+| `stock/bureau.py` | Fenêtre Windows (pywebview + WebView2), connexion eBay sans copier-coller, instance unique |
 | `stock/schema.sql` | Tables : lots, macs, tests, pièces, bacs, historique, photos, annonces |
 | `stock/services.py` | Règles métier (création des codes, diagnostic, démontage, rangement, scans) |
 | `stock/web.py` | Pages du PC et API de la page Scanner |
 | `stock/web_ebay.py` | Photos, Paramètres → eBay, annonces eBay |
 | `stock/zebra.py` | Réseau local uniquement, signal « Connecté au PC » du téléphone |
-| `stock/ebay/` | Connexion OAuth (`compte.py`), appels eBay (`client.py`, `api.py`), annonces (`annonces.py`), secrets chiffrés (`coffre.py`) |
+| `stock/ebay/` | Connexion OAuth (`compte.py`), appels eBay (`client.py`, `api.py`), annonces (`annonces.py`), annonces existantes et ventes (`synchro.py`), reprise d'EBAY MANAGER (`ebay_manager.py`), secrets chiffrés (`coffre.py`) |
 | `stock/icones.py` | Icônes du logiciel (SVG) |
 | `stock/etiquettes.py` | Mise en page des étiquettes en ZPL (Zebra) et en HTML |
 | `stock/impression.py` | Envoi à l'imprimante (réseau port 9100 ou Windows en RAW) |
 | `stock/templates/`, `stock/static/` | Écrans ; polices Instrument Sans et JetBrains Mono incluses (licence OFL) pour fonctionner sans Internet |
 
-Options de l'exe : `--port 8765` pour changer de port, `--sans-navigateur`.
+Options de l'exe : `--port 8765` pour changer de port, `--navigateur` (ouvrir
+dans le navigateur au lieu de la fenêtre), `--serveur` (serveur seul, sans
+fenêtre). Sans console, les messages vont dans `donnees\journal.txt`.
 Variable `STOCK_DONNEES` pour placer les données ailleurs (par ex. un dossier sauvegardé).
 
 ## Limites de ce prototype
@@ -257,7 +300,8 @@ catégories ») :
 - le PC qui lance l'exe est le seul « serveur » : il doit rester allumé ;
 - l'impression ZPL directe n'a pas encore été essayée sur votre imprimante : faites
   l'étiquette de test et ajustez le format avant de lancer la production ;
-- la publication eBay a été vérifiée contre un faux serveur eBay (tests
-  automatiques), pas encore sur votre compte : publiez une première pièce et
-  vérifiez l'annonce avant d'en lancer beaucoup ;
+- la publication eBay, l'import des annonces et la lecture des ventes ont été
+  vérifiés contre un faux serveur eBay (tests automatiques), pas encore sur votre
+  compte : publiez une première pièce et vérifiez l'annonce avant d'en lancer
+  beaucoup, et contrôlez les premières ventes dans « Ventes eBay » ;
 - un seul exemplaire par annonce (chaque pièce a son propre code et ses photos).

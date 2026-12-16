@@ -7,10 +7,10 @@ from pathlib import Path
 from flask import abort, current_app, flash, jsonify, redirect, render_template, request, send_from_directory, url_for
 
 from . import services
-from .ebay import annonces, api, compte
+from .ebay import annonces, api, compte, ebay_manager, synchro
 from .ebay.client import ErreurEbay
 from .services import ErreurMetier
-from .web import bp, conn, ecrire, operateur
+from .web import bp, conn, ecrire, operateur, retour_sur
 
 TAILLE_MAX_PHOTO = 15 * 1024 * 1024
 
@@ -119,6 +119,7 @@ def parametres_ebay():
         politiques=compte.json_cache(r, "ebay_politiques_cache", {}),
         emplacements=compte.json_cache(r, "ebay_emplacements_cache", []),
         secret_enregistre=bool(r.get("ebay_client_secret")),
+        ebay_manager_dispo=ebay_manager.disponible(), synchro=synchro.etat(conn()),
     )
 
 
@@ -131,6 +132,13 @@ def ebay_connexion():
         return redirect(url_for("stock.parametres_ebay"))
 
 
+def lancer_synchro(annonces_aussi: bool = True) -> bool:
+    """Synchronisation eBay en arrière-plan (pas pendant les tests automatiques)."""
+    if current_app.config.get("TESTING"):
+        return False
+    return synchro.lancer_en_arriere_plan(current_app.config["CHEMIN_DB"], annonces=annonces_aussi)
+
+
 @bp.route("/ebay/code", methods=["POST"])
 def ebay_code():
     c = conn()
@@ -141,14 +149,58 @@ def ebay_code():
         c.rollback()
         flash(str(exc), "erreur")
         return redirect(url_for("stock.parametres_ebay"))
-    flash(f"Compte eBay connecté{' : ' + pseudo if pseudo else ''}.", "ok")
+    flash(f"Compte eBay connecté{' : ' + pseudo if pseudo else ''}. Vos annonces et ventes arrivent.", "ok")
     try:
         compte.actualiser(c)
         c.commit()
     except ErreurEbay as exc:
         c.rollback()
         flash(f"Connexion réussie, mais lecture des politiques impossible : {exc}", "erreur")
+    lancer_synchro()
     return redirect(url_for("stock.parametres_ebay"))
+
+
+@bp.route("/ebay/reprendre", methods=["POST"])
+def ebay_reprendre():
+    """Reprend Client ID, Client Secret, RuName, connexion et politiques d'EBAY MANAGER."""
+    c = conn()
+    try:
+        repris = ebay_manager.importer(c)
+        c.commit()
+    except ErreurEbay as exc:
+        c.rollback()
+        flash(str(exc), "erreur")
+        return redirect(url_for("stock.parametres_ebay"))
+    if not repris["jeton"]:
+        flash("Identifiants repris d'EBAY MANAGER. Cliquez maintenant sur « Connecter mon compte eBay ».", "ok")
+        return redirect(url_for("stock.parametres_ebay"))
+    try:
+        pseudo = ebay_manager.verifier_connexion(c)
+        c.commit()
+    except ErreurEbay as exc:
+        c.rollback()
+        flash(f"Identifiants repris d'EBAY MANAGER, mais la connexion n'a pas pu être vérifiée : {exc} "
+              "Cliquez sur « Connecter mon compte eBay » si le problème continue.", "info")
+        return redirect(url_for("stock.parametres_ebay"))
+    flash(f"Réglages repris d'EBAY MANAGER : compte eBay connecté{' (' + pseudo + ')' if pseudo else ''}, "
+          "aucune saisie nécessaire. Vos annonces et ventes arrivent.", "ok")
+    lancer_synchro()
+    return redirect(url_for("stock.parametres_ebay"))
+
+
+@bp.route("/ebay/synchroniser", methods=["POST"])
+def ebay_synchroniser():
+    if not compte.connecte(compte.reglages(conn())):
+        flash("Connectez d'abord le compte eBay (Paramètres → eBay).", "erreur")
+    elif current_app.config.get("TESTING"):
+        resultat = synchro.synchroniser(current_app.config["CHEMIN_DB"])
+        flash("Synchronisation terminée." if resultat["ok"] else resultat["message"],
+              "ok" if resultat["ok"] else "erreur")
+    elif lancer_synchro(annonces_aussi=request.form.get("annonces", "1") == "1"):
+        flash("Synchronisation avec eBay lancée : la page se mettra à jour toute seule.", "info")
+    else:
+        flash("Une synchronisation est déjà en cours.", "info")
+    return redirect(retour_sur(url_for("stock.ebay_annonces", onglet="sur_ebay")))
 
 
 @bp.route("/ebay/deconnexion", methods=["POST"])
@@ -194,9 +246,29 @@ ONGLETS = {
     "a_vendre": ("À mettre en vente", "p.statut = 'en_stock' AND a.id IS NULL"),
     "brouillons": ("Brouillons", "a.statut = 'brouillon'"),
     "erreurs": ("Erreurs", "a.statut = 'erreur'"),
-    "en_ligne": ("En ligne", "a.statut = 'publiee'"),
-    "retirees": ("Retirées", "a.statut = 'terminee'"),
+    "sur_ebay": ("Sur eBay", None),
+    "terminees": ("Vendues / retirées", "a.statut IN ('terminee', 'vendue')"),
 }
+PAR_PAGE = 100
+
+
+def _annonces_sur_ebay(c, q: str, filtre: str, page: int):
+    conditions, params = ["e.statut = 'en_ligne'"], []
+    if q:
+        conditions.append("(e.titre LIKE ? OR e.sku LIKE ? OR e.item_id LIKE ? OR p.code LIKE ?)")
+        params += [f"%{q}%"] * 4
+    if filtre == "reliees":
+        conditions.append("e.piece_id IS NOT NULL")
+    elif filtre == "non_reliees":
+        conditions.append("e.piece_id IS NULL")
+    where = " WHERE " + " AND ".join(conditions)
+    base = " FROM ebay_annonces e LEFT JOIN pieces p ON p.id = e.piece_id LEFT JOIN bacs b ON b.id = p.bac_id"
+    total = c.execute("SELECT COUNT(*)" + base + where, params).fetchone()[0]
+    lignes = c.execute(
+        "SELECT e.*, p.code AS piece_code, p.statut AS piece_statut, b.code AS bac_code, b.emplacement" + base + where
+        + " ORDER BY COALESCE(e.mise_en_ligne_le, e.maj_le) DESC LIMIT ? OFFSET ?",
+        params + [PAR_PAGE, (page - 1) * PAR_PAGE]).fetchall()
+    return lignes, total
 
 
 @bp.route("/ebay")
@@ -207,7 +279,18 @@ def ebay_annonces():
     c = conn()
     base = (" FROM pieces p JOIN categories c ON c.id = p.categorie_id JOIN macs m ON m.id = p.mac_id"
             " LEFT JOIN annonces a ON a.piece_id = p.id")
-    comptes = {k: c.execute("SELECT COUNT(*)" + base + " WHERE " + cond).fetchone()[0] for k, (_, cond) in ONGLETS.items()}
+    comptes = {k: c.execute("SELECT COUNT(*)" + base + " WHERE " + cond).fetchone()[0]
+               for k, (_, cond) in ONGLETS.items() if cond}
+    comptes["sur_ebay"] = c.execute("SELECT COUNT(*) FROM ebay_annonces WHERE statut = 'en_ligne'").fetchone()[0]
+    r = compte.reglages(c)
+    contexte = dict(onglet=onglet, onglets=ONGLETS, comptes=comptes, etat_ebay=compte.etat(c),
+                    env=r["ebay_environnement"], url_annonce=annonces.url_annonce, synchro=synchro.etat(c))
+    if onglet == "sur_ebay":
+        q, filtre = request.args.get("q", "").strip(), request.args.get("filtre", "")
+        page = max(1, request.args.get("page", 1, type=int))
+        lignes, total = _annonces_sur_ebay(c, q, filtre, page)
+        return render_template("ebay_annonces.html", lignes=lignes, total=total, q=q, filtre=filtre, page=page,
+                               pages=max(1, -(-total // PAR_PAGE)), **contexte)
     lignes = c.execute(
         "SELECT p.code, p.description, p.test_avant_demontage, p.statut, c.nom AS categorie, m.modele,"
         " a.titre, a.prix, a.statut AS annonce_statut, a.annonce_id, a.erreur, a.maj_le,"
@@ -215,11 +298,72 @@ def ebay_annonces():
         " (SELECT id FROM photos ph WHERE ph.piece_id = p.id ORDER BY ordre, id LIMIT 1) AS photo_id"
         + base + " WHERE " + ONGLETS[onglet][1] + " ORDER BY COALESCE(a.maj_le, p.cree_le) DESC LIMIT 500"
     ).fetchall()
+    return render_template("ebay_annonces.html", lignes=lignes, **contexte)
+
+
+@bp.route("/ebay/annonces/<item_id>/relier", methods=["POST"])
+def ebay_annonce_relier(item_id):
+    ecrire(lambda c: synchro.relier_annonce(c, operateur(), item_id, request.form.get("code", "")),
+           f"Annonce {item_id} reliée à la pièce {request.form.get('code', '').strip().upper()}.")
+    return redirect(retour_sur(url_for("stock.ebay_annonces", onglet="sur_ebay")))
+
+
+# --------------------------------------------------------------------------
+# Ventes
+# --------------------------------------------------------------------------
+
+ONGLETS_VENTES = {
+    "a_expedier": ("À expédier", "v.statut_envoi = 'a_expedier' AND v.annulee = 0"),
+    "a_verifier": ("À vérifier", "(v.piece_id IS NULL AND v.annulee = 0 AND v.statut_envoi = 'a_expedier')"
+                                 " OR (v.annulee = 1 AND v.sortie_auto = 1 AND p.statut = 'vendue')"),
+    "toutes": ("Toutes", "1 = 1"),
+}
+
+
+@bp.route("/ventes")
+def ventes():
+    onglet = request.args.get("onglet", "a_expedier")
+    if onglet not in ONGLETS_VENTES:
+        onglet = "a_expedier"
+    c = conn()
+    base = " FROM ebay_ventes v LEFT JOIN pieces p ON p.id = v.piece_id LEFT JOIN ebay_annonces e ON e.item_id = v.item_id"
+    comptes = {k: c.execute("SELECT COUNT(*)" + base + " WHERE " + cond).fetchone()[0]
+               for k, (_, cond) in ONGLETS_VENTES.items()}
+    lignes = c.execute(
+        "SELECT v.*, p.code AS piece_code, p.statut AS piece_statut, e.photo, e.url,"
+        " (SELECT id FROM photos ph WHERE ph.piece_id = v.piece_id ORDER BY ordre, id LIMIT 1) AS photo_id"
+        + base + " WHERE " + ONGLETS_VENTES[onglet][1] + " ORDER BY v.vendue_le DESC LIMIT 500"
+    ).fetchall()
+    synchro.marquer_vues(c)
+    c.commit()
     r = compte.reglages(c)
-    return render_template(
-        "ebay_annonces.html", onglet=onglet, onglets=ONGLETS, comptes=comptes, lignes=lignes,
-        etat_ebay=compte.etat(c), env=r["ebay_environnement"], url_annonce=annonces.url_annonce,
-    )
+    return render_template("ventes.html", onglet=onglet, onglets=ONGLETS_VENTES, comptes=comptes, lignes=lignes,
+                           etat_ebay=compte.etat(c), synchro=synchro.etat(c), env=r["ebay_environnement"])
+
+
+@bp.route("/ventes/<commande_id>/<ligne_id>/relier", methods=["POST"])
+def vente_relier(commande_id, ligne_id):
+    code = request.form.get("code", "").strip().upper()
+    ecrire(lambda c: synchro.relier_vente(c, operateur(), commande_id, ligne_id, code),
+           f"Vente reliée à {code} : la pièce est sortie du stock.")
+    return redirect(retour_sur(url_for("stock.ventes")))
+
+
+@bp.route("/ventes/<commande_id>/<ligne_id>/remettre", methods=["POST"])
+def vente_remettre(commande_id, ligne_id):
+    ecrire(lambda c: synchro.remettre_apres_annulation(c, operateur(), commande_id, ligne_id),
+           lambda code: f"{code} remise en stock : rangez-la dans un bac.")
+    return redirect(retour_sur(url_for("stock.ventes", onglet="a_verifier")))
+
+
+@bp.route("/api/ventes/vues", methods=["POST"])
+def api_ventes_vues():
+    donnees = request.get_json(silent=True) or {}
+    cles = [(str(x.get("commande_id")), str(x.get("ligne_id"))) for x in donnees.get("ventes") or [] if isinstance(x, dict)]
+    c = conn()
+    synchro.marquer_vues(c, cles)
+    c.commit()
+    return jsonify({"ok": True})
 
 
 @bp.route("/ebay/publier-lot", methods=["POST"])

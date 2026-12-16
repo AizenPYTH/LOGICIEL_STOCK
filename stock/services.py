@@ -500,7 +500,10 @@ def statistiques(conn) -> dict:
         "en_stock": un("SELECT COUNT(*) FROM pieces WHERE statut = 'en_stock'"),
         "a_ranger": un("SELECT COUNT(*) FROM pieces WHERE statut = 'en_stock' AND bac_id IS NULL"),
         "bacs": un("SELECT COUNT(*) FROM bacs"),
-        "ebay_en_ligne": un("SELECT COUNT(*) FROM annonces WHERE statut = 'publiee'"),
+        "ebay_en_ligne": un("SELECT COUNT(*) FROM ebay_annonces WHERE statut = 'en_ligne'") + un(
+            "SELECT COUNT(*) FROM annonces a WHERE a.statut = 'publiee'"
+            " AND NOT EXISTS (SELECT 1 FROM ebay_annonces e WHERE e.item_id = a.annonce_id)"),
+        "ventes_a_expedier": un("SELECT COUNT(*) FROM ebay_ventes WHERE statut_envoi = 'a_expedier' AND annulee = 0"),
         "ebay_brouillons": un("SELECT COUNT(*) FROM annonces WHERE statut IN ('brouillon', 'erreur')"),
         "ebay_a_vendre": un(
             "SELECT COUNT(*) FROM pieces p LEFT JOIN annonces a ON a.piece_id = p.id"

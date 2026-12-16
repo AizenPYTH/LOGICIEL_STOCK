@@ -44,6 +44,11 @@ REGLAGES_PAR_DEFAUT = {
     "ebay_etat_non_teste": "FOR_PARTS_OR_NOT_WORKING",
     "ebay_pied_description": "Pièce d'origine démontée dans notre atelier, contrôlée et emballée avec soin. "
                              "Expédition rapide et suivie.",
+    "ebay_repris_le": "",               # réglages repris d'EBAY MANAGER le…
+    "ebay_synchro_annonces_le": "",     # dernière relecture complète des annonces (horodatage)
+    "ebay_synchro_ventes_le": "",       # dernière relecture des ventes (horodatage)
+    "ebay_synchro_ventes_depuis": "",   # date ISO eBay à partir de laquelle relire les commandes
+    "ebay_synchro_erreur": "",
 }
 
 # Libellés des états eBay (Inventory API) ; id = identifiant « Trading » (1000…).

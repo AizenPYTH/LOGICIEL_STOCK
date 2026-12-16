@@ -4,13 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0a0b0d">
+  <link rel="icon" href="{{ url_for('static', filename='logiciel.png') }}">
   <title>{% block titre %}Stock Mac{% endblock %} — Stock Mac</title>
   <link rel="preload" href="{{ url_for('static', filename='polices/instrument-sans-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="{{ url_for('static', filename='polices/jetbrains-mono-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ version }}">
   {% block tete %}{% endblock %}
 </head>
-<body>
+<body{{ " data-bureau" if bureau }}>
 {% set page = request.endpoint or '' %}
 {% macro lien(endpoint, actifs, texte, ico, num=None, compte=None, chaud=False, args={}) -%}
   <a href="{{ url_for(endpoint, **args) }}" class="rail-lien {{ 'actif' if page in actifs }}" {% if page in actifs %}aria-current="page"{% endif %}>
@@ -37,13 +38,14 @@
       {{ lien('stock.bacs', ('stock.bacs', 'stock.bac'), 'Bacs & stock', 'bac', 5) }}
       <div class="rail-section label">Vente</div>
       {{ lien('stock.ebay_annonces', ('stock.ebay_annonces', 'stock.piece_ebay'), 'Annonces eBay', 'ebay', None, nav.ebay_en_ligne) }}
+      {{ lien('stock.ventes', ('stock.ventes',), 'Ventes eBay', 'euro', None, nav.ventes_a_expedier, True) }}
       <div class="rail-section label">Système</div>
       {{ lien('stock.historique', ('stock.historique',), 'Historique', 'historique') }}
       {{ lien('stock.parametres', ('stock.parametres', 'stock.parametres_ebay', 'stock.parametres_zebra'), 'Paramètres', 'reglages') }}
     </nav>
     <div class="rail-pied" id="etat-systeme" data-url="{{ url_for('stock.api_etat') }}">
       <a class="statut-ligne" href="{{ url_for('stock.parametres_ebay') }}" style="text-decoration:none">
-        <i class="point {{ 'ok' if etat.ebay.connecte else ('attente' if etat.ebay.configure else '') }}" data-point="ebay"></i>eBay
+        <i class="point {{ etat.ebay.classe }}" data-point="ebay"></i>eBay
         <span data-texte="ebay">{{ etat.ebay.texte }}</span></a>
       <a class="statut-ligne" href="{{ url_for('stock.parametres') }}" style="text-decoration:none">
         <i class="point {{ etat.imprimante.classe }}" data-point="imprimante"></i>Imprimante

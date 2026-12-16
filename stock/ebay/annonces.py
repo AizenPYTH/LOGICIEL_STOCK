@@ -19,7 +19,8 @@ from ..services import ErreurMetier, journaliser, maintenant
 from . import api, compte
 from .client import ErreurEbay
 
-STATUTS_ANNONCE = {"brouillon": "Brouillon", "publiee": "En ligne", "erreur": "Erreur", "terminee": "Retirée"}
+STATUTS_ANNONCE = {"brouillon": "Brouillon", "publiee": "En ligne", "erreur": "Erreur", "terminee": "Retirée",
+                   "vendue": "Vendue"}
 
 # Catégories eBay.fr par défaut, relevées sur eBay.fr pour des pièces de MacBook.
 CATEGORIES_EBAY_PAR_DEFAUT = {
@@ -405,6 +406,9 @@ def publier(conn, operateur, p, dossier_photos: Path) -> dict:
     )
     journaliser(conn, operateur, p["code"], "Annonce eBay mise à jour" if resultat["deja"] else "Mise en vente eBay",
                 f"annonce {resultat['annonce_id']} — {float(a['prix']):.2f} €".replace(".", ","))
+    from . import synchro
+
+    synchro.noter_publication(conn, p, a, resultat, urls[0] if urls else None, env)
     resultat["url"] = url_annonce(resultat["annonce_id"], env)
     return resultat
 
@@ -416,4 +420,6 @@ def retirer(conn, operateur, p) -> None:
     r = compte.reglages(conn)
     api.retirer(r["ebay_environnement"], compte.jeton_utilisateur(conn), ligne["offre_id"])
     conn.execute("UPDATE annonces SET statut = 'terminee', maj_le = ? WHERE piece_id = ?", (maintenant(), p["id"]))
+    conn.execute("UPDATE ebay_annonces SET statut = 'terminee', maj_le = ? WHERE item_id = ?",
+                 (maintenant(), ligne["annonce_id"]))
     journaliser(conn, operateur, p["code"], "Annonce eBay retirée", ligne["annonce_id"])

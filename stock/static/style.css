@@ -589,3 +589,44 @@ ol.etapes strong { color: var(--texte); font-weight: 500; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
 }
+
+/* ======================================================================
+   Ventes eBay, synchronisation, alertes
+   ====================================================================== */
+.panneau-accent { border-color: rgba(212, 148, 10, .45); background: linear-gradient(180deg, rgba(212, 148, 10, .07), transparent 70%), var(--surface); }
+.mini-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+.mini-kpis a { display: block; padding: 10px 12px; border: 1px solid var(--trait-fin); border-radius: var(--r); background: var(--creux); text-decoration: none; color: var(--texte-2); }
+.mini-kpis a:hover { border-color: var(--trait); color: var(--texte); }
+.mini-kpis strong { display: block; font-family: var(--mono); font-size: 20px; font-weight: 600; color: var(--texte); }
+.mini-kpis strong.chaud { color: var(--marque); }
+.mini-kpis span { font-size: 11.5px; }
+.liste-ventes { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 1px; }
+.liste-ventes li { display: grid; grid-template-columns: 74px minmax(0, 1fr) auto auto; gap: 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--filet); font-size: 12.5px; }
+.liste-ventes .quand { font-family: var(--mono); font-size: 11px; color: var(--texte-3); }
+.liste-ventes .quoi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.liste-ventes .ou { color: var(--texte-2); font-size: 12px; white-space: nowrap; }
+.barre-synchro { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: -4px 0 14px; color: var(--texte-3); font-size: 12px; }
+.barre-synchro form { margin: 0; }
+.barre-synchro .erreur { color: #f07a7a; }
+.vignette { width: 44px; height: 44px; object-fit: cover; border-radius: 4px; border: 1px solid var(--trait); display: block; background: var(--creux); }
+.vignette.vide { display: grid; place-items: center; color: var(--texte-3); border-style: dashed; }
+.prendre { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 4px; background: var(--marque-tres-douce); border: 1px solid rgba(212, 148, 10, .35); color: #f0c56a; font-family: var(--mono); font-size: 12px; white-space: nowrap; }
+.prendre .ico { width: 13px; height: 13px; }
+.relier { display: flex; gap: 6px; align-items: center; }
+.relier input[type=text] { width: 118px; height: 28px; font-size: 12px; font-family: var(--mono); }
+.relier button { height: 28px; }
+.filtres { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.filtres input[type=search] { width: 280px; }
+.filtres select { width: auto; }
+.pagination { display: flex; gap: 6px; justify-content: flex-end; align-items: center; margin-top: 12px; font-size: 12px; color: var(--texte-3); }
+.toasts { position: fixed; right: 18px; bottom: 18px; z-index: 60; display: grid; gap: 8px; width: min(380px, calc(100vw - 36px)); }
+.toast {
+  background: var(--surface-2); border: 1px solid rgba(212, 148, 10, .5); border-left: 3px solid var(--marque); border-radius: var(--r-panneau);
+  padding: 12px 14px; color: var(--texte); font-size: 13px; animation: entree .28s var(--courbe) both; cursor: pointer;
+}
+.toast strong { display: block; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--marque); margin-bottom: 3px; }
+.toast .sous { display: block; color: var(--texte-2); font-size: 12px; margin-top: 4px; }
+
+/* Bouton en attente (fenêtre eBay ouverte depuis le logiciel) */
+.bouton.occupe, button.occupe { opacity: .75; cursor: progress; pointer-events: none; }
+.bouton.occupe svg { animation: tourne 1.2s linear infinite; }

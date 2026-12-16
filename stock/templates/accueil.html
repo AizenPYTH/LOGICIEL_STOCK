@@ -66,13 +66,27 @@
     </section>
     <section class="panneau">
       <div class="panneau-tete"><h2>{{ icone('ebay') }}eBay</h2>
-        <span class="statut-ligne"><i class="point {{ 'ok' if etat.ebay.connecte else ('attente' if etat.ebay.configure else '') }}"></i><span>{{ etat.ebay.texte }}</span></span></div>
+        <span class="statut-ligne"><i class="point {{ etat.ebay.classe }}"></i><span>{{ etat.ebay.texte }}</span></span></div>
       <div class="panneau-corps">
         {% if etat.ebay.connecte %}
-          <p class="doux">{{ stats.ebay_a_vendre }} pièce{{ 's' if stats.ebay_a_vendre != 1 }} en stock sans annonce, {{ stats.ebay_brouillons }} brouillon{{ 's' if stats.ebay_brouillons != 1 }}.</p>
-          <a class="bouton" href="{{ url_for('stock.ebay_annonces') }}">{{ icone('ebay') }}Mettre des pièces en vente</a>
+          <div class="mini-kpis">
+            <a href="{{ url_for('stock.ventes') }}"><strong class="{{ 'chaud' if etat.synchro.a_expedier }}">{{ etat.synchro.a_expedier }}</strong><span>vente{{ 's' if etat.synchro.a_expedier != 1 }} à expédier</span></a>
+            <a href="{{ url_for('stock.ebay_annonces', onglet='sur_ebay') }}"><strong>{{ etat.synchro.sur_ebay }}</strong><span>annonces sur eBay</span></a>
+            <a href="{{ url_for('stock.ebay_annonces') }}"><strong>{{ stats.ebay_a_vendre }}</strong><span>à mettre en vente</span></a>
+          </div>
+          {% if dernieres_ventes %}
+          <ul class="liste-ventes">
+            {% for v in dernieres_ventes %}
+            <li><span class="quand">{{ v.vendue_le[8:10] }}/{{ v.vendue_le[5:7] }} {{ v.vendue_le[11:16] }}</span>
+              <span class="quoi">{{ v.titre }}</span>
+              <span class="ou">{% if v.piece_code %}<span class="code">{{ v.piece_code }}</span>{% if v.bac_code %} · {{ v.bac_code }}{% endif %}{% else %}<span class="muet">non reliée</span>{% endif %}</span>
+              <span class="combien code">{{ (v.montant or '')|replace('.', ',') }}{% if v.montant %} €{% endif %}</span></li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+          <p class="aide">Synchronisé {{ etat.synchro.ventes_le }}{% if etat.synchro.erreur %} — <span style="color:#f07a7a">{{ etat.synchro.erreur }}</span>{% endif %}</p>
         {% else %}
-          <p class="doux">Connectez votre compte eBay pour publier une pièce en quelques secondes : titre, état, photos et origine déjà remplis.</p>
+          <p class="doux">Connectez votre compte eBay : vos annonces et vos ventes arrivent dans le logiciel, et une pièce vendue sort seule du stock.</p>
           <a class="bouton" href="{{ url_for('stock.parametres_ebay') }}">{{ icone('lien') }}Connecter eBay</a>
         {% endif %}
       </div>

@@ -1,57 +1,111 @@
 """Point d'entrée du logiciel (c'est ce fichier qui devient LogicielStock.exe).
 
-Démarre le serveur sur le PC, ouvre le navigateur, et affiche l'adresse à
-saisir sur le téléphone Zebra. Fermer cette fenêtre arrête le logiciel.
+Double-clic : Stock Mac s'ouvre dans sa propre fenêtre, comme une application
+Windows. Le serveur tourne derrière pour le téléphone Zebra et la synchronisation
+eBay. Fermer la fenêtre arrête le logiciel.
+
+Options (pour le dépannage) :
+  --navigateur   ouvre le logiciel dans le navigateur au lieu de la fenêtre
+  --serveur      serveur seul, sans fenêtre (le téléphone Zebra fonctionne)
+  --port N       autre port réseau que 8765
 """
 
 import argparse
+import json
 import sys
 import threading
-import time
+import traceback
 import webbrowser
+from pathlib import Path
 
-from stock import __version__, create_app
+from stock import __version__, bureau, create_app
 from stock.config import PORT_PAR_DEFAUT, dossier_donnees
 from stock.reseau import adresses_locales, port_occupe
 
 
+def afficher_adresses(port: int, dossier) -> None:
+    print("=" * 64)
+    print(f"  STOCK MAC — version {__version__}")
+    print("=" * 64)
+    print(f"  Sur ce PC          : http://localhost:{port}")
+    for ip in adresses_locales():
+        print(f"  Téléphone Zebra    : http://{ip}:{port}/scan")
+    print(f"  Données            : {dossier}")
+    print("=" * 64)
+
+
+def dans_le_navigateur(adresse: str, raison: str | None = None) -> None:
+    webbrowser.open(adresse)
+    texte = "Stock Mac est ouvert dans votre navigateur.\n\n"
+    if raison:
+        texte = (f"La fenêtre du logiciel n'a pas pu s'ouvrir : {raison}\n\n"
+                 "Stock Mac s'ouvre donc dans votre navigateur. Pour avoir la fenêtre, installez "
+                 "« Microsoft Edge WebView2 Runtime » (gratuit, site de Microsoft).\n\n")
+    if sys.platform == "win32":
+        bureau.message(texte + "Laissez ce message ouvert : cliquer sur OK ferme le logiciel "
+                               "(le téléphone Zebra ne pourra plus se connecter).")
+    else:
+        print(texte + "Ctrl+C pour fermer le logiciel.")
+        threading.Event().wait()
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Logiciel de gestion des Mac et pièces détachées")
+    parser = argparse.ArgumentParser(description="Stock Mac — gestion des Mac et pièces détachées")
     parser.add_argument("--port", type=int, default=PORT_PAR_DEFAUT, help=f"port réseau (défaut {PORT_PAR_DEFAUT})")
-    parser.add_argument("--sans-navigateur", action="store_true", help="ne pas ouvrir le navigateur au démarrage")
+    parser.add_argument("--navigateur", action="store_true", help="ouvrir dans le navigateur au lieu de la fenêtre")
+    parser.add_argument("--serveur", "--sans-navigateur", dest="serveur", action="store_true",
+                        help="serveur seul, sans fenêtre (téléphone Zebra et synchronisation eBay)")
+    parser.add_argument("--verifier-fenetre", metavar="FICHIER", help=argparse.SUPPRESS)
     args = parser.parse_args()
 
-    adresse_pc = f"http://localhost:{args.port}"
+    dossier = dossier_donnees()
+    bureau.preparer_journal(dossier)
+    adresse = f"http://127.0.0.1:{args.port}"
+
     if port_occupe(args.port):
-        print("Le logiciel est déjà ouvert : ouverture du navigateur.")
-        webbrowser.open(adresse_pc)
-        time.sleep(2)
+        if not bureau.deja_ouvert(adresse):
+            bureau.message(f"Le port {args.port} est déjà utilisé par un autre programme.\n\n"
+                           f"Fermez ce programme, ou lancez Stock Mac avec « --port 8766 ».", erreur=True)
+            return 1
+        if args.serveur:
+            return 0
+        if not args.navigateur and bureau.mettre_au_premier_plan():
+            return 0  # déjà ouvert : on ramène sa fenêtre devant
+        # Serveur déjà lancé sans fenêtre (--serveur) : on ouvre seulement l'affichage.
+        try:
+            if args.navigateur:
+                raise bureau.FenetreImpossible("")
+            bureau.ouvrir_fenetre(adresse, dossier, args.verifier_fenetre)
+        except bureau.FenetreImpossible:
+            webbrowser.open(adresse)
         return 0
 
     app = create_app(port=args.port)
-    print("=" * 64)
-    print(f"  LOGICIEL STOCK MAC — version {__version__}")
-    print("=" * 64)
-    print(f"  Sur ce PC          : {adresse_pc}")
-    for ip in adresses_locales():
-        print(f"  Téléphone Zebra    : http://{ip}:{args.port}/scan")
-    print(f"  Données            : {dossier_donnees()}")
-    print("-" * 64)
-    print("  Laissez cette fenêtre ouverte. La fermer arrête le logiciel.")
-    print("=" * 64)
+    afficher_adresses(args.port, app.config["DOSSIER_DONNEES"])
+    bureau.demarrer_serveur(app, args.port)
+    bureau.demarrer_services(app.config["CHEMIN_DB"])
 
-    if not args.sans_navigateur:
-        threading.Timer(1.2, lambda: webbrowser.open(adresse_pc)).start()
-
-    from waitress import serve
-    serve(app, host="0.0.0.0", port=args.port, threads=8, ident="LogicielStock")
+    if args.serveur:
+        print("Serveur seul : fermez ce programme pour arrêter le logiciel.")
+        threading.Event().wait()
+        return 0
+    if args.navigateur:
+        dans_le_navigateur(adresse)
+        return 0
+    try:
+        bureau.ouvrir_fenetre(adresse, app.config["DOSSIER_DONNEES"], args.verifier_fenetre)
+    except bureau.FenetreImpossible as exc:
+        if args.verifier_fenetre:
+            Path(args.verifier_fenetre).write_text(json.dumps({"ok": False, "erreur": str(exc)}), encoding="utf-8")
+            return 1
+        dans_le_navigateur(adresse, str(exc))
     return 0
 
 
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except Exception as exc:  # garder la fenêtre ouverte pour lire l'erreur
-        print(f"\nErreur au démarrage : {exc}")
-        input("Appuyez sur Entrée pour fermer…")
+    except Exception as exc:  # noqa: BLE001 - sans console, l'erreur doit se voir
+        traceback.print_exc()
+        bureau.message(f"Stock Mac n'a pas pu démarrer :\n\n{exc}\n\nDétails dans donnees\\journal.txt.", erreur=True)
         sys.exit(1)

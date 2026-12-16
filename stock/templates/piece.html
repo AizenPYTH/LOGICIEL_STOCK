@@ -11,6 +11,14 @@
   {% endif %}
 {% endcall %}
 
+{% if vente %}
+<div class="messages"><div class="message {{ 'erreur' if vente.annulee else 'ok' }}">
+  {% if vente.annulee %}Vente eBay annulée (commande {{ vente.commande_id }}).{% if piece.statut == 'vendue' %} <a href="{{ url_for('stock.ventes', onglet='a_verifier') }}">Remettre en stock</a> si la pièce n'est pas partie.{% endif %}
+  {% else %}Vendue sur eBay le {{ vente.vendue_le[8:10] }}/{{ vente.vendue_le[5:7] }}/{{ vente.vendue_le[:4] }}{% if vente.acheteur %} à {{ vente.acheteur }}{% endif %}{% if vente.montant %} — {{ vente.montant|replace('.', ',') }} €{% endif %}
+    · {{ 'expédiée' if vente.statut_envoi == 'expediee' else 'à expédier' }}{% if vente.bac_code and vente.statut_envoi != 'expediee' %} · à prendre dans <strong class="code">{{ vente.bac_code }}</strong>{% if vente.emplacement %} ({{ vente.emplacement }}){% endif %}{% endif %}.{% endif %}
+</div></div>
+{% endif %}
+
 <div class="grille-2">
   <div class="pile">
     <section class="panneau">
