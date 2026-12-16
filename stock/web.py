@@ -774,3 +774,4 @@ from . import web_atelier  # noqa: E402,F401  (réception, MacBook, diagnostic, 
 from . import web_ebay  # noqa: E402,F401  (eBay et photos, même blueprint)
 from . import web_fiabilite  # noqa: E402,F401  (sauvegardes, journal des erreurs, doubles envois)
 from . import web_atelier_annonces  # noqa: E402,F401  (fiches commerciales, aperçu d'annonce)
+from . import web_rentabilite  # noqa: E402,F401  (rentabilité des palettes)

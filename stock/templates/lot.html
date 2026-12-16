@@ -85,6 +85,47 @@
       </div>
       <div class="carte-pied"><button type="submit" class="secondaire">{{ icone('valider') }}Enregistrer</button></div>
     </form>
+    {% set b = bilan %}
+    <section class="carte" id="rentabilite">
+      <div class="carte-tete"><h2>{{ icone('graphique') }}Rentabilité</h2><a class="petit" href="{{ url_for('stock.rentabilite') }}">Toutes les palettes</a></div>
+      <div class="carte-corps serre">
+        <dl class="bilan-lot">
+          <div><dt>Prix d'achat</dt><dd>{% if lot.prix_achat is not none %}{{ lot.prix_achat|euros }}{% else %}<span class="inconnu">à renseigner</span>{% endif %}</dd></div>
+          <div><dt>Frais de la palette</dt><dd>{{ b.frais_lot|euros }}</dd></div>
+          <div><dt>Ventes ({{ b.nb_vendues }} pièce{{ 's' if b.nb_vendues > 1 }})</dt><dd>{{ b.ventes|euros }}</dd></div>
+          <div><dt>Frais eBay</dt><dd>{{ b.frais_ebay_reels|euros }}{% if b.frais_ebay_estimes %} <span class="montant estime">+ ≈ {{ b.frais_ebay_estimes|euros }}</span>{% endif %}
+            {% if b.frais_ebay_inconnus %}<div class="sous attention-texte">{{ b.frais_ebay_inconnus }} vente{{ 's' if b.frais_ebay_inconnus > 1 }} sans frais connus</div>{% endif %}</dd></div>
+          {% if b.envoi_estime %}<div><dt>Envois</dt><dd><span class="montant estime">≈ {{ b.envoi_estime|euros }}</span></dd></div>{% endif %}
+          <div class="total"><dt>Marge réalisée</dt><dd>{% if b.marge_realisee is none %}<span class="inconnu">inconnue</span><div class="sous">sans prix d'achat</div>
+            {% else %}<span class="montant {{ 'estime' if b.part_estimee }} {{ 'positif' if b.marge_realisee > 0 else 'negatif' if b.marge_realisee < 0 }}">{{ '≈ ' if b.part_estimee }}{{ b.marge_realisee|euros }}</span>
+              {% if b.reste_a_couvrir %}<div class="sous">reste {{ b.reste_a_couvrir|euros }} à couvrir</div>{% endif %}{% endif %}</dd></div>
+          <div><dt>Stock restant ({{ b.nb_stock }})</dt><dd>{% if b.stock_valeur %}<span class="montant estime">≈ {{ b.stock_valeur|euros }}</span>{% else %}—{% endif %}
+            {% if b.stock_sans_prix %}<div class="sous">{{ b.stock_sans_prix }} sans prix</div>{% endif %}</dd></div>
+          <div><dt>Marge finale estimée</dt><dd>{% if b.marge_finale is none %}<span class="inconnu">inconnue</span>{% else %}<span class="montant estime {{ 'positif' if b.marge_finale > 0 else 'negatif' if b.marge_finale < 0 }}">≈ {{ b.marge_finale|euros }}</span>{% endif %}</dd></div>
+        </dl>
+        {% if frais %}
+        <form method="post" action="{{ url_for('stock.lot_frais', code=lot.code) }}">
+        <table class="tableau compact frais-lot"><tbody>
+          {% for fr in frais %}<tr><td>{{ fr.libelle }}<div class="sous">{{ TYPES_FRAIS.get(fr.type, fr.type) }} · {{ fr.date|date_fr }}</div></td><td class="droite nombre">{{ fr.montant|euros }}</td>
+            <td class="droite"><button type="submit" name="supprimer" value="{{ fr.id }}" class="discret petit" title="Supprimer" data-confirmer="Supprimer ce frais ({{ fr.libelle }}, {{ fr.montant|euros }}) ?" data-confirmer-bouton="Supprimer" data-confirmer-danger>{{ icone('corbeille') }}</button></td></tr>{% endfor %}
+        </tbody></table></form>
+        {% endif %}
+        <details class="ajout-frais" {{ 'open' if not frais and lot.prix_achat is not none }}>
+          <summary>{{ icone('plus') }}Ajouter un frais (transport, douane…)</summary>
+          <form method="post" action="{{ url_for('stock.lot_frais', code=lot.code) }}" class="formulaire">
+            <div class="ligne-champs">
+              <label class="champ"><span>Type</span><select name="type">{% for k, v in TYPES_FRAIS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+              <label class="champ"><span>Montant (€)</span><input type="text" name="montant" inputmode="decimal" required placeholder="120"></label>
+            </div>
+            <div class="ligne-champs">
+              <label class="champ"><span>Détail</span><input type="text" name="libelle" placeholder="facultatif"></label>
+              <label class="champ"><span>Date</span><input type="date" name="date" value="{{ lot.date_reception }}"></label>
+            </div>
+            <button type="submit" class="secondaire petit" data-occupe>{{ icone('valider') }}Ajouter</button>
+          </form>
+        </details>
+      </div>
+    </section>
     <section class="carte">
       <div class="carte-tete"><h2>{{ icone('document') }}Documents</h2></div>
       <div class="carte-corps">

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import sqlite3
 
-VERSION = 3
+VERSION = 4
 
 # Nomenclature des pièces MacBook : code, nom, parent (ensemble qui la contient),
 # rôle, attributs qui distinguent deux pièces commercialement différentes,
@@ -95,6 +95,10 @@ def appliquer(conn: sqlite3.Connection) -> int:
     if version < 3:
         _v3(conn)
         conn.execute("PRAGMA user_version = 3")
+        conn.commit()
+    if version < 4:
+        _v4(conn)
+        conn.execute("PRAGMA user_version = 4")
         conn.commit()
     from . import apple
     apple.charger_reference(conn)  # base Apple : ajoute les nouveautés sans toucher aux modifications
@@ -381,6 +385,35 @@ def _v3(conn: sqlite3.Connection) -> None:
             "UPDATE parametres SET valeur = ? WHERE cle = 'ebay_pied_description' AND valeur = ?",
             ("Pièce démontée dans notre atelier, contrôlée et emballée avec soin. Expédition rapide et suivie.",
              "Pièce d'origine démontée dans notre atelier, contrôlée et emballée avec soin. Expédition rapide et suivie."))
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+
+
+# --------------------------------------------------------------------------
+# Version 4 : rentabilité des palettes (frais du lot, frais eBay connus).
+# --------------------------------------------------------------------------
+
+def _v4(conn: sqlite3.Connection) -> None:
+    conn.commit()
+    conn.execute("BEGIN")
+    try:
+        # Frais annexes d'une palette (transport, douane, réparation…) : montants réellement payés.
+        conn.execute("""CREATE TABLE IF NOT EXISTS frais_lots (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            lot_id INTEGER NOT NULL REFERENCES lots(id) ON DELETE CASCADE,
+            type TEXT NOT NULL DEFAULT 'autre',
+            libelle TEXT NOT NULL,
+            montant REAL NOT NULL,
+            date TEXT,
+            cree_le TEXT NOT NULL,
+            cree_par TEXT
+        )""")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_frais_lots_lot ON frais_lots(lot_id)")
+        # Frais eBay d'une ligne de vente, tels qu'eBay les donne (commande) : NULL = pas encore connus.
+        _ajouter(conn, "ebay_ventes", "frais_ebay", "REAL")
+        _ajouter(conn, "ebay_ventes", "frais_source", "TEXT")  # ebay | ebay_reparti
         conn.execute("COMMIT")
     except Exception:
         conn.execute("ROLLBACK")

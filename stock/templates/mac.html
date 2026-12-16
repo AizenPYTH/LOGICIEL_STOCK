@@ -19,6 +19,8 @@
       <div class="carte-corps formulaire">
         {% include "_identification.html" %}
         <label class="champ"><span>Notes</span><textarea name="notes" rows="2">{{ mac.notes or '' }}</textarea></label>
+        <label class="champ"><span>Prix d'achat de ce Mac (€) <small>— seulement s'il figure sur la facture ; sinon laissez vide</small></span>
+          <input type="text" name="prix_achat" inputmode="decimal" value="{{ mac.prix_achat|string|replace('.', ',') if mac.prix_achat is not none else '' }}" style="max-width:160px"></label>
       </div>
       <div class="carte-pied"><button type="submit" class="primaire">{{ icone('valider') }}Enregistrer</button>
         <span class="doux petit">Les pièces déjà créées suivent automatiquement (couleur, configuration).</span></div>

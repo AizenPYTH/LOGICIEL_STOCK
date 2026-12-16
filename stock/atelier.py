@@ -12,7 +12,7 @@ import re
 import sqlite3
 
 from . import apple, db, produits
-from .services import (ErreurMetier, _entier, _texte, journaliser, maintenant, parametres, prochain_numero)
+from .services import (ErreurMetier, _entier, _prix, _texte, journaliser, maintenant, parametres, prochain_numero)
 
 ETATS = {"ok": "Fonctionnel", "defectueux": "Défectueux", "absent": "Absent", "non_teste": "Non testé"}
 
@@ -80,11 +80,13 @@ def mettre_a_jour_mac(conn, operateur, mac, infos: dict) -> None:
     cycles = _entier(infos.get("cycles_batterie"), "Cycles de batterie : un nombre.") if "cycles_batterie" in infos \
         else mac["cycles_batterie"]
     notes = _texte(infos.get("notes")) if "notes" in infos else mac["notes"]
+    # Prix d'achat de ce Mac, seulement s'il est connu (facture détaillée) : sert à la méthode « prix Mac par Mac ».
+    prix = _prix(infos.get("prix_achat")) if "prix_achat" in infos else mac["prix_achat"]
     conn.execute(
         "UPDATE macs SET reference = ?, modele_id = ?, modele = ?, couleur = ?, processeur_id = ?, ram_go = ?, ssd_go = ?,"
-        " clavier = ?, numero_serie = ?, cycles_batterie = ?, notes = ? WHERE id = ?",
+        " clavier = ?, numero_serie = ?, cycles_batterie = ?, notes = ?, prix_achat = ? WHERE id = ?",
         (reference, modele_id, apple.libelle_modele(modele) if modele else _description_libre(mac["modele"], reference), couleur,
-         processeur_id, ram, ssd, clavier, numero, cycles, notes, mac["id"]))
+         processeur_id, ram, ssd, clavier, numero, cycles, notes, prix, mac["id"]))
     _rafraichir_pieces(conn, mac["id"])
 
 

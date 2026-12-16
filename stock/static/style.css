@@ -672,3 +672,31 @@ form.actualisation .controle-kpis .kpi-valeur, form.actualisation .barre-collant
 .apercu-specs > div { display: grid; grid-template-columns: 180px 1fr; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--bord); }
 .apercu-specs dt { color: var(--doux); } .apercu-specs dd { margin: 0; font-weight: 550; }
 @media (max-width: 860px) { .apercu-ebay .apercu-haut, .apercu-specs { grid-template-columns: 1fr; } }
+
+/* Rentabilité */
+.g5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 1280px) { .g5 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 860px) { .g5 { grid-template-columns: 1fr; } }
+.kpis-rentab .kpi-valeur { font-size: 23px; }
+.montant { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.montant.estime { font-style: italic; color: var(--texte-2); border-bottom: 1px dotted var(--bord-fort); }
+.montant.positif, .positif { color: var(--ok); }
+.montant.negatif, .negatif { color: var(--danger); }
+.montant.estime.positif { color: #2f8a66; } .montant.estime.negatif { color: #c2552f; }
+.attention-texte { color: var(--attention) !important; }
+.legende-montants { margin-left: auto; display: flex; gap: 12px; align-items: center; font-size: 12px; padding: 0 6px; }
+.liste-manques { margin: 6px 0 0 18px; display: grid; gap: 4px; }
+.tableau.rentab td { vertical-align: top; }
+.tableau.rentab .sous { font-size: 11.5px; }
+.choix-methode { border: 0; padding: 0; margin: 0 0 8px; display: grid; gap: 6px; }
+.choix-methode legend { font-weight: 600; margin-bottom: 6px; font-size: 13px; }
+.choix-radio { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.bilan-lot { margin: 0; display: grid; }
+.bilan-lot > div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--bord); }
+.bilan-lot dt { color: var(--doux); } .bilan-lot dd { margin: 0; text-align: right; font-weight: 550; font-variant-numeric: tabular-nums; }
+.bilan-lot > div.total { border-top: 1px solid var(--bord-fort); border-bottom-width: 2px; }
+.bilan-lot > div.total dt { color: var(--texte); font-weight: 600; }
+.frais-lot { margin-top: 10px; }
+.ajout-frais { margin-top: 10px; }
+.ajout-frais > summary { cursor: pointer; color: var(--accent); display: flex; gap: 6px; align-items: center; font-weight: 500; padding: 4px 0; }
+.ajout-frais .formulaire { margin-top: 10px; }

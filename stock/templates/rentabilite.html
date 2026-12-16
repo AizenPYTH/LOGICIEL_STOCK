@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete, vide with context %}
+{% block titre %}Rentabilité{% endblock %}
+{% block fil %}<strong>Rentabilité</strong>{% endblock %}
+
+{% macro m(v, estime=False, signe=False) -%}
+  {%- if v is none -%}<span class="inconnu" title="Donnée manquante : rien n'est supposé">inconnu</span>
+  {%- else -%}<span class="montant {{ 'estime' if estime }} {{ ('positif' if v > 0 else 'negatif' if v < 0 else '') if signe }}" {% if estime %}title="Montant estimé"{% endif %}>{{ '≈ ' if estime }}{{ v|euros }}</span>{%- endif -%}
+{%- endmacro %}
+
+{% macro marge(b, finale=False) -%}
+  {% set v = b.marge_finale if finale else b.marge_realisee %}
+  {{ m(v, estime=finale or (b.part_estimee > 0), signe=True) }}
+  {% if not finale and v is not none and b.part_estimee %}<div class="sous">dont ≈ {{ b.part_estimee|euros }} estimés</div>{% endif %}
+  {% if b.exclues %}<div class="sous">{{ b.exclues }} palette{{ 's' if b.exclues > 1 }} sans prix d'achat exclue{{ 's' if b.exclues > 1 }}</div>
+  {% elif v is none and b.sans_cout %}<div class="sous">prix d'achat manquant</div>{% endif %}
+{%- endmacro %}
+
+{% macro frais_ebay(b) -%}
+  {% if b.frais_ebay_reels or not b.frais_ebay_estimes %}{{ m(b.frais_ebay_reels) }}{% endif %}
+  {% if b.frais_ebay_estimes %}<div class="{{ 'sous' if b.frais_ebay_reels }}">{{ '+ ' if b.frais_ebay_reels }}{{ m(b.frais_ebay_estimes, True) }}</div>{% endif %}
+  {% if b.frais_ebay_inconnus %}<div class="sous attention-texte">{{ b.frais_ebay_inconnus }} vente{{ 's' if b.frais_ebay_inconnus > 1 }} sans frais connus</div>{% endif %}
+{%- endmacro %}
+
+{% macro stock(b) -%}
+  {% if b.stock_valeur %}{{ m(b.stock_valeur, True) }}{% else %}<span class="tres-doux">—</span>{% endif %}
+  <div class="sous">{{ b.nb_stock }} pièce{{ 's' if b.nb_stock > 1 }}{% if b.stock_sans_prix %} · {{ b.stock_sans_prix }} sans prix{% endif %}</div>
+{%- endmacro %}
+
+{% block contenu %}
+{% call tete("Rentabilité", "Ce que rapportent vos palettes. Les montants connus (saisis ou donnés par eBay) sont en clair ; les montants estimés sont précédés de « ≈ ». Le prix d'achat d'une palette n'est jamais réparti entre ses pièces.", surtitre="Gestion") %}
+  <a class="bouton secondaire" href="#reglages-calcul">{{ icone('reglages') }}Réglages du calcul</a>
+{% endcall %}
+
+{% set t = total %}
+<div class="grille g5 kpis-rentab" style="margin-bottom:16px">
+  <div class="carte kpi"><span class="kpi-titre">{{ icone('palette') }}Achats et frais</span><span class="kpi-valeur">{{ m(t.cout_connu) }}</span>
+    <span class="kpi-sous">{{ t.achat|euros or '0,00 €' }} d'achat · {{ t.frais_lot|euros or '0,00 €' }} de frais</span></div>
+  <div class="carte kpi"><span class="kpi-titre">{{ icone('euro') }}Ventes réalisées</span><span class="kpi-valeur">{{ m(t.ventes) }}</span>
+    <span class="kpi-sous">{{ t.nb_vendues }} pièce{{ 's' if t.nb_vendues > 1 }} vendue{{ 's' if t.nb_vendues > 1 }}{% if t.avancement_ventes is not none %} · {{ t.avancement_ventes|round|int }} % de la valeur{% endif %}</span></div>
+  <div class="carte kpi"><span class="kpi-titre">{{ icone('ebay') }}Frais eBay et envois</span><span class="kpi-valeur">{{ m(t.frais_ebay + t.envoi_estime, t.frais_ebay_estimes + t.envoi_estime > 0) }}</span>
+    <span class="kpi-sous">{{ t.frais_ebay_reels|euros or '0,00 €' }} connus{% if t.frais_ebay_estimes + t.envoi_estime %} · ≈ {{ (t.frais_ebay_estimes + t.envoi_estime)|euros }} estimés{% endif %}</span></div>
+  <div class="carte kpi {{ 'accent' if t.marge_realisee and t.marge_realisee > 0 }}"><span class="kpi-titre">{{ icone('coche') }}Marge réalisée</span><span class="kpi-valeur">{{ m(t.marge_realisee, t.part_estimee > 0, True) }}</span>
+    <span class="kpi-sous">{% if t.exclues %}{{ t.exclues }} palette{{ 's' if t.exclues > 1 }} sans prix d'achat exclue{{ 's' if t.exclues > 1 }}{% elif t.part_estimee %}dont ≈ {{ t.part_estimee|euros }} estimés{% else %}montants connus{% endif %}</span></div>
+  <div class="carte kpi"><span class="kpi-titre">{{ icone('graphique') }}Marge finale estimée</span><span class="kpi-valeur">{{ m(t.marge_finale, True, True) }}</span>
+    <span class="kpi-sous">si le stock part au prix affiché (≈ {{ t.stock_valeur|euros or '0,00 €' }})</span></div>
+</div>
+
+{% if t.exclues or non_reliees.n or (calc.taux is none and t.nb_vendues) or t.stock_sans_prix %}
+<div class="encart attention" style="margin-bottom:16px">{{ icone('alerte') }}<div>
+  <strong>Ce qui manque pour un calcul complet :</strong>
+  <ul class="liste-manques">
+    {% if t.exclues %}<li>{{ t.exclues }} palette{{ 's' if t.exclues > 1 }} sans prix d'achat : leur marge est inconnue (pas comptée à zéro). Renseignez le prix sur la fiche de la palette.</li>{% endif %}
+    {% if calc.taux is none and t.nb_vendues %}<li>Frais eBay : eBay ne les a pas encore donnés pour certaines ventes et aucun taux n'est réglé, ils ne sont donc pas estimés. Indiquez votre taux dans les réglages ci-dessous.</li>{% endif %}
+    {% if t.stock_sans_prix %}<li>{{ t.stock_sans_prix }} pièce{{ 's' if t.stock_sans_prix > 1 }} en stock sans prix : non comptée{{ 's' if t.stock_sans_prix > 1 }} dans la valeur du stock.</li>{% endif %}
+    {% if non_reliees.n %}<li>{{ non_reliees.n }} vente{{ 's' if non_reliees.n > 1 }} eBay ({{ non_reliees.montant|euros }}) reliée{{ 's' if non_reliees.n > 1 }} à aucune pièce : comptée{{ 's' if non_reliees.n > 1 }} dans « Par mois », pas dans les palettes. <a href="{{ url_for('stock.ventes') }}">Ventes eBay</a></li>{% endif %}
+  </ul></div></div>
+{% endif %}
+
+<nav class="onglets">
+  {% for k, v in vues.items() %}<a href="{{ url_for('stock.rentabilite', vue=k) }}" class="{{ 'actif' if vue == k }}">{{ v }}</a>{% endfor %}
+  <span class="legende-montants"><span class="montant">connu</span> <span class="montant estime">≈ estimé</span> <span class="inconnu">inconnu</span></span>
+</nav>
+
+<section class="carte">
+{% if not lignes %}
+  <div class="carte-corps">{{ vide("Rien à calculer pour l'instant", "Les palettes reçues et les ventes eBay apparaîtront ici.", "graphique") }}</div>
+{% elif vue == 'palettes' or vue == 'fournisseurs' %}
+  <div class="carte-tete"><h2>{{ icone('palette' if vue == 'palettes' else 'fournisseur') }}{{ vues[vue] }}</h2>
+    <input type="search" placeholder="Filtrer…" data-filtre-tableau="#table-rentab" style="width:220px" aria-label="Filtrer"></div>
+  <div class="tableau-conteneur"><table class="tableau rentab" id="table-rentab">
+    <thead><tr>
+      <th>{{ 'Palette' if vue == 'palettes' else 'Fournisseur' }}</th><th class="droite">Mac</th>
+      <th class="droite">Achat + frais</th><th class="droite">Ventes</th><th class="droite">Frais eBay</th>
+      <th class="droite">Marge réalisée</th><th class="droite">Stock restant</th><th class="droite">Marge finale</th><th class="droite">Rendement</th>
+    </tr></thead>
+    <tbody>
+    {% for x in lignes %}{% set b = x.bilan %}
+      <tr>
+        <td>{% if vue == 'palettes' %}<a class="code" href="{{ url_for('stock.lot', code=x.lot.code) }}#rentabilite">{{ x.lot.code }}</a>
+            <div class="sous">{{ x.lot.fournisseur_nom }} · {{ x.lot.date_reception|date_fr }}</div>
+            {% else %}{% if x.id %}<a href="{{ url_for('stock.fournisseur', fid=x.id) }}"><strong>{{ x.nom }}</strong></a>{% else %}<strong>{{ x.nom }}</strong>{% endif %}
+            <div class="sous">{{ x.nb_lots }} palette{{ 's' if x.nb_lots > 1 }}</div>{% endif %}</td>
+        <td class="droite nombre">{{ b.nb_macs }}</td>
+        <td class="droite">{% if b.sans_cout and not b.achat %}{{ m(none) }}{% if b.frais_lot %}<div class="sous">+ {{ b.frais_lot|euros }} de frais</div>{% endif %}
+            {% else %}{{ m(b.cout_connu) }}{% if b.frais_lot %}<div class="sous">dont {{ b.frais_lot|euros }} de frais</div>{% endif %}{% endif %}</td>
+        <td class="droite">{{ m(b.ventes) }}<div class="sous">{{ b.nb_vendues }} vendue{{ 's' if b.nb_vendues > 1 }}{% if b.vendues_sans_montant %} · {{ b.vendues_sans_montant }} sans montant{% endif %}</div></td>
+        <td class="droite">{{ frais_ebay(b) }}{% if b.envoi_estime %}<div class="sous">envois ≈ {{ b.envoi_estime|euros }}</div>{% endif %}</td>
+        <td class="droite">{{ marge(b) }}{% if b.reste_a_couvrir %}<div class="sous">reste {{ b.reste_a_couvrir|euros }} à couvrir</div>{% endif %}</td>
+        <td class="droite">{{ stock(b) }}</td>
+        <td class="droite">{{ marge(b, True) }}</td>
+        <td class="droite nombre">{% if b.rendement is not none %}<span class="{{ 'positif' if b.rendement > 0 else 'negatif' if b.rendement < 0 }}">{{ b.rendement|string|replace('.', ',') }} %</span>{% else %}<span class="tres-doux">—</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+{% elif vue == 'modeles' %}
+  <div class="carte-tete"><h2>{{ icone('portable') }}Par modèle de Mac</h2><span class="doux petit">Méthode : {{ methodes[calc.reglages.methode] }}</span></div>
+  {% if calc.reglages.methode == 'aucune' %}
+  <div class="carte-corps serre"><div class="encart info">{{ icone('info') }}<div>Les ventes et le stock sont exacts par modèle. Pour voir une marge par modèle, il faut répartir le prix de chaque palette entre ses Mac : choisissez une méthode dans les <a href="#reglages-calcul">réglages du calcul</a>. Le coût réparti sera affiché comme estimé.</div></div></div>
+  {% endif %}
+  <div class="tableau-conteneur"><table class="tableau rentab">
+    <thead><tr><th>Modèle</th><th class="droite">Mac</th><th class="droite">Ventes</th><th class="droite">Frais eBay</th>
+      <th class="droite">Stock restant</th><th class="droite">Coût attribué</th><th class="droite">Marge réalisée</th><th class="droite">Marge finale</th></tr></thead>
+    <tbody>
+    {% for g in lignes %}{% set b = g.bilan %}
+      <tr>
+        <td><strong>{{ g.reference }}</strong>{% if g.famille %}<div class="sous">{{ g.famille }}{{ ' ' ~ (g.pouces|string|replace('.0', '')|replace('.', ',')) ~ '"' if g.pouces }}</div>{% endif %}</td>
+        <td class="droite nombre">{{ b.nb_macs }}</td>
+        <td class="droite">{{ m(b.ventes) }}<div class="sous">{{ b.nb_vendues }} vendue{{ 's' if b.nb_vendues > 1 }}</div></td>
+        <td class="droite">{{ frais_ebay(b) }}</td>
+        <td class="droite">{{ stock(b) }}</td>
+        <td class="droite">{% if calc.reglages.methode == 'aucune' %}<span class="tres-doux">non réparti</span>
+          {% elif b.sans_cout %}{{ m(none) }}<div class="sous">{{ b.sans_cout }} Mac sans coût</div>
+          {% else %}{% if b.achat %}{{ m(b.achat) }}{% endif %}{% if b.cout_estime %}<div class="{{ 'sous' if b.achat }}">{{ '+ ' if b.achat }}{{ m(b.cout_estime, True) }}</div>{% endif %}{% endif %}</td>
+        <td class="droite">{% if calc.reglages.methode == 'aucune' %}<span class="tres-doux">—</span>{% else %}{{ marge(b) }}{% endif %}</td>
+        <td class="droite">{% if calc.reglages.methode == 'aucune' %}<span class="tres-doux">—</span>{% else %}{{ marge(b, True) }}{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+{% else %}
+  <div class="carte-tete"><h2>{{ icone('historique') }}Par mois</h2><span class="doux petit">Achats à la date de réception, ventes à la date de vente : c'est l'argent sorti et rentré dans le mois, pas une marge.</span></div>
+  <div class="tableau-conteneur"><table class="tableau rentab">
+    <thead><tr><th>Mois</th><th class="droite">Palettes achetées</th><th class="droite">Frais des palettes</th><th class="droite">Ventes</th>
+      <th class="droite">Frais eBay</th><th class="droite">Envois</th><th class="droite">Solde du mois</th></tr></thead>
+    <tbody>
+    {% for x in lignes %}
+      <tr>
+        <td><strong>{{ x.mois[5:7] }}/{{ x.mois[:4] }}</strong></td>
+        <td class="droite">{{ m(x.achats) }}{% if x.lots_sans_prix %}<div class="sous attention-texte">+ {{ x.lots_sans_prix }} sans prix</div>{% endif %}</td>
+        <td class="droite">{{ m(x.frais_lots) }}</td>
+        <td class="droite">{{ m(x.ventes) }}<div class="sous">{{ x.nb_ventes }} pièce{{ 's' if x.nb_ventes > 1 }}{% if x.non_reliees %} · dont {{ x.non_reliees|euros }} non reliées{% endif %}</div></td>
+        <td class="droite">{{ m(x.frais_reels) }}{% if x.frais_estimes %}<div class="sous">+ {{ m(x.frais_estimes, True) }}</div>{% endif %}{% if x.frais_inconnus %}<div class="sous attention-texte">{{ x.frais_inconnus }} sans frais connus</div>{% endif %}</td>
+        <td class="droite">{% if x.envoi %}{{ m(x.envoi, True) }}{% else %}<span class="tres-doux">—</span>{% endif %}</td>
+        <td class="droite">{{ m(x.resultat, x.part_estimee > 0, True) }}{% if x.lots_sans_prix %}<div class="sous">hors palettes sans prix</div>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+{% endif %}
+</section>
+
+<form method="post" class="carte" id="reglages-calcul" action="{{ url_for('stock.rentabilite', vue=vue) }}" style="margin-top:16px">
+  <div class="carte-tete"><h2>{{ icone('reglages') }}Réglages du calcul</h2><span class="doux petit">Ils ne changent que les montants estimés ; les montants connus restent tels quels.</span></div>
+  <div class="carte-corps formulaire">
+    <fieldset class="choix-methode"><legend>Répartition du coût d'une palette entre ses Mac (uniquement pour la vue « Par modèle »)</legend>
+      {% for k, v in methodes.items() %}<label class="choix-radio"><input type="radio" name="methode" value="{{ k }}" {{ 'checked' if calc.reglages.methode == k }}><span>{{ v }}</span></label>{% endfor %}
+      <p class="aide">La marge d'une palette ne dépend d'aucune répartition. « Au prorata » bouge tant que la palette n'est pas entièrement démontée et vendue ; « Prix saisi Mac par Mac » demande un prix sur chaque Mac.</p>
+    </fieldset>
+    <div class="ligne-champs">
+      <label class="champ"><span>Frais eBay (% du montant vendu)</span><input type="text" name="taux_ebay" inputmode="decimal" value="{{ calc.reglages.taux_ebay|string|replace('.', ',') if calc.reglages.taux_ebay is not none else '' }}" placeholder="ex. 12,9" style="max-width:140px"></label>
+      <label class="champ"><span>+ frais fixes par vente (€)</span><input type="text" name="fixe_ebay" inputmode="decimal" value="{{ calc.reglages.fixe_ebay|string|replace('.', ',') if calc.reglages.fixe_ebay is not none else '' }}" placeholder="ex. 0,35" style="max-width:140px"></label>
+      <label class="champ"><span>Coût d'envoi payé par vente (€)</span><input type="text" name="envoi" inputmode="decimal" value="{{ calc.reglages.envoi|string|replace('.', ',') if calc.reglages.envoi is not none else '' }}" placeholder="vide = non compté" style="max-width:160px"></label>
+    </div>
+    <p class="aide">Servent seulement quand eBay n'a pas encore donné les frais d'une vente.
+      {% if calc.constate.taux is not none %}Taux réellement constaté sur vos {{ calc.constate.n }} vente{{ 's' if calc.constate.n > 1 }} aux frais connus : <strong>{{ calc.constate.taux|string|replace('.', ',') }} %</strong>{{ ' (utilisé faute de taux réglé)' if calc.reglages.taux_ebay is none }}.
+      {% else %}Aucune vente avec frais connus pour l'instant : sans taux réglé, les frais inconnus ne sont pas estimés.{% endif %}</p>
+  </div>
+  <div class="carte-pied" style="display:flex;justify-content:flex-end"><button type="submit" class="primaire">{{ icone('valider') }}Enregistrer les réglages</button></div>
+</form>
+{% endblock %}

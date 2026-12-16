@@ -40,9 +40,10 @@
       <div class="rail-section">Vente</div>
       {{ lien('stock.ebay_annonces', ('stock.ebay_annonces', 'stock.piece_ebay', 'stock.ebay_preparer', 'stock.ebay_revue', 'stock.ebay_fiches', 'stock.ebay_fiche', 'stock.ebay_apercu', 'stock.produit_ebay'), 'Annonces eBay', 'ebay', nav.ebay_en_ligne) }}
       {{ lien('stock.ventes', ('stock.ventes',), 'Ventes eBay', 'euro', nav.ventes_a_expedier, True) }}
+      {{ lien('stock.rentabilite', ('stock.rentabilite',), 'Rentabilité', 'graphique') }}
       <div class="rail-section">Référentiel</div>
       {{ lien('stock.apple', ('stock.apple', 'stock.apple_modele'), 'Base de données Apple', 'base') }}
-      {{ lien('stock.parametres', ('stock.parametres', 'stock.parametres_ebay', 'stock.parametres_zebra', 'stock.parametres_donnees', 'stock.impressions'), 'Paramètres', 'reglages', nav.impressions_erreur or None, True) }}
+      {{ lien('stock.parametres', ('stock.parametres', 'stock.parametres_ebay', 'stock.parametres_zebra', 'stock.parametres_donnees', 'stock.impressions', 'stock.parametres_sauvegardes', 'stock.sauvegarde_restaurer'), 'Paramètres', 'reglages', nav.impressions_erreur or None, True) }}
     </nav>
     <div class="rail-pied" id="etat-systeme" data-url="{{ url_for('stock.api_etat') }}">
       <a class="statut-ligne" href="{{ url_for('stock.impressions') }}">

@@ -381,7 +381,37 @@ def traiter_commande(conn, commande: dict) -> dict:
                              (p["id"], commande_id, ligne_id))
                 if avant is None or not avant["piece_id"]:
                     resultat["sorties"] += _sortir_pour_vente(conn, p, vente)
+    enregistrer_frais(conn, commande)
     return resultat
+
+
+def enregistrer_frais(conn, commande: dict) -> None:
+    """Frais eBay de la commande (totalMarketplaceFee), quand eBay les donne.
+
+    Une seule ligne : frais exacts. Plusieurs lignes : eBay ne donne que le total de la commande,
+    réparti au prorata du montant de chaque ligne et marqué « réparti ». Absents : rien n'est écrit
+    (la rentabilité les estime alors à part, clairement signalés comme estimés).
+    """
+    brut = (commande.get("totalMarketplaceFee") or {}).get("value")
+    try:
+        frais = round(float(brut), 2) if brut not in (None, "") else None
+    except ValueError:
+        frais = None
+    if frais is None:
+        return
+    lignes = [(li["lineItemId"], _montant(li)[0]) for li in commande.get("lineItems") or [] if li.get("lineItemId")]
+    if not lignes:
+        return
+    if len(lignes) == 1:
+        parts = [(lignes[0][0], frais, "ebay")]
+    else:
+        total = sum(float(m or 0) for _, m in lignes)
+        if total <= 0:
+            return
+        parts = [(lid, round(frais * float(m or 0) / total, 2), "ebay_reparti") for lid, m in lignes]
+    for ligne_id, montant, source in parts:
+        conn.execute("UPDATE ebay_ventes SET frais_ebay = ?, frais_source = ?, maj_le = ? WHERE commande_id = ?"
+                     " AND ligne_id = ?", (montant, source, maintenant(), commande["orderId"], ligne_id))
 
 
 def synchroniser_ventes(conn, max_pages: int = 50) -> dict:

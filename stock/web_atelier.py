@@ -207,10 +207,11 @@ def fournisseur(fid):
         " SUM(CASE WHEN p.statut = 'en_stock' THEN 1 ELSE 0 END) AS en_stock"
         " FROM pieces p JOIN macs m ON m.id = p.mac_id JOIN lots l ON l.id = m.lot_id"
         " WHERE l.fournisseur_id = ? AND p.statut != 'rebut'", (fid,)).fetchone()
-    ventes = c.execute(
-        "SELECT SUM(CAST(v.montant AS REAL)) FROM ebay_ventes v JOIN pieces p ON p.id = v.piece_id JOIN macs m ON m.id = p.mac_id"
-        " JOIN lots l ON l.id = m.lot_id WHERE l.fournisseur_id = ? AND v.annulee = 0", (fid,)).fetchone()[0]
-    return render_template("fournisseur.html", f=fo, lots=lots_, bilan=bilan, ventes=ventes,
+    # Ventes et marge : même calcul que la page Rentabilité (ventes à quantité comprises).
+    from . import rentabilite
+    calc = rentabilite.Calcul(c)
+    rentab = rentabilite.fusionner([calc.bilan_lot(x["id"]) for x in lots_])
+    return render_template("fournisseur.html", f=fo, lots=lots_, bilan=bilan, ventes=rentab.ventes, rentab=rentab,
                            achats=sum(x["prix_achat"] or 0 for x in lots_))
 
 
@@ -232,8 +233,11 @@ def lot(code):
         "SELECT COALESCE(reference, 'Sans référence') AS reference, couleur, COUNT(*) AS n FROM macs WHERE lot_id = ?"
         " GROUP BY reference, couleur ORDER BY n DESC", (lot_["id"],)).fetchall()
     detail = next((x for x in services.lots(c) if x["id"] == lot_["id"]), None)
+    from . import rentabilite
     return render_template(
         "lot.html", lot=lot_, detail=detail, macs=macs, par_reference=par_reference,
+        bilan=rentabilite.Calcul(c).bilan_lot(lot_["id"]), frais=rentabilite.frais_du_lot(c, lot_["id"]),
+        TYPES_FRAIS=rentabilite.TYPES_FRAIS,
         documents=c.execute("SELECT * FROM documents WHERE lot_id = ? ORDER BY id", (lot_["id"],)).fetchall(),
         imports=c.execute("SELECT * FROM imports WHERE lot_id = ? ORDER BY id DESC", (lot_["id"],)).fetchall(),
         historique=services.historique(c, lot_["code"], 50), fournisseurs=services.fournisseurs(c),
@@ -305,7 +309,7 @@ def _mac_ou_404(code):
 def _infos_mac() -> dict:
     """Champs d'identification présents dans le formulaire (modèle, couleur, configuration…)."""
     cles = ("reference", "modele_id", "couleur", "processeur_id", "ram_go", "ssd_go", "clavier", "numero_serie",
-            "cycles_batterie", "notes")
+            "cycles_batterie", "notes", "prix_achat")
     return {k: request.form.get(k) for k in cles if k in request.form}
 
 

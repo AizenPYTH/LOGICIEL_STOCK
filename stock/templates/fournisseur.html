@@ -13,8 +13,8 @@
     <span class="kpi-sous">prix d'achat saisis</span></div>
   <div class="carte kpi"><span class="kpi-titre">{{ icone('piece') }}Pièces récupérées</span><span class="kpi-valeur">{{ bilan.pieces or 0 }}</span>
     <span class="kpi-sous">{{ bilan.en_stock or 0 }} en stock · {{ bilan.vendues or 0 }} vendues</span></div>
-  <div class="carte kpi"><span class="kpi-titre">{{ icone('ebay') }}Ventes eBay</span><span class="kpi-valeur">{{ ventes|euros if ventes else '—' }}</span>
-    <span class="kpi-sous">pièces de ce fournisseur</span></div>
+  <a class="carte kpi" href="{{ url_for('stock.rentabilite', vue='fournisseurs') }}"><span class="kpi-titre">{{ icone('ebay') }}Ventes eBay</span><span class="kpi-valeur">{{ ventes|euros if ventes else '—' }}</span>
+    <span class="kpi-sous">{% if rentab.marge_realisee is not none %}marge réalisée {{ '≈ ' if rentab.part_estimee }}{{ rentab.marge_realisee|euros }}{% if rentab.exclues %} ({{ rentab.exclues }} palette{{ 's' if rentab.exclues > 1 }} sans prix exclue{{ 's' if rentab.exclues > 1 }}){% endif %}{% else %}marge inconnue (prix d'achat manquant){% endif %}</span></a>
 </div>
 <div class="grille g-principal">
   <section class="carte">
