@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete, vide, grade, origine, couleur, badge with context %}
+{% block titre %}Produits récupérés{% endblock %}
+{% block contenu %}
+{% call tete("Produits récupérés", "Les pièces identiques sont regroupées automatiquement : un produit = une annonce eBay avec une quantité. Chaque pièce garde son QR code.") %}
+  <a class="bouton secondaire" href="{{ url_for('stock.pieces') }}">{{ icone('piece') }}Pièces physiques</a>
+  <a class="bouton secondaire" href="{{ url_for('stock.phototheque') }}">{{ icone('image') }}Photothèque</a>
+{% endcall %}
+
+<div class="grille g4" style="margin-bottom:18px">
+  <div class="carte kpi"><span class="kpi-titre">{{ icone('boite') }}Produits en stock</span><span class="kpi-valeur">{{ stats.produits }}</span><span class="kpi-sous">groupes de pièces identiques</span></div>
+  <div class="carte kpi"><span class="kpi-titre">{{ icone('piece') }}Pièces à vendre</span><span class="kpi-valeur">{{ stats.en_stock }}</span><span class="kpi-sous">{{ stats.reservees }} réservée{{ 's' if stats.reservees != 1 }} pour une vente</span></div>
+  <div class="carte kpi"><span class="kpi-titre">{{ icone('ebay') }}Pas encore en vente</span><span class="kpi-valeur">{{ stats.ebay_a_vendre }}</span><span class="kpi-sous">produit{{ 's' if stats.ebay_a_vendre != 1 }} sans annonce en ligne</span></div>
+  <div class="carte kpi"><span class="kpi-titre">{{ icone('bac') }}À ranger</span><span class="kpi-valeur">{{ stats.a_ranger }}</span><span class="kpi-sous">pièces sans bac</span></div>
+</div>
+
+<section class="carte">
+  <form class="filtres" method="get">
+    <input type="search" name="q" value="{{ filtre.q }}" placeholder="Libellé, PR-…, référence">
+    <select name="categorie" onchange="this.form.submit()"><option value="">Tous les types</option>
+      {% for c in categories %}<option value="{{ c.code }}" {{ 'selected' if filtre.categorie == c.code }}>{{ c.nom }}</option>{% endfor %}</select>
+    <select name="reference" onchange="this.form.submit()"><option value="">Toutes les références</option>
+      {% for r in references %}<option {{ 'selected' if filtre.reference == r.reference }}>{{ r.reference }}</option>{% endfor %}</select>
+    <select name="grade" onchange="this.form.submit()"><option value="">Tous les grades</option>
+      {% for k, v in GRADES.items() %}<option value="{{ k }}" {{ 'selected' if filtre.grade == k }}>{{ v }}</option>{% endfor %}</select>
+    <select name="annonce" onchange="this.form.submit()">
+      <option value="">Toutes les annonces</option><option value="sans" {{ 'selected' if filtre.annonce == 'sans' }}>Pas en ligne</option>
+      <option value="brouillon" {{ 'selected' if filtre.annonce == 'brouillon' }}>Brouillon / erreur</option>
+      <option value="en_ligne" {{ 'selected' if filtre.annonce == 'en_ligne' }}>En ligne</option></select>
+    <label class="case-ligne"><input type="checkbox" name="tout" value="1" {{ 'checked' if tout }} onchange="this.form.submit()"><span>Inclure les épuisés</span></label>
+    <button type="submit" class="secondaire">{{ icone('filtre') }}Filtrer</button>
+  </form>
+
+  {% if produits %}
+  <form method="post" action="{{ url_for('stock.ebay_preparer') }}">
+    <div class="tableau-conteneur"><table class="tableau">
+      <thead><tr><th class="case"><input type="checkbox" data-tout-cocher="produits" aria-label="Tout cocher"></th><th>Produit</th><th>Grade</th><th>Origine</th>
+        <th class="droite">Dispo.</th><th class="droite">Réserv.</th><th class="droite">Vendues</th><th class="centre">Photos</th><th>Annonce eBay</th></tr></thead>
+      <tbody>
+      {% for p in produits %}
+        <tr>
+          <td class="case"><input type="checkbox" name="produits" value="{{ p.code }}" {{ 'disabled' if not p.disponibles }}></td>
+          <td><a class="titre-ligne" href="{{ url_for('stock.produit', code=p.code) }}">{{ p.libelle }}</a>
+            <div class="sous"><span class="code">{{ p.code }}</span>{% if p.a_ranger %} · <span style="color:var(--attention)">{{ p.a_ranger }} à ranger</span>{% endif %}</div></td>
+          <td>{{ grade(p.grade) }}</td>
+          <td>{{ origine(p.origine, court=True) }}</td>
+          <td class="droite nombre"><strong>{{ p.disponibles }}</strong></td>
+          <td class="droite nombre">{{ p.reservees or '' }}</td>
+          <td class="droite nombre doux">{{ p.vendues or '' }}</td>
+          <td class="centre">{% if p.nb_photos %}<span class="badge ok">{{ p.nb_photos }}</span>{% else %}<span class="tres-doux">—</span>{% endif %}</td>
+          <td>{% if p.annonce_statut %}{{ badge(p.annonce_statut, STATUTS_ANNONCE) }}{% if p.annonce_statut == 'publiee' %} <span class="doux petit">qté {{ p.annonce_quantite }}</span>{% endif %}
+            {% else %}<span class="tres-doux">aucune</span>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    <div class="barre-collante">
+      <span class="resume">Cochez les produits à mettre en vente : titres, descriptions, catégories, photos et quantités sont préparés automatiquement, puis relus avant publication.</span>
+      <button type="submit" class="primaire">{{ icone('ebay') }}Préparer les annonces</button>
+    </div>
+  </form>
+  {% else %}
+  <div class="carte-corps">{{ vide("Aucun produit", "Les produits apparaissent après le démontage des Mac.", "boite") }}</div>
+  {% endif %}
+</section>
+{% endblock %}

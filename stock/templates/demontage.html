@@ -1,68 +1,101 @@
 {% extends "base.html" %}
-{% from "macros.html" import badge, tete %}
+{% from "macros.html" import tete, badge with context %}
 {% block titre %}Démontage {{ mac.code }}{% endblock %}
-{% block fil %}<a class="muet" href="{{ url_for('stock.demontage_liste') }}">Démontage</a><span class="muet">/</span><strong class="code">{{ mac.code }}</strong>{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.demontage_liste') }}">Démontage</a><span class="sep">/</span><a href="{{ url_for('stock.mac', code=mac.code) }}">{{ mac.code }}</a><span class="sep">/</span><strong>Démontage</strong>{% endblock %}
 {% block contenu %}
-{% call tete("Démontage", (mac.modele or 'Modèle non renseigné') ~ " · n° série " ~ (mac.numero_serie or '?') ~ " · lot " ~ mac.lot_code, etape=3, surtitre="Démontage", code=mac.code) %}
-  <span class="doux petit">Diagnostic</span> {{ badge(mac.diagnostic, RESULTATS) }}
+{% call tete(mac.modele or mac.reference or "MacBook à identifier", (mac.couleur or "couleur non précisée") ~ " — palette " ~ mac.lot_code, surtitre="Démontage", code=mac.code) %}
+  {% if gabarits %}
+  <form method="post" action="{{ url_for('stock.mac_gabarit', code=mac.code) }}" class="en-ligne" style="display:flex;gap:6px">
+    <select name="gabarit" style="width:auto">{% for g in gabarits %}<option value="{{ g.id }}">{{ g.nom }}</option>{% endfor %}</select>
+    <button type="submit" class="secondaire">{{ icone('etoile') }}Remplir avec le gabarit</button>
+  </form>
+  {% endif %}
+  {% if suivant %}<a class="bouton discret" href="{{ url_for('stock.mac_demontage', code=suivant) }}">Suivant ({{ suivant }}) {{ icone('fleche') }}</a>{% endif %}
 {% endcall %}
 
-{% if deja %}<div class="messages"><div class="message info">Ce Mac a déjà {{ deja }} pièce(s) enregistrée(s). Les pièces cochées ici s'ajouteront aux existantes.</div></div>{% endif %}
+{% set defauts = points|selectattr('etat', 'equalto', 'defectueux')|list %}
+{% set absents = points|selectattr('etat', 'equalto', 'absent')|list %}
+{% if not mac.diagnostic_le %}
+<div class="encart attention" style="margin-bottom:14px">{{ icone('alerte') }}<div><strong>Ce Mac n'a pas été diagnostiqué.</strong>
+  Ses pièces seront notées « non testées ». <a href="{{ url_for('stock.mac_diagnostic', code=mac.code) }}">Faire le diagnostic d'abord</a></div></div>
+{% elif defauts or absents %}
+<div class="encart danger" style="margin-bottom:14px">{{ icone('alerte') }}<div><strong>Diagnostic :</strong>
+  {% for pt in defauts %}{{ pt.nom }} défectueux{{ ' (' ~ pt.commentaire ~ ')' if pt.commentaire }}{{ ', ' if not loop.last or absents }}{% endfor %}
+  {% for pt in absents %}{{ pt.nom }} absent{{ ', ' if not loop.last }}{% endfor %}.
+  Les pièces concernées ne sont pas proposées à la vente.</div></div>
+{% else %}
+<div class="encart ok" style="margin-bottom:14px">{{ icone('coche') }}<div><strong>Diagnostic : tout est fonctionnel.</strong> Toutes les pièces du modèle sont proposées.</div></div>
+{% endif %}
 
-<form method="post" id="form-demontage">
-  <p class="doux" style="margin-bottom:12px"><strong style="color:var(--texte)">Cochez uniquement les pièces conservées pour la vente.</strong> Une étiquette est créée par pièce.</p>
-  <div class="pieces-choix">
-    {% for c in categories %}
-      {% set test = tests[c.id].resultat if c.id in tests else 'non_teste' %}
-      <div class="piece-choix" data-piece>
-        <div class="tete">
-          <label><input type="checkbox" name="garder_{{ c.id }}" value="1"> {{ c.nom }}</label>
-          {{ badge(test, RESULTATS) }}
-        </div>
-        <div class="detail">
-          <div><label for="q{{ c.id }}">Quantité</label><input id="q{{ c.id }}" type="number" name="quantite_{{ c.id }}" value="1" min="1" max="50"></div>
-          <div><label for="d{{ c.id }}">Précision</label><input id="d{{ c.id }}" type="text" name="description_{{ c.id }}" placeholder="ex. 8 Go, 256 Go, Retina 13&quot;…"></div>
-          <div>
-            <label class="case" style="margin:10px 0 6px"><input type="checkbox" name="dommage_{{ c.id }}" value="1"> Dommage constaté au démontage</label>
-            <input type="text" name="dommage_note_{{ c.id }}" placeholder="Lequel ?" aria-label="Description du dommage {{ c.nom }}">
-          </div>
-        </div>
+<form method="post" id="form-demontage" data-demontage>
+<section class="carte">
+  <div class="carte-tete"><h2>{{ icone('couches') }}Pièces récupérables{% if modele %} — nomenclature {{ modele.reference }}{% endif %}</h2>
+    <div class="actions"><span class="doux petit">Une pièce « dans l'ensemble » reste montée et se vend avec lui ; elle garde son propre QR code.</span></div></div>
+  <div class="arbre">
+    {% for l in plan %}
+    {% set enfant = l.parent is not none %}
+    <div class="noeud {{ 'ensemble' if l.role == 'ensemble' }} {{ 'enfant' if enfant }} {{ 'defaut-diag' if l.etat in ('defectueux', 'absent') }} {{ 'inactif' if l.decision not in ('vente', 'ensemble', 'interne') }}"
+         data-noeud data-code="{{ l.code }}" data-parent="{{ l.parent or '' }}" data-faible="{{ 1 if l.code in ('DISS','NAPE','NAPT','NAPB','MIC','ANT','NAP','AUT','ALI','CHA') else 0 }}">
+      <div class="nom">
+        <strong>{{ l.nom }}</strong>
+        <span class="etat-diag">
+          {% if l.etat != 'non_teste' %}{{ badge(l.etat, ETATS) }} <span class="doux">{{ l.point }}{{ ' — ' ~ l.commentaire if l.commentaire }}</span>
+          {% else %}<span class="tres-doux">non testé</span>{% endif %}
+          {% if l.role == 'ensemble' %}<span class="badge contour">ensemble</span>{% endif %}
+        </span>
       </div>
+      {% if l.verrouillee %}
+        <div><span class="badge reservee">{{ DECISIONS[l.decision] }}</span><div class="sous">pièce réservée ou vendue : verrouillée</div></div>
+        <input type="hidden" name="decision_{{ l.id }}" value="{{ l.decision }}"><input type="hidden" name="grade_{{ l.id }}" value="{{ l.grade or '' }}">
+        <input type="hidden" name="origine_{{ l.id }}" value="{{ l.origine or 'inconnue' }}"><input type="hidden" name="quantite_{{ l.id }}" value="{{ l.quantite }}">
+        <div></div>
+      {% else %}
+      <div class="segmente petit" role="radiogroup" aria-label="Décision pour {{ l.nom }}">
+        {% for k in (['ensemble'] if enfant else []) + ['vente', 'interne', 'inutilisable', 'non_recupere', 'absent'] %}
+          <label><input type="radio" name="decision_{{ l.id }}" value="{{ k }}" {{ 'checked' if l.decision == k }}><span class="s-{{ k }}">{{ {'ensemble': "Dans l'ensemble", 'vente': 'Vendre', 'interne': 'Garder', 'inutilisable': 'Inutilisable', 'non_recupere': 'Non récupérée', 'absent': 'Absente'}[k] }}</span></label>
+        {% endfor %}
+      </div>
+      <div class="reglages">
+        <select name="grade_{{ l.id }}" title="Grade" aria-label="Grade">{% for k, v in GRADES.items() %}<option value="{{ k }}" {{ 'selected' if l.grade == k }}>{{ 'Grade ' ~ k if k != 'HS' else 'HS' }}</option>{% endfor %}</select>
+        <select name="origine_{{ l.id }}" title="Origine" aria-label="Origine" data-origine>{% for k, v in ORIGINES.items() %}<option value="{{ k }}" {{ 'selected' if (l.origine or 'inconnue') == k }}>{{ v }}</option>{% endfor %}</select>
+        <input type="number" name="quantite_{{ l.id }}" value="{{ l.quantite }}" min="1" max="20" title="Quantité" aria-label="Quantité" style="width:58px">
+        <label class="case-ligne petit" title="Défaut particulier : la pièce forme son propre produit"><input type="checkbox" name="dommage_{{ l.id }}" value="1" data-dommage>Défaut</label>
+        <input type="text" name="dommage_note_{{ l.id }}" placeholder="Défaut…" class="note-defaut" hidden>
+      </div>
+      {% endif %}
+      <div class="pieces-deja">
+        {% for p in l.pieces %}<a class="badge {{ p.statut }}" href="{{ url_for('stock.piece', code=p.code) }}" title="{{ STATUTS_PIECE[p.statut] }}">{{ p.code }}</a>{% endfor %}
+      </div>
+    </div>
     {% endfor %}
   </div>
+</section>
 
-  <div class="panneau" style="margin-top:16px">
-    <div class="panneau-corps">
-    <label class="case" style="margin-top:0"><input type="checkbox" name="imprimer" value="1" checked> Imprimer les étiquettes tout de suite</label>
-    <p class="aide">Rappel : collez chaque étiquette sur sa pièce (ou son sachet) AVANT de la mélanger avec les pièces d'autres Mac.</p>
-    <div class="actions">
-      <button type="submit" class="grand">{{ icone('valider') }}Valider le démontage <span class="code" id="nb-coches" style="opacity:.75"></span></button>
-      <a class="bouton secondaire grand" href="{{ url_for('stock.mac', code=mac.code) }}">Annuler</a>
-    </div>
-    </div>
+<section class="carte" style="margin-top:18px" data-bloc-preuve>
+  <div class="carte-tete"><h2>{{ icone('bouclier') }}Origine Apple</h2></div>
+  <div class="carte-corps formulaire">
+    <p class="doux">« Original Apple » (et la mention ORIGINAL dans les titres eBay) n'est accepté qu'avec une preuve constatée sur ce Mac.
+      Sans preuve, choisissez « Origine inconnue ».</p>
+    <label class="champ"><span>Preuve constatée <small>(obligatoire si une pièce est « Original Apple »)</small></span>
+      <input type="text" name="preuve_origine" value="{{ preuve }}" placeholder="Ex. : Mac jamais ouvert, vis et étiquettes d'origine, numéros Apple sur les pièces"></label>
   </div>
+</section>
+
+<div class="barre-collante">
+  <span class="resume" data-resume-demontage></span>
+  <input type="text" name="nom_gabarit" placeholder="Enregistrer comme gabarit (nom)…" style="max-width:220px">
+  <button type="submit" name="suite" value="fiche" class="secondaire">{{ icone('valider') }}Valider</button>
+  {% if suivant %}<button type="submit" name="suite" value="suivant" class="secondaire">Valider et suivant</button>{% endif %}
+  {% if cibles.modele or cibles.config or cibles.lot %}
+  <select name="portee" style="width:auto" title="Mac sur lesquels recopier ces choix">
+    {% if cibles.config %}<option value="config">même configuration ({{ cibles.config }})</option>{% endif %}
+    {% if cibles.modele %}<option value="modele" {{ 'selected' if not cibles.config }}>même référence ({{ cibles.modele }})</option>{% endif %}
+    {% if cibles.lot %}<option value="lot">même palette ({{ cibles.lot }})</option>{% endif %}
+  </select>
+  <button type="submit" name="suite" value="masse" class="primaire">{{ icone('couches') }}Valider et appliquer à d'autres Mac</button>
+  {% else %}
+  <button type="submit" name="suite" value="fiche" class="primaire">{{ icone('valider') }}Valider le démontage</button>
+  {% endif %}
+</div>
 </form>
-{% endblock %}
-{% block scripts %}
-<script>
-(function () {
-  var compteur = document.getElementById('nb-coches');
-  function total() {
-    var n = 0;
-    document.querySelectorAll('[data-piece]').forEach(function (bloc) {
-      if (bloc.querySelector('.tete input[type=checkbox]').checked) {
-        n += Math.max(1, parseInt(bloc.querySelector('input[type=number]').value, 10) || 1);
-      }
-    });
-    compteur.textContent = n ? '· ' + n + ' pièce' + (n > 1 ? 's' : '') : '';
-  }
-  document.querySelectorAll('[data-piece]').forEach(function (bloc) {
-    var c = bloc.querySelector('.tete input[type=checkbox]');
-    function maj() { bloc.classList.toggle('coche', c.checked); total(); }
-    c.addEventListener('change', maj);
-    bloc.querySelector('input[type=number]').addEventListener('input', total);
-    maj();
-  });
-})();
-</script>
 {% endblock %}

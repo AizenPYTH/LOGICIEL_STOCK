@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0a0b0d">
+  <meta name="theme-color" content="#f6f7f9">
   <link rel="icon" href="{{ url_for('static', filename='logiciel.png') }}">
   <title>{% block titre %}Stock Mac{% endblock %} — Stock Mac</title>
   <link rel="preload" href="{{ url_for('static', filename='polices/instrument-sans-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
@@ -13,10 +13,10 @@
 </head>
 <body{{ " data-bureau" if bureau }}>
 {% set page = request.endpoint or '' %}
-{% macro lien(endpoint, actifs, texte, ico, num=None, compte=None, chaud=False, args={}) -%}
-  <a href="{{ url_for(endpoint, **args) }}" class="rail-lien {{ 'actif' if page in actifs }}" {% if page in actifs %}aria-current="page"{% endif %}>
-    {% if num %}<span class="num">{{ num }}</span>{% else %}{{ icone(ico) }}{% endif %}
-    <span>{{ texte }}</span>
+{% macro lien(endpoint, actifs, texte, ico, compte=None, chaud=False) -%}
+  {% set actif = page in actifs %}
+  <a href="{{ url_for(endpoint) }}" class="rail-lien {{ 'actif' if actif }}" {% if actif %}aria-current="page"{% endif %}>
+    {{ icone(ico) }}<span>{{ texte }}</span>
     {% if compte %}<span class="compteur {{ 'chaud' if chaud }}">{{ compte }}</span>{% endif %}
   </a>
 {%- endmacro %}
@@ -24,36 +24,37 @@
   <aside class="rail">
     <a class="rail-marque" href="{{ url_for('stock.accueil') }}">
       <span class="carre-marque">SM</span>
-      <span><strong>Stock Mac</strong><small>Du camion au stock</small></span>
+      <span><strong>Stock Mac</strong><small>Pièces détachées MacBook</small></span>
     </a>
     <nav aria-label="Menu principal">
-      <div class="rail-section label">Pilotage</div>
-      {{ lien('stock.accueil', ('stock.accueil',), 'Tableau de bord', 'tableau') }}
-      {{ lien('stock.scan', ('stock.scan',), 'Scanner Zebra', 'scan') }}
-      <div class="rail-section label">Parcours</div>
-      {{ lien('stock.lots', ('stock.lots', 'stock.lot'), 'Réception', 'camion', 1) }}
-      {{ lien('stock.diagnostic_liste', ('stock.diagnostic_liste', 'stock.mac_diagnostic'), 'Diagnostic', 'diagnostic', 2, nav.a_diagnostiquer, True) }}
-      {{ lien('stock.demontage_liste', ('stock.demontage_liste', 'stock.mac_demontage', 'stock.mac'), 'Démontage', 'cle', 3, nav.a_demonter, True) }}
-      {{ lien('stock.pieces', ('stock.pieces', 'stock.piece'), 'Pièces & étiquettes', 'etiquette', 4, nav.a_ranger, True) }}
-      {{ lien('stock.bacs', ('stock.bacs', 'stock.bac'), 'Bacs & stock', 'bac', 5) }}
-      <div class="rail-section label">Vente</div>
-      {{ lien('stock.ebay_annonces', ('stock.ebay_annonces', 'stock.piece_ebay'), 'Annonces eBay', 'ebay', None, nav.ebay_en_ligne) }}
-      {{ lien('stock.ventes', ('stock.ventes',), 'Ventes eBay', 'euro', None, nav.ventes_a_expedier, True) }}
-      <div class="rail-section label">Système</div>
-      {{ lien('stock.historique', ('stock.historique',), 'Historique', 'historique') }}
-      {{ lien('stock.parametres', ('stock.parametres', 'stock.parametres_ebay', 'stock.parametres_zebra'), 'Paramètres', 'reglages') }}
+      {{ lien('stock.accueil', ('stock.accueil', 'stock.historique', 'stock.recherche'), 'Tableau de bord', 'tableau') }}
+      <div class="rail-section">Atelier</div>
+      {{ lien('stock.reception', ('stock.reception', 'stock.import_apercu'), 'Réception des palettes', 'camion') }}
+      {{ lien('stock.lots', ('stock.lots', 'stock.lot', 'stock.fournisseur'), 'Fournisseurs et lots', 'fournisseur') }}
+      {{ lien('stock.macs', ('stock.macs', 'stock.mac'), 'MacBook', 'portable', nav.macs) }}
+      {{ lien('stock.diagnostic_liste', ('stock.diagnostic_liste', 'stock.mac_diagnostic'), 'Diagnostics', 'diagnostic', nav.a_diagnostiquer, True) }}
+      {{ lien('stock.demontage_liste', ('stock.demontage_liste', 'stock.mac_demontage', 'stock.demontage_masse'), 'Démontage', 'cle', nav.a_demonter, True) }}
+      <div class="rail-section">Stock</div>
+      {{ lien('stock.produits', ('stock.produits', 'stock.produit', 'stock.pieces', 'stock.piece'), 'Produits récupérés', 'boite', nav.produits) }}
+      {{ lien('stock.bacs', ('stock.bacs', 'stock.bac'), 'Stock et rangement', 'bac', nav.a_ranger, True) }}
+      <div class="rail-section">Vente</div>
+      {{ lien('stock.ebay_annonces', ('stock.ebay_annonces', 'stock.piece_ebay', 'stock.ebay_preparer', 'stock.ebay_revue'), 'Annonces eBay', 'ebay', nav.ebay_en_ligne) }}
+      {{ lien('stock.ventes', ('stock.ventes',), 'Ventes eBay', 'euro', nav.ventes_a_expedier, True) }}
+      <div class="rail-section">Référentiel</div>
+      {{ lien('stock.apple', ('stock.apple', 'stock.apple_modele'), 'Base de données Apple', 'base') }}
+      {{ lien('stock.parametres', ('stock.parametres', 'stock.parametres_ebay', 'stock.parametres_zebra', 'stock.parametres_donnees', 'stock.impressions'), 'Paramètres', 'reglages', nav.impressions_erreur or None, True) }}
     </nav>
     <div class="rail-pied" id="etat-systeme" data-url="{{ url_for('stock.api_etat') }}">
-      <a class="statut-ligne" href="{{ url_for('stock.parametres_ebay') }}" style="text-decoration:none">
-        <i class="point {{ etat.ebay.classe }}" data-point="ebay"></i>eBay
-        <span data-texte="ebay">{{ etat.ebay.texte }}</span></a>
-      <a class="statut-ligne" href="{{ url_for('stock.parametres') }}" style="text-decoration:none">
-        <i class="point {{ etat.imprimante.classe }}" data-point="imprimante"></i>Imprimante
+      <a class="statut-ligne" href="{{ url_for('stock.impressions') }}">
+        <i class="point {{ etat.imprimante.classe }}" data-point="imprimante"></i>Étiquettes
         <span data-texte="imprimante">{{ etat.imprimante.texte }}</span></a>
-      <a class="statut-ligne" href="{{ url_for('stock.parametres_zebra') }}" style="text-decoration:none">
+      <a class="statut-ligne" href="{{ url_for('stock.parametres_zebra') }}">
         <i class="point {{ etat.zebra.classe }}" data-point="zebra"></i>Zebra
         <span data-texte="zebra">{{ etat.zebra.texte }}</span></a>
-      <div class="rail-version">v{{ version }}</div>
+      <a class="statut-ligne" href="{{ url_for('stock.parametres_ebay') }}">
+        <i class="point {{ etat.ebay.classe }}" data-point="ebay"></i>eBay
+        <span data-texte="ebay">{{ etat.ebay.texte }}</span></a>
+      <div class="rail-version">Version {{ version }}</div>
     </div>
   </aside>
 
@@ -62,7 +63,7 @@
       <div class="fil">{% block fil %}<strong>{{ self.titre() }}</strong>{% endblock %}</div>
       <form class="barre-recherche" action="{{ url_for('stock.aller') }}" method="get" role="search">
         {{ icone('recherche') }}
-        <input type="search" name="code" placeholder="Scanner ou chercher : P-000125, MAC-045, n° de série…"
+        <input type="search" name="code" placeholder="Scanner ou chercher : P-000245, MAC-012, A1466, n° de série…"
                aria-label="Scanner ou chercher" autocomplete="off" data-scan-global>
         <kbd title="Raccourci : touche /">/</kbd>
       </form>

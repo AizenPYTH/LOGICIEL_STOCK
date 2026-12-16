@@ -7,10 +7,11 @@ from . import migrations
 from .config import dossier_ressources
 
 PARAMETRES_PAR_DEFAUT = {
+    # dymo : DYMO LabelWriter (450 Twin Turbo…) par son pilote Windows, sans fenêtre
     # navigateur : impression par la fenêtre d'impression (toutes marques)
     # zebra_reseau : envoi ZPL direct à une imprimante Zebra en réseau (port 9100)
     # zebra_windows : envoi ZPL direct à une imprimante Zebra installée sous Windows (USB)
-    "imprimante_mode": "navigateur",
+    "imprimante_mode": "dymo",
     "imprimante_ip": "",
     "imprimante_port": "9100",
     "imprimante_windows": "",

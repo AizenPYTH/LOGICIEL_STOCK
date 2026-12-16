@@ -1,39 +1,44 @@
 {% extends "base.html" %}
-{% from "macros.html" import badge, tete, vide %}
+{% from "macros.html" import badge, tete, vide, grade, origine with context %}
 {% block titre %}Annonces eBay{% endblock %}
-{% block fil %}<span class="muet">Vente</span><span class="muet">/</span><strong>Annonces eBay</strong>{% endblock %}
+{% block fil %}<span>Vente</span><span class="sep">/</span><strong>Annonces eBay</strong>{% endblock %}
 {% block contenu %}
-{% call tete("Annonces eBay", "Toutes vos annonces eBay, y compris celles mises en ligne avant ce logiciel. Chaque pièce en stock se met en vente en quelques secondes.", surtitre="Vente") %}
+{% call tete("Annonces eBay", "Une annonce par produit, avec la quantité disponible. Chaque pièce garde son QR code : à la vente, le logiciel réserve une pièce identique et vous dit où la prendre.", surtitre="Vente") %}
   {% if etat_ebay.connecte %}
-  <form action="{{ url_for('stock.ebay_synchroniser') }}" method="post">
+  <form action="{{ url_for('stock.ebay_synchroniser') }}" method="post" class="en-ligne">
     <input type="hidden" name="retour" value="{{ request.full_path }}">
     <button type="submit" class="secondaire" {{ 'disabled' if synchro.en_cours }}>{{ icone('actualiser') }}{{ 'Synchronisation…' if synchro.en_cours else 'Synchroniser avec eBay' }}</button>
   </form>
-  {% else %}<a class="bouton" href="{{ url_for('stock.parametres_ebay') }}">{{ icone('lien') }}Connecter eBay</a>{% endif %}
+  {% else %}<a class="bouton primaire" href="{{ url_for('stock.parametres_ebay') }}">{{ icone('lien') }}Connecter eBay</a>{% endif %}
+  <a class="bouton {{ 'primaire' if comptes.brouillons or comptes.erreurs else 'secondaire' }}" href="{{ url_for('stock.ebay_revue') }}">{{ icone('liste') }}Relire et publier{% if comptes.brouillons + comptes.erreurs %} ({{ comptes.brouillons + comptes.erreurs }}){% endif %}</a>
 {% endcall %}
 
 {% if not etat_ebay.connecte %}
-<div class="messages"><div class="message info">Le compte eBay n'est pas encore connecté : vous pouvez préparer les annonces (brouillons) dès maintenant et les publier une fois connecté.</div></div>
+<div class="encart info">{{ icone('info') }}<div>Le compte eBay n'est pas encore connecté : vous pouvez déjà préparer toutes les annonces (brouillons) et les publier une fois connecté.</div></div>
 {% else %}
 <div class="barre-synchro" {% if synchro.en_cours %}data-synchro-en-cours{% endif %}>
-  <span>{{ icone('actualiser') }} Annonces relues {{ synchro.annonces_le }} · ventes {{ synchro.ventes_le }}{% if synchro.en_cours %} · <strong style="color:var(--marque)">synchronisation en cours…</strong>{% endif %}</span>
+  <span>{{ icone('actualiser') }} Annonces relues {{ synchro.annonces_le }} · ventes {{ synchro.ventes_le }}{% if synchro.en_cours %} · <strong>synchronisation en cours…</strong>{% endif %}</span>
   {% if synchro.erreur %}<span class="erreur">{{ icone('alerte') }} {{ synchro.erreur }}</span>{% endif %}
 </div>
 {% endif %}
+{% if publication.actif %}
+<div class="encart info" data-rafraichir="4">{{ icone('publier') }}<div>Publication en cours : <strong>{{ publication.faits }}/{{ publication.total }}</strong>{% if publication.en_cours %} — {{ publication.en_cours }}{% endif %}. <a href="{{ url_for('stock.ebay_revue') }}">Suivre</a></div></div>
+{% endif %}
 
 <nav class="onglets">
-  {% for cle, (libelle, _cond) in onglets.items() %}
+  {% for cle, (libelle, _cond) in onglets.items() %}{% if cle != 'pieces' or comptes.pieces %}
     <a href="{{ url_for('stock.ebay_annonces', onglet=cle) }}" class="{{ 'actif' if onglet == cle }}">{{ libelle }} <span class="compteur">{{ comptes[cle] }}</span></a>
-  {% endfor %}
+  {% endif %}{% endfor %}
 </nav>
 
 {% if onglet == 'sur_ebay' %}
+<section class="carte">
 <form class="filtres" method="get" action="{{ url_for('stock.ebay_annonces') }}">
   <input type="hidden" name="onglet" value="sur_ebay">
   <input type="search" name="q" value="{{ q }}" placeholder="Titre, n° d'annonce, SKU, code pièce…" aria-label="Rechercher une annonce">
   <select name="filtre" aria-label="Filtre" onchange="this.form.submit()">
     <option value="" {{ 'selected' if not filtre }}>Toutes</option>
-    <option value="reliees" {{ 'selected' if filtre == 'reliees' }}>Reliées à une pièce du stock</option>
+    <option value="reliees" {{ 'selected' if filtre == 'reliees' }}>Reliées au stock (produit ou pièce)</option>
     <option value="non_reliees" {{ 'selected' if filtre == 'non_reliees' }}>Non reliées (annonces existantes)</option>
   </select>
   <button type="submit" class="secondaire">{{ icone('recherche') }}Chercher</button>
@@ -41,17 +46,19 @@
 </form>
 {% if lignes %}
 <div class="tableau-conteneur">
-<table>
-  <thead><tr><th style="width:56px"></th><th>Annonce</th><th>Pièce du stock</th><th class="nombre">Prix</th><th class="nombre">Dispo</th><th>En ligne depuis</th><th></th></tr></thead>
+<table class="tableau">
+  <thead><tr><th style="width:56px"></th><th>Annonce</th><th>Stock</th><th class="droite">Prix</th><th class="droite">Dispo</th><th>En ligne depuis</th><th></th></tr></thead>
   <tbody>
   {% for e in lignes %}
     <tr>
       <td>{% if e.photo %}<img class="vignette" src="{{ e.photo }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% else %}<div class="vignette vide">{{ icone('image') }}</div>{% endif %}</td>
-      <td>{{ e.titre }}<span class="sous code">{{ e.item_id }}{% if e.sku %} · SKU {{ e.sku }}{% endif %}{% if e.source == 'logiciel' %} · publiée par ce logiciel{% endif %}</span></td>
+      <td>{{ e.titre }}<div class="sous code">{{ e.item_id }}{% if e.sku %} · SKU {{ e.sku }}{% endif %}{% if e.source == 'logiciel' %} · publiée par ce logiciel{% endif %}</div></td>
       <td>
-        {% if e.piece_code %}
+        {% if e.produit_code %}
+          <a class="code" href="{{ url_for('stock.produit', code=e.produit_code) }}">{{ e.produit_code }}</a><div class="sous">produit (quantité)</div>
+        {% elif e.piece_code %}
           <a class="code" href="{{ url_for('stock.piece', code=e.piece_code) }}">{{ e.piece_code }}</a>
-          <span class="sous">{% if e.bac_code %}{{ e.bac_code }}{% if e.emplacement %} · {{ e.emplacement }}{% endif %}{% elif e.piece_statut == 'en_stock' %}à ranger{% else %}{{ STATUTS_PIECE.get(e.piece_statut, '') }}{% endif %}</span>
+          <div class="sous">{% if e.bac_code %}{{ e.bac_code }}{% if e.emplacement %} · {{ e.emplacement }}{% endif %}{% elif e.piece_statut == 'en_stock' %}à ranger{% else %}{{ STATUTS_PIECE.get(e.piece_statut, '') }}{% endif %}</div>
         {% else %}
           <form class="relier" action="{{ url_for('stock.ebay_annonce_relier', item_id=e.item_id) }}" method="post">
             <input type="hidden" name="retour" value="{{ request.full_path }}">
@@ -60,11 +67,12 @@
           </form>
         {% endif %}
       </td>
-      <td class="nombre">{% if e.prix %}{{ e.prix|replace('.', ',') }} €{% else %}—{% endif %}</td>
-      <td class="nombre">{{ e.quantite - e.quantite_vendue }}</td>
-      <td class="code petit" style="white-space:nowrap">{% if e.mise_en_ligne_le %}{{ e.mise_en_ligne_le[8:10] }}/{{ e.mise_en_ligne_le[5:7] }}/{{ e.mise_en_ligne_le[:4] }}{% else %}—{% endif %}</td>
-      <td class="actions-ligne">
-        {% if e.piece_code %}<a class="bouton discret petit" href="{{ url_for('stock.piece_ebay', code=e.piece_code) }}">Ouvrir</a>{% endif %}
+      <td class="droite nombre">{{ e.prix|euros if e.prix else '—' }}</td>
+      <td class="droite nombre">{{ e.quantite - e.quantite_vendue }}</td>
+      <td class="nowrap doux">{{ e.mise_en_ligne_le|date_fr if e.mise_en_ligne_le else '—' }}</td>
+      <td class="droite nowrap">
+        {% if e.produit_code %}<a class="bouton discret petit" href="{{ url_for('stock.produit_ebay', code=e.produit_code) }}">Ouvrir</a>
+        {% elif e.piece_code %}<a class="bouton discret petit" href="{{ url_for('stock.piece_ebay', code=e.piece_code) }}">Ouvrir</a>{% endif %}
         <a class="bouton discret petit" href="{{ e.url or url_annonce(e.item_id, env) }}" target="_blank" rel="noopener">{{ icone('externe') }}Voir</a>
       </td>
     </tr>
@@ -73,57 +81,92 @@
 </table>
 </div>
 {% if pages > 1 %}
-<div class="pagination">
+<div class="carte-pied pagination">
   Page {{ page }} / {{ pages }}
   {% if page > 1 %}<a class="bouton secondaire petit" href="{{ url_for('stock.ebay_annonces', onglet='sur_ebay', q=q, filtre=filtre, page=page - 1) }}">Précédente</a>{% endif %}
   {% if page < pages %}<a class="bouton secondaire petit" href="{{ url_for('stock.ebay_annonces', onglet='sur_ebay', q=q, filtre=filtre, page=page + 1) }}">Suivante</a>{% endif %}
 </div>
 {% endif %}
 {% else %}
-  <div class="panneau">{{ vide('Aucune annonce' if q or filtre else 'Aucune annonce relue pour le moment',
+  <div class="carte-corps">{{ vide('Aucune annonce' if q or filtre else 'Aucune annonce relue pour le moment',
       ('Rien ne correspond à « ' ~ q ~ ' ».') if q else ('Cliquez sur « Synchroniser avec eBay » : toutes les annonces de votre compte, même anciennes, apparaissent ici.' if etat_ebay.connecte else 'Connectez le compte eBay dans Paramètres → eBay.'), 'ebay') }}</div>
 {% endif %}
-{% else %}
-<form action="{{ url_for('stock.ebay_publier_lot') }}" method="post">
-  <input type="hidden" name="onglet" value="{{ onglet }}">
-  {% if onglet in ('brouillons', 'erreurs') and lignes %}
-  <div class="section-titre" style="margin-top:0">
-    <span class="doux petit">Cochez les annonces prêtes puis publiez-les d'un coup.</span>
-    <button type="submit" {{ 'disabled' if not etat_ebay.connecte }}>{{ icone('publier') }}Publier la sélection</button>
-  </div>
-  {% endif %}
-  {% if lignes %}
-  <div class="tableau-conteneur">
-  <table>
-    <thead><tr>
-      {% if onglet in ('brouillons', 'erreurs') %}<th class="coche"><input type="checkbox" aria-label="Tout cocher" data-tout-cocher></th>{% endif %}
-      <th style="width:56px"></th><th>Pièce</th><th>{{ 'Titre' if onglet != 'a_vendre' else 'Catégorie' }}</th><th class="nombre">Photos</th><th class="nombre">Prix</th><th>Statut</th><th></th>
-    </tr></thead>
+</section>
+
+{% elif onglet == 'pieces' %}
+<section class="carte">
+  <div class="carte-tete"><h2>{{ icone('piece') }}Annonces d'une seule pièce</h2><span class="doux petit">Créées avant les produits : elles restent gérées comme avant.</span></div>
+  <div class="tableau-conteneur"><table class="tableau">
+    <thead><tr><th style="width:56px"></th><th>Pièce</th><th>Titre</th><th class="droite">Prix</th><th>Statut</th><th></th></tr></thead>
     <tbody>
     {% for l in lignes %}
       <tr>
-        {% if onglet in ('brouillons', 'erreurs') %}<td class="coche"><input type="checkbox" name="codes" value="{{ l.code }}" aria-label="{{ l.code }}"></td>{% endif %}
-        <td>{% if l.photo_id %}<img src="{{ url_for('stock.photo', photo_id=l.photo_id) }}" alt="" loading="lazy" style="width:44px;height:44px;object-fit:cover;border-radius:4px;border:1px solid var(--trait);display:block">
-            {% else %}<div style="width:44px;height:44px;border-radius:4px;border:1px dashed var(--trait);display:grid;place-items:center;color:var(--texte-3)">{{ icone('image') }}</div>{% endif %}</td>
-        <td><a class="code" href="{{ url_for('stock.piece', code=l.code) }}">{{ l.code }}</a><span class="sous">{{ badge(l.test_avant_demontage, RESULTATS) }}</span></td>
-        <td>{% if l.titre %}{{ l.titre }}{% else %}{{ l.categorie }}{% if l.description %} · {{ l.description }}{% endif %}{% endif %}
-            <span class="sous">{{ l.modele or '' }}</span>
-            {% if l.annonce_statut == 'erreur' and l.erreur %}<span class="sous" style="color:#f07a7a">{{ l.erreur }}</span>{% endif %}</td>
-        <td class="nombre">{% if l.nb_photos %}{{ l.nb_photos }}{% else %}<span style="color:var(--marque)">0</span>{% endif %}</td>
-        <td class="nombre">{% if l.prix %}{{ l.prix|replace('.', ',') }} €{% else %}<span class="muet">—</span>{% endif %}</td>
-        <td>{% if l.annonce_statut %}{{ badge(l.annonce_statut, STATUTS_ANNONCE) }}{% else %}<span class="muet">—</span>{% endif %}</td>
-        <td class="actions-ligne">
+        <td>{% if l.photo_id %}<img class="vignette" src="{{ url_for('stock.photo', photo_id=l.photo_id) }}" alt="" loading="lazy">{% else %}<div class="vignette vide">{{ icone('image') }}</div>{% endif %}</td>
+        <td><a class="code" href="{{ url_for('stock.piece', code=l.code) }}">{{ l.code }}</a><div class="sous">{{ l.categorie }}</div></td>
+        <td>{{ l.titre or '—' }}{% if l.annonce_statut == 'erreur' and l.erreur %}<div class="sous" style="color:var(--danger)">{{ l.erreur }}</div>{% endif %}</td>
+        <td class="droite nombre">{{ l.prix|euros if l.prix else '—' }}</td>
+        <td>{{ badge(l.annonce_statut, STATUTS_ANNONCE) }}</td>
+        <td class="droite nowrap">
           {% if l.annonce_id and l.annonce_statut in ('publiee', 'vendue') %}<a class="bouton discret petit" href="{{ url_annonce(l.annonce_id, env) }}" target="_blank" rel="noopener">{{ icone('externe') }}Voir</a>{% endif %}
-          <a class="bouton petit {{ 'secondaire' if l.annonce_statut else '' }}" href="{{ url_for('stock.piece_ebay', code=l.code) }}">{{ 'Ouvrir' if l.annonce_statut else 'Préparer' }}</a>
-        </td>
+          <a class="bouton discret petit" href="{{ url_for('stock.piece_ebay', code=l.code) }}">Ouvrir</a></td>
       </tr>
     {% endfor %}
     </tbody>
-  </table>
+  </table></div>
+</section>
+
+{% else %}
+<section class="carte">
+  {% if onglet == 'en_ligne' and a_corriger %}
+  <div class="carte-corps">
+    <div class="encart attention">{{ icone('alerte') }}<div><strong>{{ a_corriger }} annonce{{ 's' if a_corriger > 1 }}</strong> n'affiche{{ 'nt' if a_corriger > 1 }} plus la bonne quantité (pièces ajoutées, sorties ou mises au rebut). Corrigé automatiquement à la prochaine synchronisation, ou tout de suite :
+      <form method="post" action="{{ url_for('stock.ebay_quantites') }}" class="en-ligne"><input type="hidden" name="retour" value="{{ request.full_path }}">
+        <button type="submit" class="petit" {{ 'disabled' if not etat_ebay.connecte }}>{{ icone('actualiser') }}Mettre à jour les quantités</button></form></div></div>
   </div>
-  {% else %}
-    <div class="panneau">{{ vide({'a_vendre': 'Toutes les pièces en stock ont une annonce', 'brouillons': 'Aucun brouillon', 'erreurs': 'Aucune erreur', 'terminees': 'Aucune annonce vendue ou retirée'}[onglet], "", "ebay") }}</div>
   {% endif %}
-</form>
+  {% if lignes %}
+  <form method="post" action="{{ url_for('stock.ebay_preparer') }}">
+    <div class="tableau-conteneur"><table class="tableau">
+      <thead><tr>
+        {% if onglet == 'a_vendre' %}<th class="case"><input type="checkbox" data-tout-cocher="produits" aria-label="Tout cocher"></th>{% endif %}
+        <th style="width:56px"></th><th>Produit</th><th>Grade</th><th class="droite">Dispo.</th>
+        {% if onglet != 'a_vendre' %}<th class="droite">Qté eBay</th><th class="droite">Prix</th>{% endif %}<th>Statut</th><th></th>
+      </tr></thead>
+      <tbody>
+      {% for p in lignes %}
+        <tr>
+          {% if onglet == 'a_vendre' %}<td class="case"><input type="checkbox" name="produits" value="{{ p.code }}" aria-label="{{ p.code }}"></td>{% endif %}
+          <td>{% if vignettes[p.code] %}<img class="vignette" src="{{ url_for('stock.photo', photo_id=vignettes[p.code]) }}" alt="" loading="lazy">{% else %}<div class="vignette vide" title="Aucune photo">{{ icone('image') }}</div>{% endif %}</td>
+          <td><a class="titre-ligne" href="{{ url_for('stock.produit', code=p.code) }}">{{ p.libelle }}</a><div class="sous"><span class="code">{{ p.code }}</span> · {{ origine(p.origine, court=True) }}</div></td>
+          <td>{{ grade(p.grade) }}</td>
+          <td class="droite nombre"><strong>{{ p.disponibles }}</strong>{% if p.reservees %}<div class="sous">+{{ p.reservees }} réserv.</div>{% endif %}</td>
+          {% if onglet != 'a_vendre' %}
+          <td class="droite nombre">{% if p.annonce_statut == 'publiee' %}{% if p.annonce_quantite != p.disponibles %}<span class="badge attention" title="À mettre à jour sur eBay">{{ p.annonce_quantite }} → {{ p.disponibles }}</span>{% else %}{{ p.annonce_quantite }}{% endif %}{% else %}—{% endif %}</td>
+          <td class="droite nombre">{{ p.annonce_prix|euros if p.annonce_prix else '—' }}</td>
+          {% endif %}
+          <td>{% if p.annonce_statut %}{{ badge(p.annonce_statut, STATUTS_ANNONCE) }}{% else %}<span class="tres-doux">aucune annonce</span>{% endif %}</td>
+          <td class="droite nowrap">
+            {% if p.ebay_item_id and p.annonce_statut in ('publiee', 'vendue') %}<a class="bouton discret petit" href="{{ url_annonce(p.ebay_item_id, env) }}" target="_blank" rel="noopener">{{ icone('externe') }}Voir</a>{% endif %}
+            <a class="bouton {{ 'discret' if p.annonce_statut else 'secondaire' }} petit" href="{{ url_for('stock.produit_ebay', code=p.code) }}">{{ 'Ouvrir' if p.annonce_statut else 'Préparer seul' }}</a>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% if onglet == 'a_vendre' %}
+    <div class="barre-collante">
+      <span class="resume">Titre, description, catégorie, caractéristiques, photos, état et quantité sont préparés automatiquement à partir des données enregistrées. Vous relisez tout avant de publier.</span>
+      <button type="submit" class="primaire">{{ icone('ebay') }}Préparer la sélection</button>
+    </div>
+    {% endif %}
+  </form>
+  {% if onglet in ('brouillons', 'erreurs') %}
+  <div class="carte-pied"><a class="bouton primaire" href="{{ url_for('stock.ebay_revue') }}">{{ icone('liste') }}Relire et publier ces annonces</a></div>
+  {% endif %}
+  {% else %}
+  <div class="carte-corps">{{ vide({'a_vendre': 'Tous les produits en stock ont une annonce', 'brouillons': 'Aucun brouillon', 'erreurs': 'Aucune erreur', 'en_ligne': 'Aucune annonce en ligne', 'terminees': 'Aucune annonce vendue ou retirée'}[onglet],
+      "Les produits apparaissent après le démontage des Mac." if onglet == 'a_vendre' else "", "ebay") }}</div>
+  {% endif %}
+</section>
 {% endif %}
 {% endblock %}

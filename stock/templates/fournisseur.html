@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete, vide with context %}
+{% block titre %}{{ f.nom }}{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.lots') }}">Fournisseurs et lots</a><span class="sep">/</span><strong>{{ f.nom }}</strong>{% endblock %}
+{% block contenu %}
+{% call tete(f.nom, "Fournisseur", surtitre="Fournisseur") %}
+  <a class="bouton primaire" href="{{ url_for('stock.reception') }}">{{ icone('plus') }}Nouvelle palette</a>
+{% endcall %}
+<div class="grille g4" style="margin-bottom:18px">
+  <div class="carte kpi"><span class="kpi-titre">{{ icone('palette') }}Palettes</span><span class="kpi-valeur">{{ lots|length }}</span>
+    <span class="kpi-sous">{{ lots|sum(attribute='nb_macs') }} Mac reçus</span></div>
+  <div class="carte kpi"><span class="kpi-titre">{{ icone('euro') }}Achats</span><span class="kpi-valeur">{{ achats|euros if achats else '—' }}</span>
+    <span class="kpi-sous">prix d'achat saisis</span></div>
+  <div class="carte kpi"><span class="kpi-titre">{{ icone('piece') }}Pièces récupérées</span><span class="kpi-valeur">{{ bilan.pieces or 0 }}</span>
+    <span class="kpi-sous">{{ bilan.en_stock or 0 }} en stock · {{ bilan.vendues or 0 }} vendues</span></div>
+  <div class="carte kpi"><span class="kpi-titre">{{ icone('ebay') }}Ventes eBay</span><span class="kpi-valeur">{{ ventes|euros if ventes else '—' }}</span>
+    <span class="kpi-sous">pièces de ce fournisseur</span></div>
+</div>
+<div class="grille g-principal">
+  <section class="carte">
+    <div class="carte-tete"><h2>{{ icone('palette') }}Ses palettes</h2></div>
+    {% if lots %}
+    <div class="tableau-conteneur"><table class="tableau">
+      <thead><tr><th>Palette</th><th>Reçue le</th><th class="droite">Prix</th><th class="droite">Mac</th><th class="droite">Pièces</th><th class="droite">Vendues</th></tr></thead>
+      <tbody>{% for l in lots %}
+        <tr><td><a class="code" href="{{ url_for('stock.lot', code=l.code) }}">{{ l.code }}</a></td><td>{{ l.date_reception|date_fr }}</td>
+          <td class="droite nombre">{{ l.prix_achat|euros if l.prix_achat else '—' }}</td><td class="droite nombre">{{ l.nb_macs }}</td>
+          <td class="droite nombre">{{ l.nb_pieces or 0 }}</td><td class="droite nombre">{{ l.nb_vendues or 0 }}</td></tr>
+      {% endfor %}</tbody>
+    </table></div>
+    {% else %}<div class="carte-corps">{{ vide("Aucune palette", "", "palette") }}</div>{% endif %}
+  </section>
+  <form class="carte" method="post">
+    <div class="carte-tete"><h2>{{ icone('fournisseur') }}Coordonnées</h2></div>
+    <div class="carte-corps formulaire">
+      <label class="champ"><span>Nom</span><input type="text" name="nom" value="{{ f.nom }}" required></label>
+      <label class="champ"><span>Contact</span><input type="text" name="contact" value="{{ f.contact or '' }}"></label>
+      <label class="champ"><span>Téléphone</span><input type="tel" name="telephone" value="{{ f.telephone or '' }}"></label>
+      <label class="champ"><span>E-mail</span><input type="email" name="email" value="{{ f.email or '' }}"></label>
+      <label class="champ"><span>Notes</span><textarea name="notes" rows="3">{{ f.notes or '' }}</textarea></label>
+    </div>
+    <div class="carte-pied"><button type="submit" class="primaire">{{ icone('valider') }}Enregistrer</button></div>
+  </form>
+</div>
+{% endblock %}

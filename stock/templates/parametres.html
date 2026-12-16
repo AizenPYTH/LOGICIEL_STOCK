@@ -1,96 +1,129 @@
 {% extends "base.html" %}
-{% from "macros.html" import tete, onglets_parametres %}
+{% from "macros.html" import tete, onglets_parametres, badge with context %}
 {% block titre %}Paramètres{% endblock %}
-{% block fil %}<span class="muet">Paramètres</span><span class="muet">/</span><strong>Imprimante &amp; étiquettes</strong>{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.parametres') }}">Paramètres</a><span class="sep">/</span><strong>Imprimante DYMO &amp; étiquettes</strong>{% endblock %}
 {% block contenu %}
-{{ tete("Paramètres", "Imprimante d'étiquettes, téléphone Zebra, compte eBay et données.") }}
+{% call tete("Paramètres", "Imprimante d'étiquettes, téléphone Zebra, compte eBay et données.") %}{% endcall %}
 {{ onglets_parametres('imprimante') }}
 
-<div class="grille-2-1">
-<form method="post" class="panneau">
-  <div class="panneau-tete"><h2>{{ icone('imprimante') }}Imprimante d'étiquettes</h2></div>
-  <div class="panneau-corps">
-  {% set modes = [
-    ('navigateur', "Par la fenêtre d'impression (toutes marques)", "Le logiciel ouvre les étiquettes et la fenêtre d'impression : choisissez votre imprimante d'étiquettes. Fonctionne avec Zebra, Brother, Dymo, TSC… si le pilote Windows est installé et le format d'étiquette réglé dans le pilote."),
-    ('zebra_reseau', "Zebra en réseau (Wi-Fi / Ethernet) — direct", "Envoi du langage ZPL à l'adresse IP de l'imprimante, port 9100. Le plus rapide : aucune fenêtre, l'étiquette sort immédiatement, y compris depuis le téléphone."),
-    ('zebra_windows', "Zebra en USB (installée sous Windows) — direct", "Envoi du ZPL brut à l'imprimante Windows choisie ci-dessous. Aucune fenêtre ; depuis le téléphone, l'impression part aussi sur cette imprimante."),
-  ] %}
-  <div class="choix-cartes">
-  {% for valeur, titre, aide in modes %}
-    <label class="choix-carte">
-      <input type="radio" name="imprimante_mode" value="{{ valeur }}" {{ 'checked' if p.imprimante_mode == valeur }}>
-      <span><strong>{{ titre }}</strong><span class="aide">{{ aide }}</span></span>
-    </label>
-  {% endfor %}
-  </div>
+<form method="post" class="grille g-principal">
+  <div class="pile">
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('imprimante') }}Imprimante d'étiquettes</h2>
+        <div class="actions"><span><i class="point {{ 'ok' if etat_imp.pret else 'attente' }}"></i> {{ 'Prête' if etat_imp.pret else 'Indisponible' }}</span></div></div>
+      <div class="carte-corps formulaire">
+        <div class="encart {{ 'ok' if etat_imp.pret else 'attention' }}">{{ icone('coche' if etat_imp.pret else 'alerte') }}<div>{{ etat_imp.message }}
+          {% if not etat_imp.pret and p.imprimante_mode == 'dymo' %}<br><small>Les étiquettes restent dans la file et partent dès que l'imprimante est de nouveau disponible.</small>{% endif %}</div></div>
 
-  <div class="ligne-form" style="margin-top:6px">
-    <div><label for="imprimante_ip">Adresse IP (Zebra réseau)</label><input id="imprimante_ip" type="text" name="imprimante_ip" value="{{ p.imprimante_ip }}" placeholder="ex. 192.168.1.50" class="code"></div>
-    <div class="etroit"><label for="imprimante_port">Port</label><input id="imprimante_port" type="number" name="imprimante_port" value="{{ p.imprimante_port }}" class="code"></div>
-    <div>
-      <label for="imprimante_windows">Imprimante Windows (Zebra USB)</label>
-      {% if imprimantes %}
-        <select id="imprimante_windows" name="imprimante_windows">
-          <option value="">— choisir —</option>
-          {% for i in imprimantes %}<option value="{{ i }}" {{ 'selected' if p.imprimante_windows == i }}>{{ i }}</option>{% endfor %}
-        </select>
-      {% else %}
-        <input id="imprimante_windows" type="text" name="imprimante_windows" value="{{ p.imprimante_windows }}" placeholder="Nom exact, ex. ZDesigner ZD421-203dpi ZPL">
-      {% endif %}
-    </div>
-  </div>
-
-  <h3 class="label" style="margin-top:22px">Format des étiquettes</h3>
-  <div class="ligne-form">
-    <div><label for="etiquette_largeur_mm">Largeur (mm)</label><input id="etiquette_largeur_mm" type="number" step="0.5" min="15" name="etiquette_largeur_mm" value="{{ p.etiquette_largeur_mm }}" class="code"></div>
-    <div><label for="etiquette_hauteur_mm">Hauteur (mm)</label><input id="etiquette_hauteur_mm" type="number" step="0.5" min="10" name="etiquette_hauteur_mm" value="{{ p.etiquette_hauteur_mm }}" class="code"></div>
-    <div><label for="etiquette_dpi">Résolution</label>
-      <select id="etiquette_dpi" name="etiquette_dpi">
-        {% for d in ['203', '300', '600'] %}<option value="{{ d }}" {{ 'selected' if p.etiquette_dpi == d }}>{{ d }} dpi</option>{% endfor %}
-      </select></div>
-    <div><label for="etiquette_code">Type de code</label>
-      <select id="etiquette_code" name="etiquette_code">
-        {% for v, t in [('qr', 'QR code (recommandé)'), ('code128', 'Code-barres (Code 128)'), ('qr_code128', 'QR code + code-barres')] %}
-          <option value="{{ v }}" {{ 'selected' if p.etiquette_code == v }}>{{ t }}</option>
+        {% set modes = [
+          ('dymo', "DYMO LabelWriter (USB) — recommandé", "Impression directe par le pilote Windows DYMO : aucune fenêtre, l'étiquette sort à la validation. Gère les deux rouleaux de la 450 Twin Turbo."),
+          ('zebra_reseau', "Zebra en réseau — direct", "Envoi ZPL à l'adresse IP de l'imprimante (port 9100)."),
+          ('zebra_windows', "Zebra en USB — direct", "Envoi ZPL brut à l'imprimante Windows choisie."),
+          ('navigateur', "Fenêtre d'impression (secours)", "Pour une autre imprimante : les étiquettes s'ouvrent dans la fenêtre d'impression de Windows."),
+        ] %}
+        <div class="choix-cartes">
+        {% for valeur, titre, aide in modes %}
+          <label class="choix-carte"><input type="radio" name="imprimante_mode" value="{{ valeur }}" {{ 'checked' if p.imprimante_mode == valeur }}>
+            <span><strong>{{ titre }}</strong><small>{{ aide }}</small></span></label>
         {% endfor %}
-      </select></div>
-  </div>
-  <div class="ligne-form">
-    <div><label for="etiquette_decalage_x">Décalage horizontal (points)</label><input id="etiquette_decalage_x" type="number" name="etiquette_decalage_x" value="{{ p.etiquette_decalage_x }}" class="code"></div>
-    <div><label for="etiquette_decalage_y">Décalage vertical (points)</label><input id="etiquette_decalage_y" type="number" name="etiquette_decalage_y" value="{{ p.etiquette_decalage_y }}" class="code"></div>
-  </div>
-  <p class="aide">La résolution est écrite sous l'imprimante (203 dpi = 8 points/mm, 300 dpi = 12 points/mm). Le décalage sert si l'impression est décalée sur l'étiquette.</p>
+        </div>
 
-  <div class="actions">
-    <button type="submit">{{ icone('valider') }}Enregistrer</button>
-    <a class="bouton secondaire" href="{{ url_for('stock.etiquettes_apercu', test=1) }}" target="_blank">{{ icone('externe') }}Aperçu d'une étiquette</a>
-    <a class="bouton discret" href="{{ url_for('stock.etiquettes_zpl', test=1) }}">{{ icone('telecharger') }}ZPL de test</a>
+        <label class="champ"><span>Imprimante DYMO</span>
+          {% if windows %}
+          <select name="dymo_imprimante"><option value="">Détection automatique{{ ' (' ~ nom_dymo ~ ')' if nom_dymo }}</option>
+            {% for d in dymos %}<option value="{{ d.nom }}" {{ 'selected' if p.dymo_imprimante == d.nom }}>{{ d.nom }} — {{ d.pilote }}</option>{% endfor %}</select>
+          {% if not dymos %}<small style="color:var(--danger)">Aucune DYMO installée dans Windows : branchez-la en USB et installez le pilote.</small>{% endif %}
+          {% else %}
+          <input type="text" name="dymo_imprimante" value="{{ p.dymo_imprimante }}" placeholder="Détection automatique sous Windows">
+          <small>La liste des imprimantes apparaît dans le logiciel Windows (exe).</small>
+          {% endif %}
+        </label>
+      </div>
+    </section>
+
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('etiquette') }}Rouleaux de la DYMO 450 Twin Turbo</h2></div>
+      <div class="carte-corps formulaire">
+        <div class="champ"><span>Rouleau des QR codes des pièces</span>
+          <div class="segmente">{% for k, v in [('gauche', 'Rouleau gauche'), ('droit', 'Rouleau droit')] %}<label><input type="radio" name="dymo_rouleau_pieces" value="{{ k }}" {{ 'checked' if (p.dymo_rouleau_pieces or 'gauche') == k }}><span>{{ v }}</span></label>{% endfor %}</div>
+          <small>L'autre rouleau sert aux bacs, Mac, palettes et étiquettes de test.</small></div>
+        <div class="rouleaux">
+          {% for r in ('gauche', 'droit') %}
+          {% set pieces_ici = (p.dymo_rouleau_pieces or 'gauche') == r %}
+          <div class="rouleau">
+            <h3>{{ icone('etiquette') }}Rouleau {{ r }} <span class="badge {{ 'ok' if pieces_ici else 'info' }}">{{ 'pièces' if pieces_ici else 'bacs, Mac, palettes' }}</span></h3>
+            <label class="champ"><span>Format de papier du pilote</span>
+              {% if formats %}
+              <select name="dymo_{{ r }}_format"><option value="">Format réglé dans le pilote</option>
+                {% for f in formats %}<option {{ 'selected' if p['dymo_' ~ r ~ '_format'] == f }}>{{ f }}</option>{% endfor %}</select>
+              {% else %}
+              <input type="text" name="dymo_{{ r }}_format" value="{{ p['dymo_' ~ r ~ '_format'] }}" placeholder="ex. 11354 Multi-Purpose">
+              {% endif %}</label>
+            <div class="ligne-champs">
+              <label class="champ"><span>Largeur (mm)</span><input type="number" step="0.5" min="10" name="dymo_{{ r }}_largeur_mm" value="{{ p['dymo_' ~ r ~ '_largeur_mm'] }}"></label>
+              <label class="champ"><span>Hauteur (mm)</span><input type="number" step="0.5" min="10" name="dymo_{{ r }}_hauteur_mm" value="{{ p['dymo_' ~ r ~ '_hauteur_mm'] }}"></label>
+            </div>
+            <label class="champ"><span>Code imprimé</span>
+              <select name="dymo_{{ r }}_code">{% for k, v in [('qr', 'QR code'), ('code128', 'Code-barres'), ('qr_code128', 'QR code + code-barres')] %}<option value="{{ k }}" {{ 'selected' if p['dymo_' ~ r ~ '_code'] == k }}>{{ v }}</option>{% endfor %}</select></label>
+            <div class="apercu-etiquette"><img src="{{ url_for('stock.etiquette_image', code='TEST-' ~ r|upper, rouleau=r) }}" alt="Aperçu rouleau {{ r }}" width="260"></div>
+            <button type="submit" class="secondaire" formaction="{{ url_for('stock.test_impression') }}" name="rouleau" value="{{ r }}">{{ icone('imprimante') }}Enregistrer et imprimer un test</button>
+          </div>
+          {% endfor %}
+        </div>
+        {% if sources %}<p class="aide">Bacs annoncés par le pilote : {{ sources|join(', ') }}.</p>{% endif %}
+      </div>
+    </section>
+
+    <details class="carte">
+      <summary class="carte-tete"><h2>{{ icone('reglages') }}Réglages Zebra (ZPL)</h2></summary>
+      <div class="carte-corps formulaire">
+        <div class="ligne-champs">
+          <label class="champ"><span>Adresse IP</span><input type="text" name="imprimante_ip" value="{{ p.imprimante_ip }}" placeholder="192.168.1.50" class="mono"></label>
+          <label class="champ"><span>Port</span><input type="number" name="imprimante_port" value="{{ p.imprimante_port }}"></label>
+          <label class="champ"><span>Imprimante Windows</span>
+            {% if imprimantes %}<select name="imprimante_windows"><option value="">— choisir —</option>{% for i in imprimantes %}<option {{ 'selected' if p.imprimante_windows == i }}>{{ i }}</option>{% endfor %}</select>
+            {% else %}<input type="text" name="imprimante_windows" value="{{ p.imprimante_windows }}">{% endif %}</label>
+        </div>
+        <div class="ligne-champs">
+          <label class="champ"><span>Largeur (mm)</span><input type="number" step="0.5" name="etiquette_largeur_mm" value="{{ p.etiquette_largeur_mm }}"></label>
+          <label class="champ"><span>Hauteur (mm)</span><input type="number" step="0.5" name="etiquette_hauteur_mm" value="{{ p.etiquette_hauteur_mm }}"></label>
+          <label class="champ"><span>Résolution</span><select name="etiquette_dpi">{% for d in ['203', '300', '600'] %}<option value="{{ d }}" {{ 'selected' if p.etiquette_dpi == d }}>{{ d }} dpi</option>{% endfor %}</select></label>
+          <label class="champ"><span>Code</span><select name="etiquette_code">{% for k, v in [('qr', 'QR code'), ('code128', 'Code-barres'), ('qr_code128', 'QR + code-barres')] %}<option value="{{ k }}" {{ 'selected' if p.etiquette_code == k }}>{{ v }}</option>{% endfor %}</select></label>
+        </div>
+        <div class="ligne-champs">
+          <label class="champ"><span>Décalage horizontal (points)</span><input type="number" name="etiquette_decalage_x" value="{{ p.etiquette_decalage_x }}"></label>
+          <label class="champ"><span>Décalage vertical (points)</span><input type="number" name="etiquette_decalage_y" value="{{ p.etiquette_decalage_y }}"></label>
+        </div>
+      </div>
+    </details>
   </div>
+
+  <div class="pile">
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('magie') }}Automatismes</h2></div>
+      <div class="carte-corps formulaire">
+        <label class="case-ligne"><input type="checkbox" name="impression_auto" value="1" {{ 'checked' if p.impression_auto == '1' }}>
+          <span><strong>Imprimer automatiquement à la validation</strong><br>Chaque pièce créée au démontage sort aussitôt, sans fenêtre ni clic.</span></label>
+        <label class="case-ligne"><input type="checkbox" name="impression_integrees" value="1" {{ 'checked' if p.impression_integrees == '1' }}>
+          <span><strong>Aussi les pièces restées dans un ensemble</strong><br>Ex. le clavier d'un top case complet. Sinon, leur QR s'imprime le jour où on les sépare.</span></label>
+        <label class="case-ligne"><input type="checkbox" name="impression_nom" value="1" {{ 'checked' if p.impression_nom == '1' }}>
+          <span><strong>Nom de la pièce sous le code</strong><br>Le QR code ne contient que l'identifiant ; le reste est lu dans la base au scan.</span></label>
+      </div>
+      <div class="carte-pied"><button type="submit" class="primaire">{{ icone('valider') }}Enregistrer les réglages</button></div>
+    </section>
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('info') }}Installer la DYMO</h2></div>
+      <div class="carte-corps">
+        <ol class="etapes-texte">
+          <li>Installez le pilote DYMO pour Windows (DYMO Connect for Desktop, ou DYMO Label Software 8.7 qui prend en charge la 450 Twin Turbo).</li>
+          <li>Branchez la DYMO en USB : elle apparaît dans « Imprimantes et scanners ».</li>
+          <li>Chargez les deux rouleaux, puis réglez leur format ici (par défaut 57 × 32 mm).</li>
+          <li>Imprimez un test sur chaque rouleau.</li>
+        </ol>
+        <p class="aide">Le logiciel imprime par le pilote Windows (comme n'importe quel programme), sans le SDK des DYMO récentes : c'est ce qui fonctionne avec la 450 Twin Turbo.</p>
+      </div>
+      <div class="carte-pied"><a href="{{ url_for('stock.impressions') }}">{{ icone('liste') }}File d'impression{% if nav.impressions_attente %} ({{ nav.impressions_attente }} en attente){% endif %}</a></div>
+    </section>
   </div>
 </form>
-
-<div class="pile">
-  <section class="panneau">
-    <div class="panneau-tete"><h2>{{ icone('etiquette') }}Tester</h2></div>
-    <div class="panneau-corps">
-      <p class="doux">Imprime une étiquette d'exemple avec les réglages enregistrés.</p>
-      <form action="{{ url_for('stock.test_impression') }}" method="post">
-        <button type="submit" class="grand">{{ icone('imprimante') }}Imprimer une étiquette de test</button>
-      </form>
-      <p class="aide">Enregistrez d'abord les réglages.</p>
-    </div>
-  </section>
-  <section class="panneau">
-    <div class="panneau-tete"><h2>{{ icone('magie') }}Ce que contient une étiquette</h2></div>
-    <div class="panneau-corps">
-      <ul class="journal">
-        <li><span class="quoi"><strong>Pièce</strong> <span class="doux">— QR, code P-…, catégorie, Mac · lot, résultat du test</span></span></li>
-        <li><span class="quoi"><strong>Bac</strong> <span class="doux">— QR, code BAC-…, catégorie</span></span></li>
-        <li><span class="quoi"><strong>Mac</strong> <span class="doux">— QR, code MAC-…, n° de série, lot, modèle</span></span></li>
-        <li><span class="quoi"><strong>Lot</strong> <span class="doux">— QR, code LOT-…, fournisseur, date de réception</span></span></li>
-      </ul>
-    </div>
-  </section>
-</div>
-</div>
 {% endblock %}

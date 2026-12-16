@@ -1,4 +1,9 @@
-"""Pages du logiciel (PC) et API du scanner (téléphone Zebra)."""
+"""Pages du logiciel (PC) et API du scanner (téléphone Zebra).
+
+Ce module : outils communs, tableau de bord, recherche, étiquettes et file d'impression,
+paramètres, page et API du téléphone Zebra. Les pages de l'atelier sont dans web_atelier,
+celles d'eBay dans web_ebay (même blueprint).
+"""
 
 from __future__ import annotations
 
@@ -12,14 +17,14 @@ from urllib.parse import urlparse
 
 from flask import (
     Blueprint, Response, abort, current_app, flash, g, jsonify, make_response, redirect,
-    render_template, request, send_file, send_from_directory, url_for,
+    render_template, request, send_file, url_for,
 )
-from werkzeug.utils import secure_filename
 
-from . import db, etiquettes, impression, reseau, services, zebra
+from . import apple, atelier, db, etiquettes, impression, produits, reseau, services, zebra
 from .ebay import annonces as ebay_annonces
 from .ebay import compte as ebay_compte
 from .ebay import synchro as ebay_synchro
+from .ebay import produits_ebay
 from .icones import icone
 from .services import ErreurMetier
 
@@ -37,7 +42,7 @@ def conn() -> sqlite3.Connection:
     return g.conn
 
 
-CHEMINS_TELEPHONE = {"/scan", "/api/statut", "/api/scan", "/api/bac/deplacer", "/api/imprimer"}
+CHEMINS_TELEPHONE = {"/scan", "/api/statut", "/api/scan", "/api/bac/deplacer", "/api/imprimer", "/api/piece/action"}
 
 
 @bp.before_app_request
@@ -86,8 +91,9 @@ def ecrire(action, message_ok=None):
         c.commit()
         if message_ok:
             flash(message_ok if isinstance(message_ok, str) else message_ok(resultat), "ok")
+        impression.reveiller()
         return resultat, None
-    except ErreurMetier as exc:
+    except (ErreurMetier, apple.ErreurApple, impression.ErreurImpression) as exc:
         c.rollback()
         flash(str(exc), "erreur")
         return None, str(exc)
@@ -96,22 +102,39 @@ def ecrire(action, message_ok=None):
 def url_fiche(trouve: dict) -> str:
     return {
         "piece": lambda c: url_for("stock.piece", code=c),
+        "produit": lambda c: url_for("stock.produit", code=c),
         "bac": lambda c: url_for("stock.bac", code=c),
         "mac": lambda c: url_for("stock.mac", code=c),
         "lot": lambda c: url_for("stock.lot", code=c),
     }[trouve["type"]](trouve["code"])
 
 
-MODES_IMPRIMANTE = {"navigateur": "navigateur", "zebra_reseau": "Zebra réseau", "zebra_windows": "Zebra USB"}
+MODES_IMPRIMANTE = {"dymo": "DYMO", "navigateur": "navigateur", "zebra_reseau": "Zebra réseau", "zebra_windows": "Zebra USB"}
 
 
 def etat_systeme() -> dict:
-    params = services.parametres(conn())
-    mode = params.get("imprimante_mode", "navigateur")
-    pret = mode == "navigateur" or (mode == "zebra_reseau" and params.get("imprimante_ip")) or (
-        mode == "zebra_windows" and params.get("imprimante_windows"))
-    ebay = ebay_compte.etat(conn())
-    synchro = ebay_synchro.etat(conn())
+    c = conn()
+    params = services.parametres(c)
+    mode = params.get("imprimante_mode", "dymo")
+    e = impression.etat_imprimante()
+    file = impression.compteurs(c)
+    if mode == "dymo":
+        if e["pret"] is None:
+            classe, texte = "attente", "vérification…"
+        elif e["pret"]:
+            classe, texte = "ok", "DYMO prête"
+        else:
+            classe, texte = "attente", "DYMO absente"
+    elif mode == "navigateur":
+        classe, texte = "attente", "par le navigateur"
+    else:
+        classe, texte = ("ok" if e["pret"] is not False else "attente"), MODES_IMPRIMANTE.get(mode, mode)
+    if file["erreur"]:
+        classe, texte = "erreur", f"{file['erreur']} en erreur"
+    elif file["en_attente"]:
+        texte = f"{file['en_attente']} en attente"
+    ebay = ebay_compte.etat(c)
+    synchro = ebay_synchro.etat(c)
     ebay = {**ebay, "classe": "ok" if ebay["connecte"] else ("attente" if ebay["configure"] else "")}
     if ebay["connecte"] and synchro["erreur"]:
         ebay.update(classe="attente", texte="erreur de synchro")
@@ -120,16 +143,13 @@ def etat_systeme() -> dict:
     return {
         "ebay": ebay,
         "synchro": synchro,
-        "imprimante": {"classe": "ok" if pret else "attente", "texte": MODES_IMPRIMANTE.get(mode, mode)},
+        "imprimante": {"classe": classe, "texte": texte, "message": e.get("message")},
         "zebra": zebra.etat(),
     }
 
 
 def mode_bureau() -> bool:
-    """Vrai dans la fenêtre du logiciel (exe), faux dans un navigateur ou sur le Zebra.
-
-    La fenêtre s'ouvre sur « /?fenetre=bureau » ; un cookie garde l'information ensuite.
-    """
+    """Vrai dans la fenêtre du logiciel (exe), faux dans un navigateur ou sur le Zebra."""
     return request.args.get("fenetre") == "bureau" or request.cookies.get("fenetre") == "bureau"
 
 
@@ -146,9 +166,14 @@ def _contexte():
     return {
         "operateur": operateur(),
         "RESULTATS": services.RESULTATS,
+        "ETATS": atelier.ETATS,
+        "DECISIONS": atelier.DECISIONS,
         "STATUTS_MAC": services.STATUTS_MAC,
         "STATUTS_PIECE": services.STATUTS_PIECE,
         "STATUTS_ANNONCE": ebay_annonces.STATUTS_ANNONCE,
+        "STATUTS_IMPRESSION": impression.STATUTS,
+        "GRADES": produits.GRADES,
+        "ORIGINES": produits.ORIGINES,
         "version": current_app.config["VERSION"],
         "nav": stats,
         "etat": etat_systeme(),
@@ -177,24 +202,50 @@ def _date_fr(valeur):
         return valeur
 
 
+@bp.app_template_filter("euros")
+def _euros(valeur):
+    if valeur in (None, ""):
+        return ""
+    try:
+        return f"{float(valeur):,.2f} €".replace(",", " ").replace(".", ",")
+    except (TypeError, ValueError):
+        return str(valeur)
+
+
+@bp.app_template_filter("pourcent")
+def _pourcent(valeur, total):
+    try:
+        return max(0, min(100, round(100 * (valeur or 0) / total))) if total else 0
+    except (TypeError, ZeroDivisionError):
+        return 0
+
+
 # --------------------------------------------------------------------------
-# Accueil, opérateur, recherche
+# Tableau de bord, opérateur, recherche
 # --------------------------------------------------------------------------
 
 @bp.route("/")
 def accueil():
+    c = conn()
     port = current_app.config["PORT"]
     adresses = [f"http://{ip}:{port}/scan" for ip in reseau.adresses_locales()]
+    lots_en_cours = [lot for lot in services.lots(c) if (lot["nb_a_diagnostiquer"] or 0) + (lot["nb_a_demonter"] or 0) > 0][:5]
+    par_categorie = c.execute(
+        "SELECT c.nom, COUNT(*) AS n FROM pieces p JOIN categories c ON c.id = p.categorie_id"
+        " WHERE p.statut = 'en_stock' GROUP BY c.id ORDER BY n DESC LIMIT 8").fetchall()
     return render_template(
         "accueil.html",
-        stats=services.statistiques(conn()),
-        recents=services.historique(conn(), limite=10),
+        stats=services.statistiques(c),
+        lots_en_cours=lots_en_cours,
+        par_categorie=par_categorie,
+        recents=services.historique(c, limite=12),
         adresses=adresses,
         qr_adresse=etiquettes.svg_qr(adresses[0]) if adresses else None,
         aujourdhui=date_longue(datetime.now()).capitalize(),
-        dernieres_ventes=conn().execute(
+        dernieres_ventes=c.execute(
             "SELECT v.*, p.code AS piece_code FROM ebay_ventes v LEFT JOIN pieces p ON p.id = v.piece_id"
-            " WHERE v.annulee = 0 ORDER BY v.vendue_le DESC LIMIT 4").fetchall(),
+            " WHERE v.annulee = 0 ORDER BY v.vendue_le DESC LIMIT 5").fetchall(),
+        a_preparer=c.execute("SELECT COUNT(*) FROM pieces WHERE statut = 'reservee'").fetchone()[0],
     )
 
 
@@ -215,6 +266,8 @@ def aller():
     trouve = services.resoudre(conn(), code)
     if trouve:
         return redirect(url_fiche(trouve))
+    if apple.reference_connue(conn(), code.strip().upper()):
+        return redirect(url_for("stock.macs", reference=code.strip().upper()))
     return redirect(url_for("stock.recherche", q=code.strip()))
 
 
@@ -232,407 +285,43 @@ def historique():
 
 
 # --------------------------------------------------------------------------
-# 1. Réception : lots
-# --------------------------------------------------------------------------
-
-@bp.route("/lots", methods=["GET", "POST"])
-def lots():
-    if request.method == "POST":
-        f = request.form
-        code, erreur = ecrire(
-            lambda c: services.creer_lot(
-                c, operateur(), f.get("fournisseur"), f.get("date_reception"),
-                f.get("quantite"), f.get("reference"), f.get("notes"),
-            ),
-            lambda code: f"Lot {code} créé.",
-        )
-        if not erreur:
-            numeros = services.lire_numeros_serie(f.get("numeros_serie", ""))
-            if numeros:
-                _ajouter_macs(code, numeros, f.get("modele"))
-            _enregistrer_fichiers(code, request.files.getlist("documents"))
-            return redirect(url_for("stock.lot", code=code))
-    lignes = conn().execute(
-        "SELECT l.*, COUNT(m.id) AS nb_macs,"
-        " SUM(CASE WHEN m.statut = 'a_diagnostiquer' THEN 1 ELSE 0 END) AS nb_a_diag"
-        " FROM lots l LEFT JOIN macs m ON m.lot_id = l.id GROUP BY l.id ORDER BY l.id DESC"
-    ).fetchall()
-    return render_template("lots.html", lots=lignes, aujourdhui=datetime.now().strftime("%Y-%m-%d"))
-
-
-def _ajouter_macs(code_lot, numeros, modele=None):
-    lot = services.lot_par_code(conn(), code_lot)
-    resultat, _ = ecrire(lambda c: services.ajouter_macs(c, operateur(), lot, numeros, modele))
-    if resultat:
-        crees, ignores = resultat
-        if crees:
-            flash(f"{len(crees)} Mac ajouté(s) au lot {code_lot}.", "ok")
-        if ignores:
-            flash(f"Déjà enregistrés, ignorés : {', '.join(ignores)}", "erreur")
-
-
-def _enregistrer_fichiers(code_lot, fichiers):
-    lot = services.lot_par_code(conn(), code_lot)
-    dossier = Path(current_app.config["DOSSIER_DOCUMENTS"])
-    for fichier in fichiers:
-        if not fichier or not fichier.filename:
-            continue
-        nom = f"{code_lot}_{datetime.now():%Y%m%d%H%M%S%f}_{secure_filename(fichier.filename) or 'document'}"
-        fichier.save(dossier / nom)
-        ecrire(lambda c, n=nom, o=fichier.filename: services.ajouter_document(c, operateur(), lot, o, n),
-               f"Document « {fichier.filename} » joint.")
-
-
-@bp.route("/lots/<code>")
-def lot(code):
-    l = services.lot_par_code(conn(), code)
-    if not l:
-        abort(404)
-    macs = conn().execute(
-        "SELECT m.*, (SELECT COUNT(*) FROM pieces p WHERE p.mac_id = m.id) AS nb_pieces"
-        " FROM macs m WHERE m.lot_id = ? ORDER BY m.id",
-        (l["id"],),
-    ).fetchall()
-    documents = conn().execute("SELECT * FROM documents WHERE lot_id = ? ORDER BY id", (l["id"],)).fetchall()
-    return render_template(
-        "lot.html", lot=l, macs=macs, documents=documents, historique=services.historique(conn(), code, 50)
-    )
-
-
-@bp.route("/lots/<code>/macs", methods=["POST"])
-def lot_ajouter_macs(code):
-    if not services.lot_par_code(conn(), code):
-        abort(404)
-    numeros = services.lire_numeros_serie(request.form.get("numeros_serie", ""))
-    sans_numero = request.form.get("sans_numero", "").strip()
-    if numeros:
-        _ajouter_macs(code, numeros, request.form.get("modele"))
-    if sans_numero.isdigit() and int(sans_numero) > 0:
-        lot_ = services.lot_par_code(conn(), code)
-        n = min(int(sans_numero), 500)
-        ecrire(lambda c: [services.creer_mac(c, operateur(), lot_, None, request.form.get("modele")) for _ in range(n)],
-               f"{n} Mac sans numéro de série ajouté(s).")
-    if not numeros and not sans_numero:
-        flash("Collez au moins un numéro de série ou indiquez un nombre de Mac.", "erreur")
-    return redirect(url_for("stock.lot", code=code))
-
-
-@bp.route("/lots/<code>/documents", methods=["POST"])
-def lot_documents(code):
-    if not services.lot_par_code(conn(), code):
-        abort(404)
-    _enregistrer_fichiers(code, request.files.getlist("documents"))
-    return redirect(url_for("stock.lot", code=code))
-
-
-@bp.route("/documents/<int:doc_id>")
-def document(doc_id):
-    d = conn().execute("SELECT * FROM documents WHERE id = ?", (doc_id,)).fetchone()
-    if not d:
-        abort(404)
-    return send_from_directory(current_app.config["DOSSIER_DOCUMENTS"], d["fichier"], download_name=d["nom_origine"])
-
-
-# --------------------------------------------------------------------------
-# 2. Diagnostic  /  3. Démontage
-# --------------------------------------------------------------------------
-
-def _file_macs(statut):
-    return conn().execute(
-        "SELECT m.*, l.code AS lot_code, l.fournisseur FROM macs m JOIN lots l ON l.id = m.lot_id"
-        " WHERE m.statut = ? ORDER BY m.id",
-        (statut,),
-    ).fetchall()
-
-
-@bp.route("/diagnostic")
-def diagnostic_liste():
-    return render_template("file_macs.html", etape="diagnostic", macs=_file_macs("a_diagnostiquer"))
-
-
-@bp.route("/demontage")
-def demontage_liste():
-    return render_template("file_macs.html", etape="demontage", macs=_file_macs("diagnostique"))
-
-
-@bp.route("/ouvrir-mac")
-def ouvrir_mac():
-    """Ouvre le Mac scanné (code MAC-xxx ou n° de série) à l'étape demandée."""
-    etape = request.args.get("etape", "diagnostic")
-    saisie = request.args.get("code", "").strip()
-    trouve = services.resoudre(conn(), saisie)
-    if trouve and trouve["type"] == "mac":
-        cible = "stock.mac_diagnostic" if etape == "diagnostic" else "stock.mac_demontage"
-        return redirect(url_for(cible, code=trouve["code"]))
-    if trouve:
-        flash(f"{trouve['code']} n'est pas un Mac.", "erreur")
-    else:
-        flash(f"Aucun Mac ne correspond à « {saisie} ». Ajoutez-le depuis la fiche de son lot (Réception).", "erreur")
-    return redirect(url_for("stock.diagnostic_liste" if etape == "diagnostic" else "stock.demontage_liste"))
-
-
-@bp.route("/macs/<code>")
-def mac(code):
-    m = services.mac_par_code(conn(), code)
-    if not m:
-        abort(404)
-    tests = conn().execute(
-        "SELECT t.*, c.nom FROM tests t JOIN categories c ON c.id = t.categorie_id WHERE t.mac_id = ? ORDER BY c.ordre",
-        (m["id"],),
-    ).fetchall()
-    pieces = conn().execute(services.SQL_PIECE + " WHERE p.mac_id = ? ORDER BY p.id", (m["id"],)).fetchall()
-    return render_template(
-        "mac.html", mac=m, tests=tests, pieces=pieces, historique=services.historique(conn(), code, 50)
-    )
-
-
-@bp.route("/macs/<code>/diagnostic", methods=["GET", "POST"])
-def mac_diagnostic(code):
-    m = services.mac_par_code(conn(), code)
-    if not m:
-        abort(404)
-    cats = services.categories(conn())
-    if request.method == "POST":
-        resultats = {
-            c["id"]: (request.form.get(f"test_{c['id']}", "non_teste"), request.form.get(f"commentaire_{c['id']}"))
-            for c in cats
-        }
-        _, erreur = ecrire(
-            lambda cx: services.enregistrer_diagnostic(
-                cx, operateur(), m, resultats, request.form.get("modele"),
-                request.form.get("numero_serie"), request.form.get("notes"),
-                request.form.get("global") or None,
-            ),
-            f"Diagnostic de {code} enregistré.",
-        )
-        if not erreur:
-            if request.form.get("suite") == "suivant":
-                suivant = conn().execute(
-                    "SELECT code FROM macs WHERE statut = 'a_diagnostiquer' ORDER BY id LIMIT 1"
-                ).fetchone()
-                if suivant:
-                    return redirect(url_for("stock.mac_diagnostic", code=suivant["code"]))
-                return redirect(url_for("stock.diagnostic_liste"))
-            return redirect(url_for("stock.mac", code=code))
-    return render_template("diagnostic.html", mac=m, categories=cats, tests=services.tests_du_mac(conn(), m["id"]))
-
-
-@bp.route("/macs/<code>/demontage", methods=["GET", "POST"])
-def mac_demontage(code):
-    m = services.mac_par_code(conn(), code)
-    if not m:
-        abort(404)
-    cats = services.categories(conn())
-    if request.method == "POST":
-        choix = [
-            {
-                "categorie_id": c["id"],
-                "quantite": request.form.get(f"quantite_{c['id']}", "1"),
-                "description": request.form.get(f"description_{c['id']}"),
-                "dommage": request.form.get(f"dommage_{c['id']}") == "1",
-                "dommage_note": request.form.get(f"dommage_note_{c['id']}"),
-            }
-            for c in cats
-            if request.form.get(f"garder_{c['id']}") == "1"
-        ]
-        codes, erreur = ecrire(
-            lambda cx: services.demonter(cx, operateur(), m, choix),
-            lambda codes: f"{len(codes)} pièce(s) créée(s) : collez les étiquettes AVANT de mélanger les pièces.",
-        )
-        if not erreur:
-            if request.form.get("imprimer") == "1":
-                return _imprimer(codes, url_for("stock.mac", code=code))
-            return redirect(url_for("stock.mac", code=code))
-    return render_template(
-        "demontage.html", mac=m, categories=cats, tests=services.tests_du_mac(conn(), m["id"]),
-        deja=conn().execute("SELECT COUNT(*) FROM pieces WHERE mac_id = ?", (m["id"],)).fetchone()[0],
-    )
-
-
-@bp.route("/macs/<code>/statut", methods=["POST"])
-def mac_statut(code):
-    m = services.mac_par_code(conn(), code)
-    if not m:
-        abort(404)
-    ecrire(lambda c: services.changer_statut_mac(c, operateur(), m, request.form.get("statut")), "Statut modifié.")
-    return redirect(url_for("stock.mac", code=code))
-
-
-# --------------------------------------------------------------------------
-# Pièces
-# --------------------------------------------------------------------------
-
-@bp.route("/pieces")
-def pieces():
-    filtre = {
-        "q": request.args.get("q", "").strip(),
-        "categorie": request.args.get("categorie", ""),
-        "etat": request.args.get("etat", "en_stock"),
-        "bac": request.args.get("bac", "").strip().upper(),
-    }
-    conditions, valeurs = [], []
-    if filtre["q"]:
-        conditions.append("(p.code LIKE ? OR p.description LIKE ? OR m.modele LIKE ? OR m.code LIKE ? OR l.code LIKE ?)")
-        valeurs += [f"%{filtre['q']}%"] * 5
-    if filtre["categorie"].isdigit():
-        conditions.append("p.categorie_id = ?")
-        valeurs.append(int(filtre["categorie"]))
-    if filtre["etat"] == "a_ranger":
-        conditions.append("p.statut = 'en_stock' AND p.bac_id IS NULL")
-    elif filtre["etat"] in services.STATUTS_PIECE:
-        conditions.append("p.statut = ?")
-        valeurs.append(filtre["etat"])
-    if filtre["bac"]:
-        conditions.append("b.code = ?")
-        valeurs.append(filtre["bac"])
-    sql = services.SQL_PIECE + (" WHERE " + " AND ".join(conditions) if conditions else "") + " ORDER BY p.id DESC LIMIT 1000"
-    return render_template(
-        "pieces.html", pieces=conn().execute(sql, valeurs).fetchall(), filtre=filtre,
-        categories=services.categories(conn(), actives_seulement=False),
-    )
-
-
-@bp.route("/pieces/<code>", methods=["GET", "POST"])
-def piece(code):
-    p = services.piece_par_code(conn(), code)
-    if not p:
-        abort(404)
-    if request.method == "POST":
-        ecrire(
-            lambda c: services.modifier_piece(
-                c, operateur(), p, request.form.get("description"),
-                request.form.get("dommage") == "1", request.form.get("dommage_note"),
-            ),
-            "Fiche enregistrée.",
-        )
-        return redirect(url_for("stock.piece", code=code))
-    return render_template(
-        "piece.html", piece=p, trace=services.trace_piece(p),
-        historique=services.historique(conn(), code, 50),
-        photos=ebay_annonces.photos(conn(), p["id"]),
-        annonce=ebay_annonces.annonce_de(conn(), p["id"]),
-        vente=conn().execute("SELECT * FROM ebay_ventes WHERE piece_id = ? ORDER BY vendue_le DESC LIMIT 1",
-                             (p["id"],)).fetchone(),
-        bacs=conn().execute(
-            "SELECT * FROM bacs WHERE categorie_id IS NULL OR categorie_id = ? ORDER BY code", (p["categorie_id"],)
-        ).fetchall(),
-    )
-
-
-@bp.route("/pieces/<code>/ranger", methods=["POST"])
-def piece_ranger(code):
-    bac_code = request.form.get("bac", "").strip().upper()
-    ecrire(lambda c: services.ranger(c, operateur(), code, bac_code), f"{code} rangée dans {bac_code}.")
-    return redirect(url_for("stock.piece", code=code))
-
-
-@bp.route("/pieces/<code>/sortie", methods=["POST"])
-def piece_sortie(code):
-    statut = request.form.get("statut", "vendue")
-    ecrire(
-        lambda c: services.sortir_piece(c, operateur(), code, statut, request.form.get("note")),
-        f"{code} : {services.STATUTS_PIECE.get(statut, '')}.",
-    )
-    return redirect(url_for("stock.piece", code=code))
-
-
-@bp.route("/pieces/<code>/remettre", methods=["POST"])
-def piece_remettre(code):
-    ecrire(lambda c: services.remettre_en_stock(c, operateur(), code), f"{code} remise en stock.")
-    return redirect(url_for("stock.piece", code=code))
-
-
-# --------------------------------------------------------------------------
-# Bacs
-# --------------------------------------------------------------------------
-
-@bp.route("/bacs", methods=["GET", "POST"])
-def bacs():
-    if request.method == "POST":
-        cat = request.form.get("categorie_id", "")
-        nombre = request.form.get("nombre", "1")
-        n = max(1, min(int(nombre) if nombre.isdigit() else 1, 50))
-        codes, erreur = ecrire(
-            lambda c: [
-                services.creer_bac(c, operateur(), int(cat) if cat.isdigit() else None, request.form.get("emplacement"))
-                for _ in range(n)
-            ],
-            lambda codes: f"Bac(s) créé(s) : {', '.join(codes)}.",
-        )
-        if not erreur and request.form.get("imprimer") == "1":
-            return _imprimer(codes, url_for("stock.bacs"))
-        return redirect(url_for("stock.bacs"))
-    lignes = conn().execute(
-        "SELECT b.*, c.nom AS categorie,"
-        " (SELECT COUNT(*) FROM pieces p WHERE p.bac_id = b.id AND p.statut = 'en_stock') AS nb_pieces"
-        " FROM bacs b LEFT JOIN categories c ON c.id = b.categorie_id ORDER BY c.ordre, b.code"
-    ).fetchall()
-    return render_template(
-        "bacs.html", bacs=lignes, categories=services.categories(conn()),
-        emplacements=services.emplacements_connus(conn()),
-    )
-
-
-@bp.route("/bacs/<code>")
-def bac(code):
-    b = services.bac_par_code(conn(), code)
-    if not b:
-        abort(404)
-    pieces_ = conn().execute(
-        services.SQL_PIECE + " WHERE p.bac_id = ? AND p.statut = 'en_stock' ORDER BY p.id", (b["id"],)
-    ).fetchall()
-    return render_template(
-        "bac.html", bac=b, pieces=pieces_, emplacements=services.emplacements_connus(conn()),
-        historique=services.historique(conn(), code, 50),
-    )
-
-
-@bp.route("/bacs/<code>/deplacer", methods=["POST"])
-def bac_deplacer(code):
-    ecrire(
-        lambda c: services.deplacer_bac(c, operateur(), code, request.form.get("emplacement")),
-        lambda n: f"Bac {code} déplacé : {n} pièce(s) suivent automatiquement.",
-    )
-    return redirect(url_for("stock.bac", code=code))
-
-
-# --------------------------------------------------------------------------
-# Étiquettes
+# Étiquettes et file d'impression
 # --------------------------------------------------------------------------
 
 def _codes_demandes() -> list[str]:
-    brut = request.values.getlist("codes")
     codes = []
-    for valeur in brut:
+    for valeur in request.values.getlist("codes"):
         for code in valeur.replace(",", " ").split():
-            if code and code not in codes:
+            if code and code.strip().upper() not in codes:
                 codes.append(code.strip().upper())
     return codes
 
 
-def _imprimer(codes: list[str], retour: str):
+def _imprimer(codes: list[str], retour: str, origine: str = "manuel"):
+    """Bouton « Imprimer » : mise en file (DYMO / Zebra), ou page d'impression en mode navigateur."""
     if not codes:
         flash("Aucune étiquette sélectionnée.", "erreur")
         return redirect(retour)
     params = services.parametres(conn())
-    if params.get("imprimante_mode", "navigateur") == "navigateur":
+    if params.get("imprimante_mode", "dymo") == "navigateur":
         return redirect(url_for("stock.etiquettes_apercu", codes=",".join(codes), imprimer=1, retour=retour))
-    etiqs = [e for e in (etiquettes.etiquette_pour(conn(), c) for c in codes) if e]
-    try:
-        impression.envoyer_zpl(params, etiquettes.zpl(etiqs, etiquettes.Format.depuis_parametres(params)))
-        flash(f"{len(etiqs)} étiquette(s) envoyée(s) à l'imprimante.", "ok")
-    except impression.ErreurImpression as exc:
-        flash(str(exc), "erreur")
+    n, _ = ecrire(lambda c: impression.mettre_en_file(c, codes, origine=origine, operateur=operateur()))
+    if n:
+        flash(f"{n} étiquette(s) envoyée(s) à l'imprimante." if n > 1 else f"Étiquette {codes[0]} envoyée à l'imprimante.", "ok")
+    elif n == 0:
+        flash("Ces étiquettes sont déjà dans la file d'impression.", "attention")
     return redirect(retour)
 
 
 @bp.route("/etiquettes/imprimer", methods=["POST"])
 def etiquettes_imprimer():
-    return _imprimer(_codes_demandes(), retour_sur(url_for("stock.accueil")))
+    origine = "reimpression" if request.form.get("reimpression") else "manuel"
+    return _imprimer(_codes_demandes(), retour_sur(url_for("stock.accueil")), origine)
 
 
 @bp.route("/etiquettes/apercu")
 def etiquettes_apercu():
+    """Mode navigateur (secours) : page d'étiquettes avec la fenêtre d'impression."""
     params = services.parametres(conn())
     f = etiquettes.Format.depuis_parametres(params)
     codes = _codes_demandes()
@@ -642,7 +331,22 @@ def etiquettes_apercu():
     return render_template(
         "etiquettes.html", plans=[etiquettes.plan_mm(e, f) for e in etiqs], format=f,
         imprimer=request.args.get("imprimer") == "1", retour=retour_sur(url_for("stock.accueil")),
+        ids_file=request.args.get("file", ""),
     )
+
+
+@bp.route("/etiquettes/image/<code>.png")
+def etiquette_image(code):
+    """Aperçu exact de l'étiquette DYMO (même dessin que l'impression)."""
+    params = services.parametres(conn())
+    rouleau = request.args.get("rouleau") or impression.rouleau_pour(params, code)
+    r = impression.reglages_rouleau(params, rouleau if rouleau in impression.ROULEAUX else "gauche")
+    e = etiquettes.etiquette_pour(conn(), code)
+    if e is None:
+        abort(404)
+    mode = request.args.get("mode") if request.args.get("mode") in impression.CODES else r["code"]
+    contenu = etiquettes.png(e, r["largeur_mm"], r["hauteur_mm"], mode, r["nom"])
+    return Response(contenu, mimetype="image/png", headers={"Cache-Control": "no-store"})
 
 
 @bp.route("/etiquettes/zpl")
@@ -657,27 +361,120 @@ def etiquettes_zpl():
                     headers={"Content-Disposition": "attachment; filename=etiquettes.zpl"})
 
 
+@bp.route("/impressions", methods=["GET", "POST"])
+def impressions():
+    c = conn()
+    if request.method == "POST":
+        action = request.form.get("action")
+        ident = request.form.get("id", "")
+        if action == "relancer" and ident.isdigit():
+            ecrire(lambda c: impression.relancer(c, int(ident)), "Étiquette remise dans la file.")
+        elif action == "annuler" and ident.isdigit():
+            ecrire(lambda c: impression.annuler(c, int(ident)), "Étiquette retirée de la file.")
+        elif action == "relancer_erreurs":
+            ecrire(lambda c: impression.relancer_erreurs(c), lambda n: f"{n} étiquette(s) remise(s) dans la file.")
+        elif action == "traiter":
+            bilan = impression.traiter_file(c)
+            c.commit()
+            if bilan["imprimees"] or bilan["envoyees"]:
+                flash(f"{bilan['imprimees'] + bilan['envoyees']} étiquette(s) envoyée(s).", "ok")
+            elif bilan.get("message"):
+                flash(bilan["message"], "attention")
+        elif action == "navigateur":
+            lignes = impression.liste(c, "en_attente", 500)
+            if lignes:
+                return redirect(url_for("stock.etiquettes_apercu", codes=",".join(r["code"] for r in lignes), imprimer=1,
+                                        file=",".join(str(r["id"]) for r in lignes), retour=url_for("stock.impressions")))
+        elif action == "confirmer_navigateur":
+            ids = [int(i) for i in request.form.get("ids", "").split(",") if i.isdigit()]
+            ecrire(lambda c: impression.marquer_imprimees(c, ids, "navigateur"), f"{len(ids)} étiquette(s) notée(s) imprimée(s).")
+        return redirect(url_for("stock.impressions", vue=request.args.get("vue", "")))
+    vue = request.args.get("vue") or "actives"
+    params = services.parametres(c)
+    return render_template(
+        "impressions.html", lignes=impression.liste(c, None if vue == "toutes" else vue, 300), vue=vue,
+        compteurs=impression.compteurs(c), etat_imp=impression.verifier_imprimante(params),
+        mode=params.get("imprimante_mode", "dymo"),
+    )
+
+
 # --------------------------------------------------------------------------
 # Paramètres et sauvegarde
 # --------------------------------------------------------------------------
 
+CLES_IMPRESSION = [
+    "imprimante_mode", "imprimante_ip", "imprimante_port", "imprimante_windows", "etiquette_largeur_mm",
+    "etiquette_hauteur_mm", "etiquette_dpi", "etiquette_code", "etiquette_decalage_x", "etiquette_decalage_y",
+    "dymo_imprimante", "dymo_rouleau_pieces",
+    "dymo_gauche_format", "dymo_gauche_largeur_mm", "dymo_gauche_hauteur_mm", "dymo_gauche_code",
+    "dymo_droit_format", "dymo_droit_largeur_mm", "dymo_droit_hauteur_mm", "dymo_droit_code",
+]
+CASES_IMPRESSION = ["impression_auto", "impression_integrees", "impression_nom"]
+
+
+def _enregistrer_reglages_impression(message=None):
+    valeurs = {k: request.form.get(k) for k in CLES_IMPRESSION if k in request.form}
+    valeurs.update({k: "1" if request.form.get(k) == "1" else "0" for k in CASES_IMPRESSION})
+    if valeurs.get("dymo_rouleau_pieces") in impression.ROULEAUX:
+        valeurs["dymo_rouleau_autres"] = "droit" if valeurs["dymo_rouleau_pieces"] == "gauche" else "gauche"
+    return ecrire(lambda c: services.enregistrer_parametres(c, valeurs), message)
+
+
 @bp.route("/parametres", methods=["GET", "POST"])
 def parametres():
+    c = conn()
     if request.method == "POST":
-        cles = [k for k in db.PARAMETRES_PAR_DEFAUT if k in request.form]
-        ecrire(lambda c: services.enregistrer_parametres(c, {k: request.form.get(k) for k in cles}),
-               "Paramètres enregistrés.")
+        _enregistrer_reglages_impression("Réglages d'impression enregistrés.")
         return redirect(url_for("stock.parametres"))
+    from . import dymo
+    p = services.parametres(c)
+    nom_dymo = dymo.trouver(p.get("dymo_imprimante")) if dymo.disponible() else None
     return render_template(
-        "parametres.html", p=services.parametres(conn()), imprimantes=impression.imprimantes_windows(),
+        "parametres.html", p=p, imprimantes=impression.imprimantes_windows(),
+        dymos=[x for x in dymo.imprimantes() if x["dymo"]] if dymo.disponible() else [],
+        nom_dymo=nom_dymo, formats=dymo.formats(nom_dymo) if nom_dymo else [],
+        sources=dymo.rouleaux(nom_dymo) if nom_dymo else [],
+        etat_imp=impression.verifier_imprimante(p), windows=dymo.disponible(),
     )
 
 
-@bp.route("/parametres/donnees")
+@bp.route("/parametres/test-impression", methods=["POST"])
+def test_impression():
+    rouleau = request.form.get("rouleau", "gauche")
+    if "imprimante_mode" in request.form:  # bouton de test du formulaire : on enregistre d'abord les réglages affichés
+        _enregistrer_reglages_impression()
+    params = services.parametres(conn())
+    if params.get("imprimante_mode", "dymo") == "navigateur":
+        return redirect(url_for("stock.etiquettes_apercu", test=1, imprimer=1, retour=url_for("stock.parametres")))
+    ecrire(lambda c: impression.imprimer_test(c, rouleau, operateur()),
+           f"Étiquette de test envoyée ({impression.ROULEAUX.get(rouleau, rouleau).lower()}).")
+    return redirect(url_for("stock.parametres"))
+
+
+@bp.route("/parametres/donnees", methods=["GET", "POST"])
 def parametres_donnees():
+    c = conn()
+    if request.method == "POST":
+        if request.form.get("nouveau_code"):
+            ecrire(lambda c: services.ajouter_categorie(c, request.form["nouveau_code"], request.form.get("nouveau_nom")),
+                   "Type de pièce ajouté.")
+        elif request.form.get("action") == "grades":
+            valeurs = {k: request.form.get(k) for k in request.form if k.startswith("ebay_etat_grade_") or k in (
+                "grade_par_defaut", "titre_couleur_langue")}
+            ecrire(lambda c: services.enregistrer_parametres(c, valeurs), "Réglages enregistrés.")
+        else:
+            def tout(c):
+                for cat in services.categories(c, actives_seulement=False):
+                    services.modifier_categorie(c, cat["id"], request.form.get(f"nom_{cat['id']}", cat["nom"]),
+                                                request.form.get(f"actif_{cat['id']}") == "1")
+                    titre = request.form.get(f"titre_{cat['id']}")
+                    if titre is not None:
+                        c.execute("UPDATE categories SET nom_titre = ? WHERE id = ?", (titre.strip() or None, cat["id"]))
+            ecrire(tout, "Nomenclature enregistrée.")
+        return redirect(url_for("stock.parametres_donnees"))
     return render_template(
-        "parametres_donnees.html", categories=services.categories(conn(), actives_seulement=False),
-        dossier=current_app.config["DOSSIER_DONNEES"],
+        "parametres_donnees.html", categories=services.categories(c, actives_seulement=False),
+        dossier=current_app.config["DOSSIER_DONNEES"], p=services.parametres(c),
     )
 
 
@@ -695,38 +492,9 @@ def parametres_zebra():
     )
 
 
-@bp.route("/parametres/test-impression", methods=["POST"])
-def test_impression():
-    params = services.parametres(conn())
-    if params.get("imprimante_mode", "navigateur") == "navigateur":
-        return redirect(url_for("stock.etiquettes_apercu", test=1, imprimer=1, retour=url_for("stock.parametres")))
-    try:
-        impression.envoyer_zpl(params, etiquettes.zpl([etiquettes.etiquette_test()], etiquettes.Format.depuis_parametres(params)))
-        flash("Étiquette de test envoyée.", "ok")
-    except impression.ErreurImpression as exc:
-        flash(str(exc), "erreur")
-    return redirect(url_for("stock.parametres"))
-
-
-@bp.route("/parametres/categories", methods=["POST"])
-def parametres_categories():
-    if request.form.get("nouveau_code"):
-        ecrire(lambda c: services.ajouter_categorie(c, request.form["nouveau_code"], request.form.get("nouveau_nom")),
-               "Catégorie ajoutée.")
-    else:
-        def tout(c):
-            for cat in services.categories(c, actives_seulement=False):
-                services.modifier_categorie(
-                    c, cat["id"], request.form.get(f"nom_{cat['id']}", cat["nom"]),
-                    request.form.get(f"actif_{cat['id']}") == "1",
-                )
-        ecrire(tout, "Catégories enregistrées.")
-    return redirect(url_for("stock.parametres_donnees") + "#categories")
-
-
 @bp.route("/sauvegarde")
 def sauvegarde():
-    """Archive ZIP : copie cohérente de la base + documents joints."""
+    """Archive ZIP : copie cohérente de la base + documents joints + photos."""
     donnees = Path(current_app.config["DOSSIER_DONNEES"])
     tampon = io.BytesIO()
     with tempfile.TemporaryDirectory() as tmp:
@@ -754,42 +522,99 @@ def scan():
     return render_template("scan.html", emplacements=services.emplacements_connus(conn()))
 
 
+def _diagnostic_piece(c, p) -> list[dict]:
+    """Résultats du diagnostic du Mac d'origine qui concernent cette pièce."""
+    codes = {p["categorie_code"], p["categorie_parent"] or ""}
+    lignes = []
+    for r in c.execute("SELECT d.etat, d.commentaire, pt.nom, pt.pieces FROM diagnostics d"
+                       " JOIN points_diagnostic pt ON pt.id = d.point_id WHERE d.mac_id = ? ORDER BY pt.ordre", (p["mac_id"],)):
+        if codes & set((r["pieces"] or "").split(",")):
+            lignes.append({"point": r["nom"], "etat": r["etat"], "texte": atelier.ETATS.get(r["etat"], r["etat"]),
+                           "commentaire": r["commentaire"]})
+    return lignes
+
+
 def _carte(trouve: dict) -> dict:
-    """Résumé d'un objet scanné pour l'écran du téléphone."""
+    """Fiche d'un objet scanné pour l'écran du téléphone : tout vient de la base, le code ne contient que l'identifiant."""
     c = conn()
     code = trouve["code"]
-    carte = {"type": trouve["type"], "code": code, "url": url_fiche(trouve), "lignes": []}
+    carte = {"type": trouve["type"], "code": code, "url": url_fiche(trouve), "lignes": [], "infos": []}
     if trouve["type"] == "piece":
         p = services.piece_par_code(c, code)
-        carte["titre"] = p["categorie"]
-        carte["trace"] = services.trace_piece(p)
+        attrs = produits.lire_attributs(p)
+        carte["titre"] = p["groupe_libelle"] or p["categorie"]
+        carte["nom"] = p["categorie"]
         carte["statut"] = p["statut"]
+        carte["statut_texte"] = services.STATUTS_PIECE.get(p["statut"], p["statut"])
+        carte["grade"] = p["grade"]
+        carte["original"] = p["origine"] == "apple"
         carte["photos"] = p["nb_photos"]
         carte["url_photos"] = url_for("stock.piece_photos", code=code)
+        carte["trace"] = services.trace_piece(p)
+        carte["emplacement"] = {"bac": p["bac_code"], "lieu": p["emplacement"], "zone": p["zone"]}
         carte["annonce"] = ebay_annonces.STATUTS_ANNONCE.get(p["annonce_statut"]) if p["annonce_statut"] else None
-        carte["lignes"] = [
-            f"Bac : {p['bac_code']} — {p['emplacement'] or 'emplacement non défini'}" if p["bac_code"]
-            else ("À ranger (dans aucun bac)" if p["statut"] == "en_stock" else services.STATUTS_PIECE[p["statut"]]),
+        modele = " ".join(str(x) for x in [attrs.get("famille"), f'{attrs["pouces"]:g}"' if attrs.get("pouces") else None,
+                                           attrs.get("reference"), f"({attrs['periode']})" if attrs.get("periode") else None] if x)
+        config = " · ".join(str(x) for x in [attrs.get("processeur_nom") if p["categorie_code"] == "CM" else None,
+                                             f"RAM {attrs['ram']} Go" if attrs.get("ram") and p["categorie_code"] in ("CM", "RAM") else None,
+                                             f"SSD {attrs['ssd']} Go" if attrs.get("ssd") and p["categorie_code"] in ("CM", "SSD") else None,
+                                             attrs.get("clavier") if p["categorie_code"] in ("CLA", "TC") else None] if x)
+        carte["infos"] = [
+            ("Modèle compatible", modele or "non renseigné"),
+            ("Configuration", config or "—"),
+            ("Couleur", attrs.get("couleur") or "non précisée"),
+            ("Grade", produits.GRADES.get(p["grade"], "non renseigné")),
+            ("Authenticité", produits.ORIGINES.get(p["origine"] or "inconnue")),
+            ("Fournisseur", p["fournisseur"]),
+            ("Palette", p["lot_code"]),
+            ("Mac d'origine", f"{p['mac_code']}" + (f" — S/N {p['numero_serie']}" if p["numero_serie"] else "")),
+            ("Produit", f"{p['produit_code']}" if p["produit_code"] else "—"),
         ]
+        if p["parent_code_piece"]:
+            carte["infos"].append(("Dans l'ensemble", p["parent_code_piece"]))
+        if p["dommage"]:
+            carte["infos"].append(("Défaut", p["dommage_note"] or "signalé"))
+        carte["diagnostic"] = _diagnostic_piece(c, p)
+        carte["historique"] = [{"quand": h["horodatage"], "action": h["action"], "details": h["details"] or ""}
+                               for h in services.historique(c, code, 12)]
+        vente = c.execute("SELECT v.commande_id, v.titre, v.acheteur FROM ventes_pieces vp JOIN ebay_ventes v"
+                          " ON v.commande_id = vp.commande_id AND v.ligne_id = vp.ligne_id WHERE vp.piece_id = ?"
+                          " AND vp.statut = 'reservee'", (p["id"],)).fetchone()
+        if vente:
+            carte["commande"] = {"id": vente["commande_id"], "acheteur": vente["acheteur"]}
+        carte["lignes"] = [
+            f"Bac {p['bac_code']} — {p['emplacement'] or 'emplacement non défini'}" + (f" (zone {p['zone']})" if p["zone"] else "")
+            if p["bac_code"] else ("À ranger (dans aucun bac)" if p["statut"] in ("en_stock", "interne", "reservee")
+                                   else services.STATUTS_PIECE[p["statut"]]),
+        ]
+    elif trouve["type"] == "produit":
+        pr = produits.produit_par_code(c, code)
+        carte["titre"] = pr["libelle"]
+        carte["lignes"] = [f"{pr['disponibles']} disponible(s), {pr['reservees']} réservée(s)"]
+        bacs = c.execute("SELECT b.code, b.emplacement, COUNT(*) AS n FROM pieces p JOIN bacs b ON b.id = p.bac_id"
+                         " WHERE p.groupe_id = ? AND p.statut = 'en_stock' GROUP BY b.id", (pr["groupe_id"],)).fetchall()
+        carte["lignes"] += [f"{b['n']} dans {b['code']} — {b['emplacement'] or '?'}" for b in bacs]
     elif trouve["type"] == "bac":
         b = services.bac_par_code(c, code)
-        carte["titre"] = f"Bac {b['categorie'] or 'toutes catégories'}"
+        carte["titre"] = f"Bac {b['categorie'] or 'toutes pièces'}"
         carte["emplacement"] = b["emplacement"]
-        carte["lignes"] = [f"Emplacement : {b['emplacement'] or 'non défini'}", f"{b['nb_pieces']} pièce(s) en stock"]
+        carte["lignes"] = [f"Emplacement : {b['emplacement'] or 'non défini'}" + (f" — zone {b['zone']}" if b["zone"] else ""),
+                           f"{b['nb_pieces']} pièce(s) en stock"]
     elif trouve["type"] == "mac":
         m = services.mac_par_code(c, code)
-        nb = c.execute("SELECT COUNT(*) FROM pieces WHERE mac_id = ?", (m["id"],)).fetchone()[0]
-        carte["titre"] = m["modele"] or "Mac"
+        nb = c.execute("SELECT COUNT(*) FROM pieces WHERE mac_id = ? AND statut != 'rebut'", (m["id"],)).fetchone()[0]
+        carte["titre"] = m["modele"] or m["reference"] or "MacBook"
         carte["lignes"] = [
-            f"N° série : {m['numero_serie'] or '?'}", f"Lot : {m['lot_code']} ({m['fournisseur']})",
+            f"N° série : {m['numero_serie'] or '?'}" + (f" — {m['couleur']}" if m["couleur"] else ""),
+            f"Lot : {m['lot_code']} ({m['fournisseur']})",
             f"{services.STATUTS_MAC[m['statut']]} — diagnostic : {services.RESULTATS.get(m['diagnostic'], '—')}",
             f"{nb} pièce(s) récupérée(s)",
         ]
     elif trouve["type"] == "lot":
-        l = services.lot_par_code(c, code)
-        nb = c.execute("SELECT COUNT(*) FROM macs WHERE lot_id = ?", (l["id"],)).fetchone()[0]
-        carte["titre"] = f"Palette — {l['fournisseur']}"
-        carte["lignes"] = [f"Reçue le {l['date_reception']}", f"{nb} Mac enregistré(s)"]
+        lot = services.lot_par_code(c, code)
+        nb = c.execute("SELECT COUNT(*) FROM macs WHERE lot_id = ?", (lot["id"],)).fetchone()[0]
+        carte["titre"] = f"Palette — {lot['fournisseur']}"
+        carte["lignes"] = [f"Reçue le {services.date_fr(lot['date_reception'])}", f"{nb} Mac enregistré(s)"]
     if trouve.get("corrige_clavier"):
         carte["avertissement"] = "Lecteur réglé en clavier QWERTY : code corrigé automatiquement."
     return carte
@@ -834,6 +659,18 @@ def api_scan():
             return _api_erreur(f"{trouve['code']} n'est pas un bac. Scannez l'étiquette du bac.")
         return jsonify({"ok": True, "action": "bac_a_deplacer", "message": f"Bac {trouve['code']} : choisissez le nouvel emplacement", "carte": carte})
 
+    if mode == "commande":
+        if trouve["type"] != "piece":
+            return _api_erreur(f"{trouve['code']} n'est pas une pièce.")
+        c = conn()
+        try:
+            r = produits_ebay.preparer_piece(c, operateur(), trouve["code"])
+            c.commit()
+        except ErreurMetier as exc:
+            c.rollback()
+            return _api_erreur(str(exc))
+        return jsonify({"ok": True, "action": "preparee", "message": r["message"], "carte": _carte(trouve)})
+
     if mode == "sortie":
         if trouve["type"] != "piece":
             return _api_erreur(f"{trouve['code']} n'est pas une pièce.")
@@ -849,12 +686,39 @@ def api_scan():
     return jsonify({"ok": True, "action": "fiche", "message": f"{trouve['code']} trouvé", "carte": carte})
 
 
+@bp.route("/api/piece/action", methods=["POST"])
+def api_piece_action():
+    """Actions sur la fiche scannée : réimprimer l'étiquette, remettre en stock."""
+    donnees = request.get_json(silent=True) or {}
+    code = str(donnees.get("code", "")).strip().upper()
+    action = donnees.get("action")
+    c = conn()
+    p = services.piece_par_code(c, code)
+    if not p:
+        return _api_erreur("Pièce introuvable.", 404)
+    try:
+        if action == "reimprimer":
+            n = impression.reimprimer(c, code, operateur())
+            message = f"Étiquette {code} envoyée à l'imprimante." if n else "Déjà dans la file d'impression."
+        elif action == "remettre":
+            services.remettre_en_stock(c, operateur(), code)
+            message = f"{code} remise en stock : à ranger."
+        else:
+            return _api_erreur("Action inconnue.")
+        c.commit()
+    except (ErreurMetier, impression.ErreurImpression) as exc:
+        c.rollback()
+        return _api_erreur(str(exc))
+    return jsonify({"ok": True, "message": message, "carte": _carte({"type": "piece", "code": code})})
+
+
 @bp.route("/api/bac/deplacer", methods=["POST"])
 def api_bac_deplacer():
     donnees = request.get_json(silent=True) or {}
     c = conn()
     try:
-        n = services.deplacer_bac(c, operateur(), str(donnees.get("bac", "")).upper(), donnees.get("emplacement"))
+        n = services.deplacer_bac(c, operateur(), str(donnees.get("bac", "")).upper(), donnees.get("emplacement"),
+                                  donnees.get("zone"))
         c.commit()
     except ErreurMetier as exc:
         c.rollback()
@@ -871,16 +735,12 @@ def api_imprimer():
     donnees = request.get_json(silent=True) or {}
     codes = [str(c).strip().upper() for c in donnees.get("codes", []) if str(c).strip()]
     params = services.parametres(conn())
-    if params.get("imprimante_mode", "navigateur") == "navigateur":
+    if params.get("imprimante_mode", "dymo") == "navigateur":
         return jsonify({"ok": True, "url": url_for("stock.etiquettes_apercu", codes=",".join(codes), imprimer=1)})
-    etiqs = [e for e in (etiquettes.etiquette_pour(conn(), c) for c in codes) if e]
-    if not etiqs:
-        return _api_erreur("Rien à imprimer.")
-    try:
-        impression.envoyer_zpl(params, etiquettes.zpl(etiqs, etiquettes.Format.depuis_parametres(params)))
-    except impression.ErreurImpression as exc:
-        return _api_erreur(str(exc), 502)
-    return jsonify({"ok": True, "message": f"{len(etiqs)} étiquette(s) imprimée(s)"})
+    c = conn()
+    n = impression.mettre_en_file(c, codes, origine="manuel", operateur=operateur())
+    c.commit()
+    return jsonify({"ok": True, "message": f"{n} étiquette(s) envoyée(s) à l'imprimante" if n else "Déjà dans la file"})
 
 
 @bp.route("/api/statut")
@@ -898,7 +758,7 @@ def api_logiciel():
 
 @bp.route("/api/etat")
 def api_etat():
-    """États affichés en bas du menu du PC (eBay, imprimante, Zebra), rafraîchis toutes les 10 s,
+    """États affichés en bas du menu du PC (étiquettes, Zebra, eBay), rafraîchis toutes les 10 s,
     et nouvelles ventes eBay à signaler."""
     return jsonify({**etat_systeme(), "nouvelles_ventes": ebay_synchro.nouvelles_ventes(conn())})
 
@@ -910,4 +770,5 @@ def _introuvable(_e):
     return render_template("introuvable.html"), 404
 
 
-from . import web_ebay  # noqa: E402,F401  (routes eBay et photos, même blueprint)
+from . import web_atelier  # noqa: E402,F401  (réception, MacBook, diagnostic, démontage, stock, base Apple)
+from . import web_ebay  # noqa: E402,F401  (eBay et photos, même blueprint)

@@ -1,16 +1,16 @@
 {% extends "base.html" %}
-{% from "macros.html" import badge, tete, vide %}
+{% from "macros.html" import badge, tete, vide with context %}
 {% block titre %}Ventes eBay{% endblock %}
-{% block fil %}<span class="muet">Vente</span><span class="muet">/</span><strong>Ventes eBay</strong>{% endblock %}
+{% block fil %}<span>Vente</span><span class="sep">/</span><strong>Ventes eBay</strong>{% endblock %}
 {% block contenu %}
-{% call tete("Ventes eBay", "Chaque vente eBay arrive ici toute seule. La pièce vendue sort du stock et le logiciel indique dans quel bac aller la chercher.", surtitre="Vente") %}
+{% call tete("Ventes eBay", "Chaque vente eBay arrive ici toute seule. Le logiciel réserve la pièce et indique dans quel bac la prendre ; au Zebra, mode « Commande », scannez-la pour confirmer le colis.", surtitre="Vente") %}
   {% if etat_ebay.connecte %}
-  <form action="{{ url_for('stock.ebay_synchroniser') }}" method="post">
+  <form action="{{ url_for('stock.ebay_synchroniser') }}" method="post" class="en-ligne">
     <input type="hidden" name="annonces" value="0"><input type="hidden" name="retour" value="{{ request.full_path }}">
     <button type="submit" class="secondaire" {{ 'disabled' if synchro.en_cours }}>{{ icone('actualiser') }}{{ 'Synchronisation…' if synchro.en_cours else 'Relire les ventes' }}</button>
   </form>
   {% else %}
-  <a class="bouton" href="{{ url_for('stock.parametres_ebay') }}">{{ icone('lien') }}Connecter eBay</a>
+  <a class="bouton primaire" href="{{ url_for('stock.parametres_ebay') }}">{{ icone('lien') }}Connecter eBay</a>
   {% endif %}
 {% endcall %}
 
@@ -27,46 +27,59 @@
   {% endfor %}
 </nav>
 
+<section class="carte">
 {% if lignes %}
 <div class="tableau-conteneur">
-<table>
+<table class="tableau">
   <thead><tr>
-    <th style="width:56px"></th><th>Vendu le</th><th>Article</th><th>Pièce · où la prendre</th><th>Acheteur</th><th class="nombre">Montant</th><th>Statut</th><th></th>
+    <th style="width:56px"></th><th>Vendu le</th><th>Article</th><th>Pièce · où la prendre</th><th>Acheteur</th><th class="droite">Montant</th><th>Statut</th><th></th>
   </tr></thead>
   <tbody>
-  {% for v in lignes %}
+  {% for v in lignes %}{% set resa = reservations.get((v.commande_id, v.ligne_id), []) %}
     <tr>
       <td>{% if v.photo_id %}<img class="vignette" src="{{ url_for('stock.photo', photo_id=v.photo_id) }}" alt="" loading="lazy">
           {% elif v.photo %}<img class="vignette" src="{{ v.photo }}" alt="" loading="lazy" referrerpolicy="no-referrer">
           {% else %}<div class="vignette vide">{{ icone('image') }}</div>{% endif %}</td>
-      <td class="code" style="white-space:nowrap">{{ v.vendue_le[8:10] }}/{{ v.vendue_le[5:7] }}/{{ v.vendue_le[:4] }}<span class="sous">{{ v.vendue_le[11:16] }}</span></td>
+      <td class="nowrap">{{ v.vendue_le|date_fr }}</td>
       <td>{{ v.titre }}{% if v.quantite > 1 %} <strong>× {{ v.quantite }}</strong>{% endif %}
-        <span class="sous code">commande {{ v.commande_id }}{% if v.item_id %} · annonce {{ v.item_id }}{% endif %}</span></td>
+        <div class="sous code">commande {{ v.commande_id }}{% if v.item_id %} · annonce {{ v.item_id }}{% endif %}{% if v.produit_code %} · <a href="{{ url_for('stock.produit', code=v.produit_code) }}">{{ v.produit_code }}</a>{% endif %}</div></td>
       <td>
-        {% if v.piece_code %}
+        {% if v.produit_code %}
+          {% for x in resa %}
+            <div class="ligne-resa">
+              <a class="code" href="{{ url_for('stock.piece', code=x.code) }}">{{ x.code }}</a>
+              {% if x.statut_vente == 'preparee' %}<span class="badge ok">dans le colis</span>
+              {% elif x.bac_code %}<span class="prendre">{{ icone('bac') }}{{ x.bac_code }}{% if x.emplacement %} · {{ x.emplacement }}{% endif %}{% if x.zone %} · {{ x.zone }}{% endif %}</span>
+              {% else %}<span class="badge attention">pas rangée</span>{% endif %}
+            </div>
+          {% endfor %}
+          {% if resa|length < v.quantite and not v.annulee and v.statut_envoi == 'a_expedier' %}
+            <span class="badge danger">{{ v.quantite - resa|length }} pièce(s) manquante(s) en stock</span>
+          {% endif %}
+        {% elif v.piece_code %}
           <a class="code" href="{{ url_for('stock.piece', code=v.piece_code) }}">{{ v.piece_code }}</a>
           {% if v.bac_code and v.statut_envoi == 'a_expedier' and not v.annulee %}
             <div style="margin-top:4px"><span class="prendre">{{ icone('bac') }}{{ v.bac_code }}{% if v.emplacement %} · {{ v.emplacement }}{% endif %}</span></div>
-          {% elif v.bac_code %}<span class="sous">était dans {{ v.bac_code }}</span>{% endif %}
+          {% elif v.bac_code %}<div class="sous">était dans {{ v.bac_code }}</div>{% endif %}
         {% elif not v.annulee %}
           <form class="relier" action="{{ url_for('stock.vente_relier', commande_id=v.commande_id, ligne_id=v.ligne_id) }}" method="post">
             <input type="hidden" name="retour" value="{{ request.full_path }}">
             <input type="text" name="code" placeholder="P-000…" aria-label="Code de la pièce vendue" required autocomplete="off">
             <button type="submit" class="secondaire petit">Relier</button>
           </form>
-          <span class="sous">annonce sans pièce du stock : scannez son étiquette</span>
-        {% else %}<span class="muet">—</span>{% endif %}
+          <div class="sous">annonce sans pièce du stock : scannez son étiquette</div>
+        {% else %}<span class="tres-doux">—</span>{% endif %}
       </td>
-      <td>{{ v.acheteur or '—' }}{% if v.ville %}<span class="sous">{{ v.ville }}</span>{% endif %}</td>
-      <td class="nombre">{% if v.montant %}{{ v.montant|replace('.', ',') }} €{% else %}<span class="muet">—</span>{% endif %}</td>
+      <td>{{ v.acheteur or '—' }}{% if v.ville %}<div class="sous">{{ v.ville }}</div>{% endif %}</td>
+      <td class="droite nombre">{{ v.montant|euros if v.montant else '—' }}</td>
       <td>
-        {% if v.annulee %}<span class="badge defectueux">Annulée</span>
-        {% elif v.statut_envoi == 'expediee' %}<span class="badge terminee">Expédiée</span>
-        {% else %}<span class="badge brouillon">À expédier</span>{% endif %}
+        {% if v.annulee %}<span class="badge danger">Annulée</span>
+        {% elif v.statut_envoi == 'expediee' %}<span class="badge neutre">Expédiée</span>
+        {% else %}<span class="badge attention">À expédier</span>{% endif %}
       </td>
-      <td class="actions-ligne">
-        {% if v.annulee and v.sortie_auto and v.piece_statut == 'vendue' %}
-          <form action="{{ url_for('stock.vente_remettre', commande_id=v.commande_id, ligne_id=v.ligne_id) }}" method="post">
+      <td class="droite nowrap">
+        {% if v.annulee and v.sortie_auto and v.piece_statut == 'vendue' and not v.produit_code %}
+          <form action="{{ url_for('stock.vente_remettre', commande_id=v.commande_id, ligne_id=v.ligne_id) }}" method="post" class="en-ligne">
             <input type="hidden" name="retour" value="{{ request.full_path }}">
             <button type="submit" class="petit">Remettre en stock</button>
           </form>
@@ -79,7 +92,8 @@
 </table>
 </div>
 {% else %}
-  <div class="panneau">{{ vide({'a_expedier': 'Aucune vente à expédier', 'a_verifier': 'Rien à vérifier', 'toutes': 'Aucune vente pour le moment'}[onglet],
+  <div class="carte-corps">{{ vide({'a_expedier': 'Aucune vente à expédier', 'a_verifier': 'Rien à vérifier', 'toutes': 'Aucune vente pour le moment'}[onglet],
       "Les ventes eBay apparaissent ici dès qu'elles sont passées." if etat_ebay.connecte else "Connectez le compte eBay dans Paramètres → eBay.", "euro") }}</div>
 {% endif %}
+</section>
 {% endblock %}

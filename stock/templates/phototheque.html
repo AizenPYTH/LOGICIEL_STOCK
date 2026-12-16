@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete, vide, photos as galerie with context %}
+{% block titre %}Photothèque{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.produits') }}">Produits récupérés</a><span class="sep">/</span><strong>Photothèque</strong>{% endblock %}
+{% block contenu %}
+{% call tete("Photothèque", "Photos par type de pièce, modèle, couleur et grade : elles servent automatiquement à tous les produits correspondants qui n'ont pas leurs propres photos.") %}{% endcall %}
+<div class="grille g-principal">
+  <section class="carte">
+    <div class="carte-tete"><h2>{{ icone('image') }}Choisir le jeu de photos</h2></div>
+    <form class="carte-corps formulaire" method="get">
+      <div class="ligne-champs">
+        <label class="champ"><span>Type de pièce *</span><select name="categorie_id" required><option value="">Choisir…</option>
+          {% for c in categories %}<option value="{{ c.id }}" {{ 'selected' if cible.lib_categorie_id == c.id }}>{{ c.nom }}</option>{% endfor %}</select></label>
+        <label class="champ"><span>Référence</span><select name="reference"><option value="">Toutes</option>
+          {% for r in references %}<option {{ 'selected' if cible.lib_reference == r.reference }}>{{ r.reference }}</option>{% endfor %}</select></label>
+        <label class="champ"><span>Couleur</span><select name="couleur"><option value="">Toutes</option>
+          {% for c in couleurs %}<option {{ 'selected' if cible.lib_couleur == c }}>{{ c }}</option>{% endfor %}</select></label>
+        <label class="champ"><span>Grade</span><select name="grade"><option value="">Tous</option>
+          {% for k, v in GRADES.items() %}<option value="{{ k }}" {{ 'selected' if cible.lib_grade == k }}>{{ v }}</option>{% endfor %}</select></label>
+      </div>
+      <div><button type="submit" class="secondaire">{{ icone('recherche') }}Afficher</button></div>
+    </form>
+    {% if cible.lib_categorie_id %}
+    <div class="carte-corps" style="border-top:1px solid var(--bord)">
+      {{ galerie(photos_cible, url_for('stock.phototheque', categorie_id=cible.lib_categorie_id, reference=cible.lib_reference or '', couleur=cible.lib_couleur or '', grade=cible.lib_grade or '')) }}
+    </div>
+    {% endif %}
+  </section>
+  <section class="carte">
+    <div class="carte-tete"><h2>{{ icone('liste') }}Jeux enregistrés</h2></div>
+    {% if jeux %}
+    <div class="tableau-conteneur"><table class="tableau compact"><tbody>
+      {% for j in jeux %}
+      <tr><td><a href="{{ url_for('stock.phototheque', categorie_id=j.lib_categorie_id, reference=j.lib_reference or '', couleur=j.lib_couleur or '', grade=j.lib_grade or '') }}">
+            <strong>{{ j.categorie }}</strong></a>
+          <div class="sous">{{ j.lib_reference or 'toutes réf.' }} · {{ j.lib_couleur or 'toutes couleurs' }} · {{ ('grade ' ~ j.lib_grade) if j.lib_grade else 'tous grades' }}</div></td>
+        <td class="droite nombre">{{ j.n }}</td></tr>
+      {% endfor %}
+    </tbody></table></div>
+    {% else %}<div class="carte-corps">{{ vide("Photothèque vide", "Depuis un produit, « Ajouter à la photothèque ».", "image") }}</div>{% endif %}
+  </section>
+</div>
+{% endblock %}

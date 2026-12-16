@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete with context %}
+{% block titre %}Vérifier l'import{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.reception') }}">Réception</a><span class="sep">/</span><a href="{{ url_for('stock.lot', code=lot.code) }}">{{ lot.code }}</a><span class="sep">/</span><strong>Vérification</strong>{% endblock %}
+{% block contenu %}
+{% call tete("Vérifier avant de créer les Mac", "Source : " ~ (imp.source or "saisie") ~ " — palette " ~ lot.code ~ " (" ~ lot.fournisseur ~ ")") %}{% endcall %}
+
+{% if imp.statut != 'a_valider' %}
+<div class="encart info">{{ icone('info') }}<div>Cet import est {{ 'validé' if imp.statut == 'valide' else 'abandonné' }}.
+  <a href="{{ url_for('stock.lot', code=lot.code) }}">Retour à la palette</a></div></div>
+{% else %}
+<div class="grille g4" style="margin-bottom:18px">
+  <div class="carte kpi"><span class="kpi-titre">{{ icone('portable') }}Mac à créer</span><span class="kpi-valeur">{{ resume.macs }}</span>
+    <span class="kpi-sous">{{ resume.lignes }} ligne{{ 's' if resume.lignes != 1 }}{% if resume.ignorees %} · {{ resume.ignorees }} ignorée{{ 's' if resume.ignorees != 1 }}{% endif %}</span></div>
+  <div class="carte kpi"><span class="kpi-titre">{{ icone('alerte') }}Erreurs bloquantes</span>
+    <span class="kpi-valeur" style="color:{{ 'var(--danger)' if resume.erreurs else 'var(--ok)' }}">{{ resume.erreurs }}</span>
+    <span class="kpi-sous">{{ 'à corriger avant validation' if resume.erreurs else 'aucune' }}</span></div>
+  <div class="carte kpi"><span class="kpi-titre">{{ icone('info') }}À préciser plus tard</span><span class="kpi-valeur">{{ resume.avertissements }}</span>
+    <span class="kpi-sous">couleur ou année vue au diagnostic</span></div>
+  <div class="carte kpi"><span class="kpi-titre">{{ icone('liste') }}Répartition</span>
+    <span class="kpi-sous" style="display:grid;gap:2px">{% for k, n in resume.par_reference[:4] %}<span><strong class="nombre">{{ n }}</strong> × {{ k }}</span>{% endfor %}
+      {% if resume.par_reference|length > 4 %}<span>… {{ resume.par_reference|length - 4 }} autre(s)</span>{% endif %}</span></div>
+</div>
+
+<form method="post">
+<section class="carte">
+  <div class="carte-tete"><h2>{{ icone('liste') }}Lignes lues</h2>
+    <div class="actions"><span class="doux petit">Corrigez directement dans le tableau, puis « Vérifier à nouveau ».</span></div></div>
+  <div class="tableau-conteneur"><table class="tableau compact">
+    <thead><tr><th>#</th><th>Lu dans la source</th><th style="width:96px">Référence</th><th style="width:150px">Année / modèle</th>
+      <th style="width:160px">Couleur</th><th style="width:72px">Qté</th><th style="width:150px">N° de série</th><th>Contrôle</th><th class="centre">Ignorer</th></tr></thead>
+    <tbody>
+    {% for x in lignes %}
+      {% set i = loop.index0 %}
+      <tr class="{{ 'ligne-ignoree' if x.ignoree else ('ligne-erreur' if x.erreurs else ('ligne-attention' if x.avertissements else '')) }}">
+        <td class="doux nombre">{{ x.n }}</td>
+        <td class="sous" style="max-width:260px"><span class="mono">{{ x.source }}</span></td>
+        <td><input type="text" name="reference_{{ i }}" value="{{ x.reference or '' }}" placeholder="A1466" maxlength="6" class="mono" data-ref-ligne="{{ i }}"></td>
+        <td>
+          {% if x.modeles_possibles|length > 1 %}
+          <select name="modele_{{ i }}"><option value="">Année ?</option>
+            {% for mo in x.modeles_possibles %}<option value="{{ mo.id }}" {{ 'selected' if x.modele_id == mo.id }}>{{ mo.libelle }}</option>{% endfor %}</select>
+          {% elif x.modeles_possibles %}
+          <input type="hidden" name="modele_{{ i }}" value="{{ x.modeles_possibles[0].id }}"><span>{{ x.modeles_possibles[0].libelle }}</span>
+          {% else %}<span class="tres-doux">—</span>{% endif %}
+          <input type="hidden" name="annee_{{ i }}" value="{{ x.annee or '' }}">
+        </td>
+        <td>
+          <select name="couleur_{{ i }}"><option value="">Non précisée</option>
+            {% set liste = x.couleurs_possibles if x.couleurs_possibles else toutes_couleurs %}
+            {% for c in liste %}<option value="{{ c }}" {{ 'selected' if x.couleur == c }}>{{ c }}</option>{% endfor %}
+            {% if x.couleur and x.couleur not in liste %}<option value="{{ x.couleur }}" selected>{{ x.couleur }} (impossible)</option>{% endif %}
+          </select>
+        </td>
+        <td><input type="number" name="quantite_{{ i }}" value="{{ x.quantite }}" min="0" max="500"></td>
+        <td><input type="text" name="serie_{{ i }}" value="{{ x.numero_serie or '' }}" class="mono" maxlength="14"></td>
+        <td style="min-width:220px">
+          {% for e in x.erreurs %}<div class="controle erreur">{{ icone('alerte') }}{{ e }}</div>{% endfor %}
+          {% for e in x.avertissements %}<div class="controle attention">{{ icone('info') }}{{ e }}</div>{% endfor %}
+          {% for e in x.infos %}<div class="controle info">{{ icone('coche') }}{{ e }}</div>{% endfor %}
+          {% if not x.erreurs and not x.avertissements and not x.infos and not x.ignoree %}<div class="controle ok">{{ icone('coche') }}{{ x.modele_libelle or 'OK' }}</div>{% endif %}
+        </td>
+        <td class="centre"><input type="checkbox" name="ignorer_{{ i }}" value="1" {{ 'checked' if x.ignoree }}></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <div class="carte-pied" style="display:flex;gap:10px;align-items:center">
+    <input type="text" name="ajout" placeholder="Ajouter une ligne : 3 × A1708 Gris sidéral" style="max-width:360px">
+    <button type="submit" name="action" value="verifier" class="secondaire">{{ icone('actualiser') }}Vérifier à nouveau</button>
+  </div>
+</section>
+
+<div class="barre-collante">
+  <span class="resume">{% if resume.erreurs %}<strong style="color:var(--danger)">{{ resume.erreurs }} erreur{{ 's' if resume.erreurs > 1 }}</strong> à corriger avant de créer les Mac.
+    {% else %}<strong>{{ resume.macs }} Mac</strong> seront créés dans {{ lot.code }}.{% endif %}</span>
+  <label class="case-ligne"><input type="checkbox" name="imprimer" value="1"><span>Imprimer les étiquettes MAC</span></label>
+  <button type="submit" name="action" value="annuler" class="discret" onclick="return confirm('Abandonner cet import ? Aucun Mac ne sera créé.')">Abandonner</button>
+  <button type="submit" name="action" value="valider" class="primaire" {{ 'disabled' if resume.erreurs or not resume.macs }}>{{ icone('valider') }}Créer les {{ resume.macs }} Mac</button>
+</div>
+</form>
+{% endif %}
+{% endblock %}

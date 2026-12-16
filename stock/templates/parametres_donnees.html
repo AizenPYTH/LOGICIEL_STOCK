@@ -1,54 +1,72 @@
 {% extends "base.html" %}
-{% from "macros.html" import tete, onglets_parametres %}
-{% block titre %}Catégories & données{% endblock %}
-{% block fil %}<span class="muet">Paramètres</span><span class="muet">/</span><strong>Catégories &amp; données</strong>{% endblock %}
+{% from "macros.html" import tete, onglets_parametres with context %}
+{% block titre %}Pièces, grades et données{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.parametres') }}">Paramètres</a><span class="sep">/</span><strong>Pièces, grades &amp; données</strong>{% endblock %}
 {% block contenu %}
-{{ tete("Paramètres", "Imprimante d'étiquettes, téléphone Zebra, compte eBay et données.") }}
+{% call tete("Paramètres", "Imprimante d'étiquettes, téléphone Zebra, compte eBay et données.") %}{% endcall %}
 {{ onglets_parametres('donnees') }}
 
-<div class="grille-2-1">
+<div class="grille g-principal">
   <div class="pile">
-    <form method="post" action="{{ url_for('stock.parametres_categories') }}" class="panneau" id="categories">
-      <div class="panneau-tete"><h2>{{ icone('liste') }}Catégories de pièces</h2><span class="label">{{ categories|length }}</span></div>
-      <p class="aide" style="padding:12px 16px 0;margin:0">Elles servent au diagnostic, au démontage et aux codes des bacs (BAC-ECR-01). Le code ne peut pas changer ; décochez « active » pour masquer une catégorie.</p>
-      <div class="panneau-corps">
-      <div class="tableau-conteneur" style="margin:0">
-      <table>
-        <thead><tr><th>Code</th><th>Nom</th><th>Active</th></tr></thead>
+    <form method="post" class="carte">
+      <div class="carte-tete"><h2>{{ icone('couches') }}Nomenclature des pièces</h2><span class="doux petit">{{ categories|length }} types</span></div>
+      <div class="carte-corps"><p class="aide">Les pièces décochées ne sont plus proposées au démontage. Le « nom dans les titres eBay » est utilisé pour construire les titres d'annonces.</p></div>
+      <div class="tableau-conteneur"><table class="tableau compact">
+        <thead><tr><th>Code</th><th>Pièce</th><th>Dans</th><th>Nom dans les titres eBay</th><th class="centre">Active</th></tr></thead>
         <tbody>
         {% for c in categories %}
-          <tr>
+          <tr class="{{ 'enfant-ligne' if c.parent_code }}">
             <td class="code">{{ c.code }}</td>
             <td><input type="text" name="nom_{{ c.id }}" value="{{ c.nom }}" aria-label="Nom {{ c.code }}"></td>
-            <td><input type="checkbox" name="actif_{{ c.id }}" value="1" {{ 'checked' if c.actif }} aria-label="Active {{ c.code }}"></td>
+            <td class="doux">{{ c.parent_code or '' }}{% if c.role == 'ensemble' %}<span class="badge ensemble">ensemble</span>{% endif %}</td>
+            <td><input type="text" name="titre_{{ c.id }}" value="{{ c.nom_titre or '' }}" placeholder="{{ c.nom }}" aria-label="Titre {{ c.code }}"></td>
+            <td class="centre"><input type="checkbox" name="actif_{{ c.id }}" value="1" {{ 'checked' if c.actif }} aria-label="Active {{ c.code }}"></td>
           </tr>
         {% endfor %}
         </tbody>
-      </table>
-      </div>
-      <div class="actions"><button type="submit" class="secondaire">Enregistrer les catégories</button></div>
-      </div>
+      </table></div>
+      <div class="carte-pied"><button type="submit" class="secondaire">{{ icone('valider') }}Enregistrer la nomenclature</button></div>
     </form>
   </div>
   <div class="pile">
-    <form method="post" action="{{ url_for('stock.parametres_categories') }}" class="panneau">
-      <div class="panneau-tete"><h2>{{ icone('plus') }}Nouvelle catégorie</h2></div>
-      <div class="panneau-corps ligne-form">
-        <div class="etroit"><label for="nouveau_code" style="margin-top:0">Code</label><input id="nouveau_code" type="text" name="nouveau_code" maxlength="5" placeholder="LEC" required class="code"></div>
-        <div><label for="nouveau_nom" style="margin-top:0">Nom</label><input id="nouveau_nom" type="text" name="nouveau_nom" placeholder="ex. Lecteur optique" required></div>
-        <button type="submit">Ajouter</button>
+    <form method="post" class="carte">
+      <input type="hidden" name="action" value="grades">
+      <div class="carte-tete"><h2>{{ icone('etoile') }}Grades et annonces</h2></div>
+      <div class="carte-corps formulaire">
+        <label class="champ"><span>Grade proposé par défaut au démontage</span>
+          <select name="grade_par_defaut">{% for k, v in GRADES.items() %}<option value="{{ k }}" {{ 'selected' if (p.grade_par_defaut or 'B') == k }}>{{ v }}</option>{% endfor %}</select></label>
+        {% set etats = [('USED_EXCELLENT', "Occasion — excellent état"), ('USED_VERY_GOOD', "Occasion — très bon état"), ('USED_GOOD', "Occasion — bon état"), ('USED_ACCEPTABLE', "Occasion — état correct"), ('FOR_PARTS_OR_NOT_WORKING', "Pour pièces / ne fonctionne pas")] %}
+        {% set defauts = {'A': 'USED_EXCELLENT', 'B': 'USED_VERY_GOOD', 'C': 'USED_GOOD', 'HS': 'FOR_PARTS_OR_NOT_WORKING'} %}
+        {% for g in GRADES %}
+        <label class="champ"><span>État eBay du {{ GRADES[g] }}</span>
+          <select name="ebay_etat_grade_{{ g }}">{% for k, v in etats %}<option value="{{ k }}" {{ 'selected' if (p['ebay_etat_grade_' ~ g] or defauts[g]) == k }}>{{ v }}</option>{% endfor %}</select></label>
+        {% endfor %}
+        <label class="champ"><span>Couleurs dans les titres eBay</span>
+          <select name="titre_couleur_langue"><option value="en" {{ 'selected' if p.titre_couleur_langue != 'fr' }}>En anglais (Silver, Space Gray…)</option>
+            <option value="fr" {{ 'selected' if p.titre_couleur_langue == 'fr' }}>En français (Argent, Gris sidéral…)</option></select></label>
       </div>
+      <div class="carte-pied"><button type="submit" class="secondaire">{{ icone('valider') }}Enregistrer</button></div>
     </form>
-    <section class="panneau">
-      <div class="panneau-tete"><h2>{{ icone('sauvegarde') }}Données et sauvegarde</h2></div>
-      <div class="panneau-corps">
-        <p class="doux" style="margin-bottom:6px">Dossier des données :</p>
-        <div class="commande"><code>{{ dossier }}</code></div>
-        <p class="aide">Téléchargez une sauvegarde complète (base + documents + photos) et copiez-la sur une clé USB ou un cloud, au moins une fois par semaine.</p>
-        <div class="actions">
-          <a class="bouton" href="{{ url_for('stock.sauvegarde') }}">{{ icone('telecharger') }}Télécharger une sauvegarde</a>
-          {% if bureau %}<button type="button" class="secondaire" data-ouvrir-dossier hidden>Ouvrir le dossier</button>{% endif %}
+    <form method="post" class="carte">
+      <div class="carte-tete"><h2>{{ icone('plus') }}Nouveau type de pièce</h2></div>
+      <div class="carte-corps formulaire">
+        <div class="ligne-champs">
+          <label class="champ"><span>Code</span><input type="text" name="nouveau_code" maxlength="5" placeholder="LEC" required class="mono"></label>
+          <label class="champ"><span>Nom</span><input type="text" name="nouveau_nom" placeholder="Lecteur optique" required></label>
         </div>
+      </div>
+      <div class="carte-pied"><button type="submit" class="secondaire">{{ icone('plus') }}Ajouter</button></div>
+    </form>
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('sauvegarde') }}Données et sauvegarde</h2></div>
+      <div class="carte-corps">
+        <p class="doux">Dossier des données :</p>
+        <div class="commande"><code>{{ dossier }}</code></div>
+        <p class="aide">Téléchargez une sauvegarde complète (base + documents + photos) au moins une fois par semaine, sur une clé USB ou un cloud.</p>
+      </div>
+      <div class="carte-pied" style="display:flex;gap:8px">
+        <a class="bouton primaire" href="{{ url_for('stock.sauvegarde') }}">{{ icone('telecharger') }}Télécharger une sauvegarde</a>
+        {% if bureau %}<button type="button" class="secondaire" data-ouvrir-dossier hidden>Ouvrir le dossier</button>{% endif %}
       </div>
     </section>
   </div>

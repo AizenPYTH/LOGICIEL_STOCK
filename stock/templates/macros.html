@@ -2,8 +2,26 @@
   {%- if valeur -%}<span class="badge {{ valeur }}">{{ libelles.get(valeur, valeur) }}</span>{%- else -%}<span class="muet">—</span>{%- endif -%}
 {%- endmacro %}
 
+{% macro grade(g) -%}
+  {%- if g -%}<span class="grade {{ g }}" title="{{ GRADES.get(g, g) }}">{{ g }}</span>{%- else -%}<span class="tres-doux">—</span>{%- endif -%}
+{%- endmacro %}
+
+{% macro origine(o, court=False) -%}
+  {%- if o == 'apple' -%}<span class="original" title="Origine Apple confirmée">ORIGINAL</span>
+  {%- elif court -%}<span class="tres-doux">{{ ORIGINES.get(o or 'inconnue') }}</span>
+  {%- else -%}<span class="badge gris">{{ ORIGINES.get(o or 'inconnue') }}</span>{%- endif -%}
+{%- endmacro %}
+
+{% macro couleur(c) -%}
+  {%- if c -%}<span class="nowrap"><i class="couleur-pastille c-{{ c|replace(' ', '-') }}"></i>{{ c }}</span>{%- else -%}<span class="inconnu">non précisée</span>{%- endif -%}
+{%- endmacro %}
+
+{% macro inconnu(valeur, texte="non renseigné") -%}
+  {%- if valeur not in (None, '') -%}{{ valeur }}{%- else -%}<span class="inconnu">{{ texte }}</span>{%- endif -%}
+{%- endmacro %}
+
 {% macro bouton_imprimer(codes, texte="Imprimer l'étiquette", classe="secondaire") -%}
-  <form action="{{ url_for('stock.etiquettes_imprimer') }}" method="post">
+  <form action="{{ url_for('stock.etiquettes_imprimer') }}" method="post" class="en-ligne">
     <input type="hidden" name="codes" value="{{ codes if codes is string else codes|join(',') }}">
     <input type="hidden" name="retour" value="{{ request.full_path }}">
     <button type="submit" class="{{ classe }}">{{ icone('imprimante') }}{{ texte }}</button>
@@ -15,13 +33,13 @@
   <ul class="journal">
     {% for h in lignes %}
       <li>
-        <span class="quand">{{ h.horodatage|date_fr }}{% if h.operateur %} · {{ h.operateur }}{% endif %}</span>
-        <span class="quoi">{% if avec_objet %}<a class="code" href="{{ url_for('stock.aller', code=h.objet) }}">{{ h.objet }}</a> · {% endif %}{{ h.action }}{% if h.details %} <span class="doux">— {{ h.details }}</span>{% endif %}</span>
+        <span class="quand">{{ h.horodatage|date_fr }}{% if h.operateur %}<br>{{ h.operateur }}{% endif %}</span>
+        <span>{% if avec_objet %}<a class="code" href="{{ url_for('stock.aller', code=h.objet) }}">{{ h.objet }}</a> · {% endif %}<strong>{{ h.action }}</strong>{% if h.details %} <span class="doux">— {{ h.details }}</span>{% endif %}</span>
       </li>
     {% endfor %}
   </ul>
   {% else %}
-  <p class="muet">Aucun événement.</p>
+  {{ vide("Aucun événement", "", "historique") }}
   {% endif %}
 {%- endmacro %}
 
@@ -29,10 +47,10 @@
   <div class="vide-etat">{{ icone(ico) }}<strong>{{ titre }}</strong>{% if texte %}<span>{{ texte }}</span>{% endif %}</div>
 {%- endmacro %}
 
-{% macro tete(titre, sous_titre="", etape=None, surtitre="", code=None) -%}
+{% macro tete(titre, sous_titre="", surtitre="", code=None) -%}
   <div class="tete-page">
     <div>
-      {% if etape or surtitre %}<div class="surtitre">{% if etape %}<span class="pastille-etape">ÉTAPE {{ etape }}</span>{% endif %}<span class="label">{{ surtitre }}</span></div>{% endif %}
+      {% if surtitre %}<div class="surtitre">{{ surtitre }}</div>{% endif %}
       <h1>{% if code %}<span class="code">{{ code }}</span>{% endif %}{{ titre }}</h1>
       {% if sous_titre %}<p class="sous-titre">{{ sous_titre }}</p>{% endif %}
     </div>
@@ -41,11 +59,12 @@
 {%- endmacro %}
 
 {% macro chaine(trace, actuel) -%}
-  {% set icones = {'PALETTE': 'palette', 'ORDINATEUR': 'mac', 'RANGEMENT': 'bac'} %}
+  {% set icones = {'PALETTE': 'palette', 'MACBOOK': 'portable', 'RANGEMENT': 'bac', 'PRODUIT COMMERCIAL': 'boite', 'ANNONCE EBAY': 'ebay',
+                   "DANS L'ENSEMBLE": 'couches', 'SORTIE DU STOCK': 'sortie'} %}
   <div class="chaine">
     {% for m in trace %}
       {% if not loop.first %}<div class="fleche" aria-hidden="true"><span>↓</span></div>{% endif %}
-      {% set lien = url_for('stock.aller', code=m.code) if m.code != 'À RANGER' and m.code != actuel else None %}
+      {% set lien = url_for('stock.aller', code=m.code) if m.lien and m.code != actuel else None %}
       {% if lien %}<a class="maillon" href="{{ lien }}">{% else %}<div class="maillon {{ 'actuel' if m.code == actuel }}">{% endif %}
         <span class="pastille">{{ icone(icones.get(m.titre, 'piece')) }}</span>
         <strong><span class="code">{{ m.code }}</span><span class="type">{{ m.titre }}</span></strong>
@@ -57,9 +76,28 @@
 
 {% macro onglets_parametres(actif) -%}
   <nav class="onglets" aria-label="Rubriques des paramètres">
-    <a href="{{ url_for('stock.parametres') }}" class="{{ 'actif' if actif == 'imprimante' }}">{{ icone('imprimante') }}Imprimante &amp; étiquettes</a>
+    <a href="{{ url_for('stock.parametres') }}" class="{{ 'actif' if actif == 'imprimante' }}">{{ icone('imprimante') }}Imprimante DYMO &amp; étiquettes</a>
+    <a href="{{ url_for('stock.impressions') }}" class="{{ 'actif' if actif == 'file' }}">{{ icone('liste') }}File d'impression{% if nav.impressions_attente or nav.impressions_erreur %} <span class="compteur">{{ nav.impressions_attente + nav.impressions_erreur }}</span>{% endif %}</a>
     <a href="{{ url_for('stock.parametres_zebra') }}" class="{{ 'actif' if actif == 'zebra' }}">{{ icone('telephone') }}Téléphone Zebra</a>
     <a href="{{ url_for('stock.parametres_ebay') }}" class="{{ 'actif' if actif == 'ebay' }}">{{ icone('ebay') }}eBay</a>
-    <a href="{{ url_for('stock.parametres_donnees') }}" class="{{ 'actif' if actif == 'donnees' }}">{{ icone('sauvegarde') }}Catégories &amp; données</a>
+    <a href="{{ url_for('stock.parametres_donnees') }}" class="{{ 'actif' if actif == 'donnees' }}">{{ icone('sauvegarde') }}Pièces, grades &amp; données</a>
+    <a href="{{ url_for('stock.historique') }}" class="{{ 'actif' if actif == 'historique' }}">{{ icone('historique') }}Historique</a>
   </nav>
+{%- endmacro %}
+
+{% macro photos(liste, url_envoi, url_photo='stock.photo', texte="Ajouter") -%}
+  <div class="photos" data-photos data-url="{{ url_envoi }}">
+    {% for ph in liste %}
+      <div class="photo">
+        <a href="{{ url_for(url_photo, photo_id=ph.id) }}" target="_blank"><img src="{{ url_for(url_photo, photo_id=ph.id) }}" alt="" loading="lazy"></a>
+        {% if ph.legende %}<span class="legende">{{ ph.legende }}</span>{% endif %}
+        <form action="{{ url_for('stock.photo_supprimer', photo_id=ph.id) }}" method="post" onsubmit="return confirm('Supprimer cette photo ?')">
+          <input type="hidden" name="retour" value="{{ request.full_path }}">
+          <button type="submit" class="secondaire" title="Supprimer">{{ icone('corbeille') }}</button>
+        </form>
+      </div>
+    {% endfor %}
+    <label class="ajout-photo">{{ icone('photo') }}<span>{{ texte }}</span>
+      <input type="file" accept="image/*" multiple data-envoi-photos></label>
+  </div>
 {%- endmacro %}

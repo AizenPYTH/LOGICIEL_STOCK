@@ -1,63 +1,53 @@
 {% extends "base.html" %}
-{% from "macros.html" import badge, tete, vide %}
-{% block titre %}Pièces{% endblock %}
-{% block fil %}<span class="muet">Parcours</span><span class="muet">/</span><strong>Pièces &amp; étiquettes</strong>{% endblock %}
+{% from "macros.html" import tete, vide, badge, grade, origine with context %}
+{% block titre %}Pièces physiques{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.produits') }}">Produits récupérés</a><span class="sep">/</span><strong>Pièces physiques</strong>{% endblock %}
 {% block contenu %}
-{{ tete("Pièces et étiquettes", "Chaque pièce a son QR code unique. Cochez des pièces pour (ré)imprimer leurs étiquettes ou les mettre en vente.", etape=4, surtitre="Étiquetage") }}
-
-<form class="panneau" method="get">
-  <div class="panneau-corps ligne-form">
-    <div style="flex:2 1 240px"><label for="q">Recherche</label><input id="q" type="search" name="q" value="{{ filtre.q }}" placeholder="Code, modèle, MAC-…, LOT-…"></div>
-    <div><label for="categorie">Catégorie</label>
-      <select id="categorie" name="categorie"><option value="">Toutes</option>
-        {% for c in categories %}<option value="{{ c.id }}" {{ 'selected' if filtre.categorie == c.id|string }}>{{ c.nom }}</option>{% endfor %}
-      </select></div>
-    <div><label for="etat">État</label>
-      <select id="etat" name="etat">
-        {% for k, v in [('en_stock', 'En stock'), ('a_ranger', 'À ranger (sans bac)'), ('vendue', 'Vendues'), ('rebut', 'Rebut'), ('toutes', 'Toutes')] %}
-          <option value="{{ k }}" {{ 'selected' if filtre.etat == k }}>{{ v }}</option>
-        {% endfor %}
-      </select></div>
-    <div><label for="bac">Bac</label><input id="bac" type="text" name="bac" value="{{ filtre.bac }}" placeholder="BAC-…" class="code"></div>
-    <button type="submit" class="secondaire">{{ icone('recherche') }}Filtrer</button>
-  </div>
-</form>
-
-<form action="{{ url_for('stock.etiquettes_imprimer') }}" method="post" id="form-pieces">
-  <input type="hidden" name="retour" value="{{ request.full_path }}">
-  <div class="section-titre">
-    <h2>Résultats <span class="compte">{{ pieces|length }}{% if pieces|length >= 1000 %} (1000 premières){% endif %}</span></h2>
-    <div class="tete-actions">
-      <button type="submit" class="secondaire">{{ icone('imprimante') }}Imprimer les étiquettes cochées</button>
-    </div>
-  </div>
-  {% if pieces %}
-  <div class="tableau-conteneur">
-  <table>
-    <thead><tr>
-      <th class="coche"><input type="checkbox" aria-label="Tout cocher" data-tout-cocher></th>
-      <th>Pièce</th><th>Catégorie</th><th>Origine</th><th>Test</th><th>Bac / emplacement</th><th>État</th><th>eBay</th>
-    </tr></thead>
-    <tbody>
-    {% for p in pieces %}
-      <tr>
-        <td class="coche"><input type="checkbox" name="codes" value="{{ p.code }}" aria-label="{{ p.code }}"></td>
-        <td><a class="code" href="{{ url_for('stock.piece', code=p.code) }}">{{ p.code }}</a></td>
-        <td>{{ p.categorie }}{% if p.description %}<span class="sous">{{ p.description }}</span>{% endif %}</td>
-        <td><a class="code" href="{{ url_for('stock.mac', code=p.mac_code) }}">{{ p.mac_code }}</a> <span class="muet">·</span>
-            <a class="code" href="{{ url_for('stock.lot', code=p.lot_code) }}">{{ p.lot_code }}</a>
-            {% if p.modele %}<span class="sous">{{ p.modele }}</span>{% endif %}</td>
-        <td>{{ badge(p.test_avant_demontage, RESULTATS) }}{% if p.dommage %} <span class="badge defectueux">dommage</span>{% endif %}</td>
-        <td>{% if p.bac_code %}<a class="code" href="{{ url_for('stock.bac', code=p.bac_code) }}">{{ p.bac_code }}</a><span class="sous">{{ p.emplacement or 'emplacement non défini' }}</span>
-            {% elif p.statut == 'en_stock' %}<span class="badge a_ranger">À ranger</span>{% else %}<span class="muet">—</span>{% endif %}</td>
-        <td>{{ badge(p.statut, STATUTS_PIECE) }}</td>
-        <td>{% if p.annonce_statut %}<a href="{{ url_for('stock.piece_ebay', code=p.code) }}" style="text-decoration:none">{{ badge(p.annonce_statut, STATUTS_ANNONCE) }}</a>
-            {% elif p.statut == 'en_stock' %}<a class="bouton discret petit" href="{{ url_for('stock.piece_ebay', code=p.code) }}">{{ icone('ebay') }}Vendre</a>{% endif %}</td>
-      </tr>
+{% call tete("Pièces physiques", "Chaque pièce démontée, avec son QR code, son Mac d'origine et son emplacement.") %}
+  <a class="bouton secondaire" href="{{ url_for('stock.produits') }}">{{ icone('boite') }}Vue par produit</a>
+{% endcall %}
+<section class="carte">
+  <form class="filtres" method="get">
+    <input type="search" name="q" value="{{ filtre.q }}" placeholder="P-…, modèle, Mac, palette">
+    <select name="categorie" onchange="this.form.submit()"><option value="">Tous les types</option>
+      {% for c in categories %}<option value="{{ c.id }}" {{ 'selected' if filtre.categorie == c.id|string }}>{{ c.nom }}</option>{% endfor %}</select>
+    <select name="grade" onchange="this.form.submit()"><option value="">Tous les grades</option>
+      {% for k, v in GRADES.items() %}<option value="{{ k }}" {{ 'selected' if filtre.grade == k }}>{{ v }}</option>{% endfor %}</select>
+    <input type="text" name="bac" value="{{ filtre.bac }}" placeholder="Bac" style="min-width:110px">
+    <input type="hidden" name="etat" value="{{ filtre.etat }}">
+    <button type="submit" class="secondaire">{{ icone('filtre') }}Filtrer</button>
+    <span style="flex-basis:100%;height:0"></span>
+    {% for k, v in [('en_stock', 'Disponibles'), ('a_ranger', 'À ranger'), ('reservee', 'Réservées'), ('integree', "Dans un ensemble"), ('interne', 'Usage interne'), ('vendue', 'Vendues'), ('rebut', 'Rebut'), ('tout', 'Toutes')] %}
+      <a class="puce-filtre {{ 'actif' if filtre.etat == k }}" href="{{ url_for('stock.pieces', q=filtre.q, categorie=filtre.categorie, grade=filtre.grade, bac=filtre.bac, etat=k) }}">{{ v }}{% if compte_statuts.get(k) %} <span class="doux">&nbsp;{{ compte_statuts[k] }}</span>{% endif %}</a>
     {% endfor %}
-    </tbody>
-  </table>
-  </div>
-  {% else %}<div class="panneau">{{ vide("Aucune pièce", "Modifiez les filtres ou démontez un Mac.", "piece") }}</div>{% endif %}
-</form>
+  </form>
+  {% if pieces %}
+  <form method="post" action="{{ url_for('stock.etiquettes_imprimer') }}">
+    <input type="hidden" name="retour" value="{{ request.full_path }}">
+    <div class="tableau-conteneur"><table class="tableau">
+      <thead><tr><th class="case"><input type="checkbox" data-tout-cocher></th><th>Pièce</th><th>Type</th><th>Modèle</th><th>Grade</th><th>Origine</th><th>Mac</th><th>Rangement</th><th>Statut</th><th>Produit</th></tr></thead>
+      <tbody>
+      {% for p in pieces %}
+        <tr>
+          <td class="case"><input type="checkbox" name="codes" value="{{ p.code }}"></td>
+          <td><a class="code" href="{{ url_for('stock.piece', code=p.code) }}">{{ p.code }}</a>{% if p.dommage %} <span class="badge danger" title="{{ p.dommage_note }}">défaut</span>{% endif %}</td>
+          <td>{{ p.categorie }}{% if p.parent_code_piece %}<div class="sous">dans {{ p.parent_code_piece }}</div>{% endif %}</td>
+          <td class="sous">{{ p.modele or p.mac_reference or '—' }}</td>
+          <td>{{ grade(p.grade) }}</td>
+          <td>{{ origine(p.origine, court=True) }}</td>
+          <td><a class="code" href="{{ url_for('stock.mac', code=p.mac_code) }}">{{ p.mac_code }}</a></td>
+          <td>{% if p.bac_code %}<a class="code" href="{{ url_for('stock.bac', code=p.bac_code) }}">{{ p.bac_code }}</a>{% elif p.statut in ('en_stock', 'interne') %}<span class="badge attention">à ranger</span>{% else %}<span class="tres-doux">—</span>{% endif %}</td>
+          <td>{{ badge(p.statut, STATUTS_PIECE) }}</td>
+          <td>{% if p.produit_code %}<a class="code" href="{{ url_for('stock.produit', code=p.produit_code) }}">{{ p.produit_code }}</a>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    <div class="carte-pied"><button type="submit" class="secondaire petit">{{ icone('imprimante') }}Imprimer les étiquettes cochées</button>
+      <span class="doux petit">{{ pieces|length }} pièce{{ 's' if pieces|length > 1 }}{{ ' (1000 max. affichées)' if pieces|length >= 1000 }}</span></div>
+  </form>
+  {% else %}
+  <div class="carte-corps">{{ vide("Aucune pièce", "Aucune pièce ne correspond à ces filtres.", "piece") }}</div>
+  {% endif %}
+</section>
 {% endblock %}

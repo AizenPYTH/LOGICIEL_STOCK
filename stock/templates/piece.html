@@ -1,102 +1,140 @@
 {% extends "base.html" %}
-{% from "macros.html" import badge, bouton_imprimer, journal, tete, chaine, vide %}
+{% from "macros.html" import tete, vide, badge, grade, origine, couleur, journal, chaine, photos as galerie with context %}
 {% block titre %}{{ piece.code }}{% endblock %}
-{% block fil %}<a class="muet" href="{{ url_for('stock.pieces') }}">Pièces</a><span class="muet">/</span><strong class="code">{{ piece.code }}</strong>{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.pieces') }}">Pièces</a><span class="sep">/</span>{% if piece.produit_code %}<a href="{{ url_for('stock.produit', code=piece.produit_code) }}">{{ piece.produit_code }}</a><span class="sep">/</span>{% endif %}<strong>{{ piece.code }}</strong>{% endblock %}
 {% block contenu %}
-{% call tete(piece.categorie, (piece.description ~ " · " if piece.description else "") ~ (piece.modele or "Modèle non renseigné"), surtitre="Pièce", code=piece.code) %}
-  {{ badge(piece.statut, STATUTS_PIECE) }}
-  {{ bouton_imprimer(piece.code, "Réimprimer l'étiquette") }}
-  {% if piece.statut == 'en_stock' or annonce %}
-    <a class="bouton" href="{{ url_for('stock.piece_ebay', code=piece.code) }}">{{ icone('ebay') }}{{ 'Annonce eBay' if annonce else 'Mettre en vente sur eBay' }}</a>
-  {% endif %}
+{% call tete(piece.groupe_libelle or piece.categorie, piece.categorie ~ " démontée de " ~ piece.mac_code ~ " — palette " ~ piece.lot_code, surtitre="Pièce physique", code=piece.code) %}
+  <form action="{{ url_for('stock.etiquettes_imprimer') }}" method="post" class="en-ligne">
+    <input type="hidden" name="codes" value="{{ piece.code }}"><input type="hidden" name="reimpression" value="1">
+    <input type="hidden" name="retour" value="{{ request.full_path }}">
+    <button type="submit" class="secondaire">{{ icone('imprimante') }}Réimprimer le QR</button>
+  </form>
+  {% if produit %}<a class="bouton primaire" href="{{ url_for('stock.produit_ebay', code=produit.code) }}">{{ icone('ebay') }}Annonce du produit</a>{% endif %}
 {% endcall %}
 
-{% if vente %}
-<div class="messages"><div class="message {{ 'erreur' if vente.annulee else 'ok' }}">
-  {% if vente.annulee %}Vente eBay annulée (commande {{ vente.commande_id }}).{% if piece.statut == 'vendue' %} <a href="{{ url_for('stock.ventes', onglet='a_verifier') }}">Remettre en stock</a> si la pièce n'est pas partie.{% endif %}
-  {% else %}Vendue sur eBay le {{ vente.vendue_le[8:10] }}/{{ vente.vendue_le[5:7] }}/{{ vente.vendue_le[:4] }}{% if vente.acheteur %} à {{ vente.acheteur }}{% endif %}{% if vente.montant %} — {{ vente.montant|replace('.', ',') }} €{% endif %}
-    · {{ 'expédiée' if vente.statut_envoi == 'expediee' else 'à expédier' }}{% if vente.bac_code and vente.statut_envoi != 'expediee' %} · à prendre dans <strong class="code">{{ vente.bac_code }}</strong>{% if vente.emplacement %} ({{ vente.emplacement }}){% endif %}{% endif %}.{% endif %}
-</div></div>
+{% if piece.statut == 'integree' and piece.parent_code_piece %}
+<div class="encart info" style="margin-bottom:14px">{{ icone('couches') }}<div>Reste montée dans <a class="code" href="{{ url_for('stock.piece', code=piece.parent_code_piece) }}">{{ piece.parent_code_piece }}</a> : elle se vend avec cet ensemble.</div>
+  <div class="actions"><form method="post" action="{{ url_for('stock.piece_detacher', code=piece.code) }}" onsubmit="return confirm('Sortir {{ piece.code }} de son ensemble pour la vendre seule ? L\'ensemble changera de produit.')">
+    <button type="submit" class="secondaire petit">{{ icone('ciseaux') }}Séparer pour la vendre seule</button></form></div></div>
 {% endif %}
 
-<div class="grille-2">
+<div class="grille g-principal">
   <div class="pile">
-    <section class="panneau">
-      <div class="panneau-tete"><h2>{{ icone('lien') }}D'où vient cette pièce ?</h2><span class="label">Traçabilité</span></div>
-      <div class="panneau-corps">{{ chaine(trace, piece.code) }}</div>
-    </section>
-
-    <section class="panneau">
-      <div class="panneau-tete"><h2>{{ icone('photo') }}Photos</h2><span class="label">{{ photos|length }} photo{{ 's' if photos|length != 1 }}</span></div>
-      <div class="panneau-corps">
-        <div class="photos" data-photos data-url="{{ url_for('stock.piece_photos', code=piece.code) }}">
-          {% for ph in photos %}
-            <div class="photo">
-              <a href="{{ url_for('stock.photo', photo_id=ph.id) }}" target="_blank"><img src="{{ url_for('stock.photo', photo_id=ph.id) }}" alt="Photo {{ loop.index }}" loading="lazy"></a>
-              <span class="rang">{{ loop.index }}</span>
-              <form action="{{ url_for('stock.photo_supprimer', photo_id=ph.id) }}" method="post" class="inline">
-                <button type="submit" class="retirer" title="Retirer la photo" aria-label="Retirer la photo {{ loop.index }}">✕</button>
-              </form>
-            </div>
-          {% endfor %}
-          <label class="photo ajouter">{{ icone('plus', 20) }}<span>Ajouter<br>des photos</span>
-            <input type="file" accept="image/*" multiple data-envoi-photos aria-label="Ajouter des photos"></label>
-        </div>
-        <p class="aide">Astuce : sur le Zebra, scannez la pièce puis « Photos » pour la photographier directement.</p>
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('etiquette') }}Identification</h2><div class="actions">{{ badge(piece.statut, STATUTS_PIECE) }}</div></div>
+      <div class="carte-corps fiche-piece">
+        <div class="apercu-etiquette"><img src="{{ url_for('stock.etiquette_image', code=piece.code) }}" alt="Étiquette {{ piece.code }}" width="300"></div>
+        <dl class="fiche">
+          <dt>Modèle compatible</dt><dd>{{ attrs.famille or '' }} {{ ('%g"'|format(attrs.pouces)) if attrs.pouces }} {{ attrs.reference or piece.mac_reference or '' }}{{ ' (' ~ attrs.periode ~ ')' if attrs.periode }}{% if not attrs.reference and not piece.mac_reference %}<span class="inconnu">non renseigné</span>{% endif %}</dd>
+          {% if piece.categorie_code in ('CM', 'RAM', 'SSD') or attrs.processeur_nom %}
+          <dt>Configuration</dt><dd>{{ attrs.processeur_nom or '' }}{{ ' · RAM ' ~ attrs.ram ~ ' Go' if attrs.ram }}{{ ' · SSD ' ~ attrs.ssd ~ ' Go' if attrs.ssd }}{% if not attrs.processeur_nom and not attrs.ram %}<span class="inconnu">non renseignée</span>{% endif %}</dd>
+          {% endif %}
+          <dt>Couleur</dt><dd>{{ couleur(attrs.couleur) }}</dd>
+          {% if attrs.clavier and piece.categorie_code in ('CLA', 'TC') %}<dt>Clavier</dt><dd>{{ attrs.clavier }}</dd>{% endif %}
+          <dt>Grade</dt><dd>{{ grade(piece.grade) }} {{ GRADES.get(piece.grade, '') }}</dd>
+          <dt>Authenticité</dt><dd>{{ origine(piece.origine) }}{% if piece.preuve_origine %}<div class="sous">{{ piece.preuve_origine }}</div>{% endif %}</dd>
+          {% if piece.dommage %}<dt>Défaut</dt><dd style="color:var(--danger)">{{ piece.dommage_note or 'signalé' }}</dd>{% endif %}
+          <dt>Fournisseur</dt><dd>{{ piece.fournisseur }}</dd>
+          <dt>Mac d'origine</dt><dd><a class="code" href="{{ url_for('stock.mac', code=piece.mac_code) }}">{{ piece.mac_code }}</a>{{ ' · S/N ' ~ piece.numero_serie if piece.numero_serie }}</dd>
+          <dt>Produit</dt><dd>{% if piece.produit_code %}<a class="code" href="{{ url_for('stock.produit', code=piece.produit_code) }}">{{ piece.produit_code }}</a>{% else %}<span class="tres-doux">—</span>{% endif %}</dd>
+          <dt>Emplacement</dt><dd>{% if piece.bac_code %}<a class="code" href="{{ url_for('stock.bac', code=piece.bac_code) }}">{{ piece.bac_code }}</a> · {{ piece.emplacement or 'emplacement non défini' }}{{ ' · zone ' ~ piece.zone if piece.zone }}{% elif piece.statut in ('en_stock', 'interne', 'reservee') %}<span class="badge attention">à ranger</span>{% else %}<span class="tres-doux">—</span>{% endif %}</dd>
+        </dl>
       </div>
     </section>
-  </div>
 
-  <div class="pile">
-    {% if piece.statut == 'en_stock' %}
-    <section class="panneau">
-      <div class="panneau-tete"><h2>{{ icone('bac') }}Ranger / changer de bac</h2>
-        {% if piece.bac_code %}<span class="code doux">{{ piece.bac_code }}</span>{% else %}<span class="badge a_ranger">À ranger</span>{% endif %}</div>
-      <form action="{{ url_for('stock.piece_ranger', code=piece.code) }}" method="post" class="panneau-corps ligne-form">
-        <div>
-          <label for="bac" style="margin-top:0">Bac</label>
-          <input id="bac" type="text" name="bac" list="liste-bacs" placeholder="Scanner le bac (BAC-…)" class="code" required autocomplete="off">
-          <datalist id="liste-bacs">{% for b in bacs %}<option value="{{ b.code }}">{{ b.emplacement or '' }}</option>{% endfor %}</datalist>
+    {% if piece.statut != 'vendue' %}
+    <form class="carte" method="post">
+      <div class="carte-tete"><h2>{{ icone('etoile') }}Grade, origine et défaut</h2></div>
+      <div class="carte-corps formulaire">
+        <div class="ligne-champs">
+          <label class="champ"><span>Grade</span><select name="grade">{% for k, v in GRADES.items() %}<option value="{{ k }}" {{ 'selected' if piece.grade == k }}>{{ v }}</option>{% endfor %}</select></label>
+          <label class="champ"><span>Origine</span><select name="origine" data-origine>{% for k, v in ORIGINES.items() %}<option value="{{ k }}" {{ 'selected' if (piece.origine or 'inconnue') == k }}>{{ v }}</option>{% endfor %}</select></label>
         </div>
-        <button type="submit">Ranger</button>
-      </form>
-      {% if not bacs %}<p class="aide" style="padding:0 16px 14px;margin:0">Aucun bac pour cette catégorie : créez-en un dans « Bacs &amp; stock ».</p>{% endif %}
+        <label class="champ"><span>Preuve de l'origine Apple <small>(obligatoire pour « Original Apple »)</small></span>
+          <input type="text" name="preuve" placeholder="{{ piece.preuve_origine or 'Ex. : numéro Apple 661-xxxxx sur la pièce, Mac jamais ouvert' }}"></label>
+        <label class="case-ligne"><input type="checkbox" name="dommage" value="1" {{ 'checked' if piece.dommage }}><span><strong>Défaut particulier</strong> — la pièce forme son propre produit (photos individuelles)</span></label>
+        <label class="champ"><span>Description du défaut</span><input type="text" name="dommage_note" value="{{ piece.dommage_note or '' }}"></label>
+        <label class="champ"><span>Remarque</span><input type="text" name="description" value="{{ piece.description or '' }}"></label>
+      </div>
+      <div class="carte-pied"><button type="submit" class="secondaire">{{ icone('valider') }}Enregistrer</button>
+        <span class="doux petit">La pièce change de produit si son grade, son origine ou son défaut change.</span></div>
+    </form>
+    {% endif %}
+
+    {% if composants %}
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('couches') }}Composants restés dans l'ensemble</h2></div>
+      <div class="tableau-conteneur"><table class="tableau compact"><tbody>
+        {% for k in composants %}
+        <tr><td><a class="code" href="{{ url_for('stock.piece', code=k.code) }}">{{ k.code }}</a></td><td>{{ k.categorie }}</td><td>{{ badge(k.statut, STATUTS_PIECE) }}</td>
+          <td class="droite">{% if k.statut == 'integree' and piece.statut not in ('vendue', 'reservee') %}
+            <form method="post" action="{{ url_for('stock.piece_detacher', code=k.code) }}" class="en-ligne"><input type="hidden" name="retour" value="{{ request.full_path }}">
+              <button type="submit" class="discret petit">{{ icone('ciseaux') }}Vendre séparément</button></form>{% endif %}</td></tr>
+        {% endfor %}
+      </tbody></table></div>
     </section>
     {% endif %}
 
-    <section class="panneau">
-      <div class="panneau-tete"><h2>{{ icone('document') }}Fiche</h2><span class="petit muet">Test avant démontage {{ badge(piece.test_avant_demontage, RESULTATS) }}</span></div>
-      <form method="post" class="panneau-corps">
-        <label for="description" style="margin-top:0">Précision</label>
-        <input id="description" type="text" name="description" value="{{ piece.description or '' }}" placeholder="ex. 8 Go, 256 Go, Retina 13&quot;…">
-        <label class="case"><input type="checkbox" name="dommage" value="1" {{ 'checked' if piece.dommage }}> Dommage constaté au démontage</label>
-        <input type="text" name="dommage_note" value="{{ piece.dommage_note or '' }}" placeholder="Description du dommage" aria-label="Description du dommage">
-        <div class="actions"><button type="submit" class="secondaire">Enregistrer</button>
-          <span class="petit muet">Créée le {{ piece.cree_le|date_fr }}{% if piece.cree_par %} par {{ piece.cree_par }}{% endif %}</span></div>
-      </form>
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('diagnostic') }}Diagnostic du Mac d'origine</h2></div>
+      {% if diagnostic %}
+      <div class="tableau-conteneur"><table class="tableau compact"><tbody>
+        {% for d in diagnostic %}<tr><td>{{ d.point }}</td><td>{{ badge(d.etat, ETATS) }}</td><td class="doux">{{ d.commentaire or '' }}</td></tr>{% endfor %}
+      </tbody></table></div>
+      {% else %}<div class="carte-corps"><p class="doux">Aucun résultat de diagnostic pour cette pièce.</p></div>{% endif %}
     </section>
 
-    <section class="panneau">
-      <div class="panneau-tete"><h2>{{ icone('sortie') }}Sortie du stock</h2></div>
-      <div class="panneau-corps">
-      {% if piece.statut == 'en_stock' %}
-        <form action="{{ url_for('stock.piece_sortie', code=piece.code) }}" method="post" class="ligne-form">
-          <div><label for="note" style="margin-top:0">Note (n° de commande…)</label><input id="note" type="text" name="note"></div>
-          <button type="submit" name="statut" value="vendue" class="secondaire">Vendue</button>
-          <button type="submit" name="statut" value="rebut" class="danger">Rebut</button>
-        </form>
-        {% if annonce and annonce.statut == 'publiee' %}<p class="aide">Cette pièce est en ligne sur eBay : retirez l'annonce si elle est vendue ailleurs.</p>{% endif %}
-      {% else %}
-        <p>Sortie le {{ piece.sortie_le|date_fr }} ({{ STATUTS_PIECE[piece.statut] }}).</p>
-        <form action="{{ url_for('stock.piece_remettre', code=piece.code) }}" method="post">
-          <button type="submit" class="secondaire">{{ icone('retour') }}Remettre en stock</button>
-        </form>
-      {% endif %}
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('photo') }}Photos de cette pièce</h2></div>
+      <div class="carte-corps">
+        <p class="doux petit" style="margin-bottom:10px">Pour une pièce avec un défaut. Les photos communes se mettent sur le produit.</p>
+        {{ galerie(photos_piece, url_for('stock.piece_photos', code=piece.code)) }}
       </div>
     </section>
   </div>
-</div>
 
-<div class="section-titre"><h2>Historique de la pièce</h2></div>
-<div class="carte">{{ journal(historique) }}</div>
+  <div class="pile">
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('lien') }}Traçabilité</h2></div>
+      <div class="carte-corps">{{ chaine(trace, piece.code) }}</div>
+    </section>
+
+    {% if piece.statut in ('en_stock', 'interne', 'reservee') %}
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('bac') }}Ranger</h2></div>
+      <form class="carte-corps" method="post" action="{{ url_for('stock.piece_ranger', code=piece.code) }}" style="display:flex;gap:8px">
+        <input type="text" name="bac" list="liste-bacs" placeholder="Scanner ou taper le bac" required class="mono">
+        <datalist id="liste-bacs">{% for b in bacs %}<option value="{{ b.code }}">{{ b.emplacement or '' }}</option>{% endfor %}</datalist>
+        <button type="submit" class="secondaire">Ranger</button>
+      </form>
+      <form class="carte-pied" method="post" action="{{ url_for('stock.piece_sortie', code=piece.code) }}" style="display:flex;gap:8px">
+        <select name="statut" style="flex:1"><option value="vendue">Sortie : vendue (hors eBay)</option><option value="rebut">Sortie : rebut</option></select>
+        <button type="submit" class="discret" onclick="return confirm('Sortir {{ piece.code }} du stock ?')">Sortir</button>
+      </form>
+    </section>
+    {% elif piece.statut in ('vendue', 'rebut') %}
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('sortie') }}Sortie du stock</h2></div>
+      <div class="carte-corps">
+        {% if vente %}<p>Vendue sur eBay le {{ vente.vendue_le|date_fr }} — {{ vente.montant|euros }}{{ ' · ' ~ vente.acheteur if vente.acheteur }}</p>{% endif %}
+        <form method="post" action="{{ url_for('stock.piece_remettre', code=piece.code) }}"><button type="submit" class="secondaire" onclick="return confirm('Remettre {{ piece.code }} en stock ?')">{{ icone('retour') }}Remettre en stock</button></form>
+      </div>
+    </section>
+    {% endif %}
+
+    {% if impressions %}
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('imprimante') }}Étiquettes imprimées</h2></div>
+      <div class="tableau-conteneur"><table class="tableau compact"><tbody>
+        {% for i in impressions %}<tr><td>{{ badge(i.statut, STATUTS_IMPRESSION) }}</td><td class="doux">{{ (i.imprime_le or i.cree_le)|date_fr }}</td><td class="doux">{{ i.rouleau or '' }}</td></tr>{% endfor %}
+      </tbody></table></div>
+    </section>
+    {% endif %}
+
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('historique') }}Historique</h2></div>
+      <div class="carte-corps serre">{{ journal(historique) }}</div>
+    </section>
+  </div>
+</div>
 {% endblock %}

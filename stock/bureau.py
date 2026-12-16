@@ -121,8 +121,10 @@ def demarrer_serveur(app, port: int) -> threading.Thread:
 
 
 def demarrer_services(chemin_db) -> threading.Thread:
-    """Au démarrage : reprise des réglages d'EBAY MANAGER si besoin, puis synchronisation eBay automatique."""
-    from . import db
+    """Au démarrage : file d'impression des étiquettes, reprise des réglages d'EBAY MANAGER si besoin,
+    puis synchronisation eBay automatique."""
+    from . import db, impression
+    impression.demarrer(chemin_db)
     from .ebay import ebay_manager, synchro
     from .ebay.client import ErreurEbay
 

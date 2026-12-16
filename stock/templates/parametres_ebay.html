@@ -1,17 +1,17 @@
 {% extends "base.html" %}
-{% from "macros.html" import tete, onglets_parametres %}
+{% from "macros.html" import tete, onglets_parametres with context %}
 {% block titre %}eBay{% endblock %}
-{% block fil %}<span class="muet">Paramètres</span><span class="muet">/</span><strong>eBay</strong>{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.parametres') }}">Paramètres</a><span class="sep">/</span><strong>eBay</strong>{% endblock %}
 {% block contenu %}
 {{ tete("Paramètres", "Imprimante d'étiquettes, téléphone Zebra, compte eBay et données.") }}
 {{ onglets_parametres('ebay') }}
 
-<div class="grille-2">
+<div class="grille g2">
   <div class="pile">
     {% if ebay_manager_dispo and not etat_ebay.connecte %}
-    <section class="panneau panneau-accent">
-      <div class="panneau-tete"><h2>{{ icone('magie') }}EBAY MANAGER est installé sur ce PC</h2><span class="label">recommandé</span></div>
-      <div class="panneau-corps">
+    <section class="carte panneau-accent">
+      <div class="carte-tete"><h2>{{ icone('magie') }}EBAY MANAGER est installé sur ce PC</h2><span class="label">recommandé</span></div>
+      <div class="carte-corps">
         <p class="doux">Reprenez en un clic son <strong style="color:var(--texte)">Client ID, Client Secret, RuName</strong>, sa connexion au compte eBay et ses politiques de vente : rien à recopier depuis developer.ebay.com.</p>
         <form action="{{ url_for('stock.ebay_reprendre') }}" method="post" class="actions">
           <button type="submit" class="grand">{{ icone('telecharger') }}Reprendre les réglages d'EBAY MANAGER</button>
@@ -20,10 +20,10 @@
     </section>
     {% endif %}
 
-    <section class="panneau">
-      <div class="panneau-tete"><h2>{{ icone('lien') }}Compte eBay</h2>
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('lien') }}Compte eBay</h2>
         <span class="statut-ligne"><i class="point {{ 'ok' if etat_ebay.connecte else ('attente' if etat_ebay.configure else '') }}"></i><span>{{ etat_ebay.texte }}{% if etat_ebay.sandbox %} · sandbox{% endif %}</span></span></div>
-      <div class="panneau-corps">
+      <div class="carte-corps">
         {% if etat_ebay.connecte %}
           <p class="doux">Connecté en tant que <strong style="color:var(--texte)">{{ r.ebay_utilisateur or 'compte eBay' }}</strong>{% if r.ebay_repris_le %} — réglages repris d'EBAY MANAGER le {{ r.ebay_repris_le }}{% endif %}. Les jetons sont gardés chiffrés sur ce PC et renouvelés automatiquement.</p>
           <dl class="fiche" style="margin-top:12px">
@@ -66,9 +66,9 @@
       </div>
     </section>
 
-    <form method="post" class="panneau">
-      <div class="panneau-tete"><h2>{{ icone('reglages') }}Identifiants de l'application</h2><span class="label">developer.ebay.com</span></div>
-      <div class="panneau-corps">
+    <form method="post" class="carte">
+      <div class="carte-tete"><h2>{{ icone('reglages') }}Identifiants de l'application</h2><span class="label">developer.ebay.com</span></div>
+      <div class="carte-corps">
         <div class="ligne-form">
           <div style="flex:2 1 260px"><label for="ebay_client_id" style="margin-top:0">Client ID (App ID)</label><input id="ebay_client_id" type="text" name="ebay_client_id" value="{{ r.ebay_client_id }}" class="code" autocomplete="off"></div>
           <div><label for="ebay_environnement" style="margin-top:0">Environnement</label>
@@ -89,9 +89,9 @@
   </div>
 
   <div class="pile">
-    <form method="post" class="panneau">
-      <div class="panneau-tete"><h2>{{ icone('ebay') }}Réglages des annonces</h2><span class="label">EBAY_FR</span></div>
-      <div class="panneau-corps">
+    <form method="post" class="carte">
+      <div class="carte-tete"><h2>{{ icone('ebay') }}Réglages des annonces</h2><span class="label">EBAY_FR</span></div>
+      <div class="carte-corps">
         {% set types = [('livraison', 'Politique de livraison'), ('paiement', 'Politique de paiement'), ('retour', 'Politique de retour')] %}
         {% for cle, libelle in types %}
           <label for="pol_{{ cle }}" {% if loop.first %}style="margin-top:0"{% endif %}>{{ libelle }}</label>
@@ -127,9 +127,9 @@
     </form>
 
     {% if etat_ebay.connecte %}
-    <form method="post" action="{{ url_for('stock.ebay_emplacement') }}" class="panneau">
-      <div class="panneau-tete"><h2>{{ icone('lieu') }}Créer un emplacement d'expédition</h2></div>
-      <div class="panneau-corps">
+    <form method="post" action="{{ url_for('stock.ebay_emplacement') }}" class="carte">
+      <div class="carte-tete"><h2>{{ icone('lieu') }}Créer un emplacement d'expédition</h2></div>
+      <div class="carte-corps">
         <div class="ligne-form">
           <div><label for="cle" style="margin-top:0">Identifiant</label><input id="cle" type="text" name="cle" placeholder="entrepot-marseille-13001" class="code" required></div>
           <div><label for="nom" style="margin-top:0">Nom</label><input id="nom" type="text" name="nom" placeholder="Entrepôt"></div>

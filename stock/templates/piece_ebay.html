@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import badge, tete %}
+{% from "macros.html" import badge, tete with context %}
 {% block titre %}eBay {{ piece.code }}{% endblock %}
 {% block fil %}<a class="muet" href="{{ url_for('stock.ebay_annonces') }}">Annonces eBay</a><span class="muet">/</span><strong class="code">{{ piece.code }}</strong>{% endblock %}
 {% block contenu %}
@@ -14,11 +14,11 @@
 
 <form method="post" id="form-annonce" data-piece="{{ piece.code }}"
       data-url-aspects="{{ url_for('stock.api_ebay_aspects') }}" data-url-categories="{{ url_for('stock.api_ebay_categories') }}">
-<div class="grille-2-1">
+<div class="grille g-principal">
   <div class="pile">
-    <section class="panneau">
-      <div class="panneau-tete"><h2>{{ icone('document') }}Titre et prix</h2><span class="label">SKU {{ piece.code }}</span></div>
-      <div class="panneau-corps">
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('document') }}Titre et prix</h2><span class="label">SKU {{ piece.code }}</span></div>
+      <div class="carte-corps">
         <label for="titre" style="margin-top:0">Titre <span class="compteur-car" data-compteur-pour="titre"></span></label>
         <input id="titre" type="text" name="titre" value="{{ a.titre }}" maxlength="80" required style="height:38px;font-size:14.5px">
         <div class="ligne-form haut">
@@ -36,10 +36,10 @@
       </div>
     </section>
 
-    <section class="panneau">
-      <div class="panneau-tete"><h2>{{ icone('liste') }}Catégorie eBay</h2>
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('liste') }}Catégorie eBay</h2>
         <span class="doux petit"><span id="categorie-affichee">{{ a.categorie_nom or 'aucune' }}</span> <span class="code muet" id="categorie-id-affiche">{{ a.categorie_id }}</span></span></div>
-      <div class="panneau-corps">
+      <div class="carte-corps">
         <input type="hidden" name="categorie_id" id="categorie_id" value="{{ a.categorie_id }}">
         <input type="hidden" name="categorie_nom" id="categorie_nom" value="{{ a.categorie_nom }}">
         <div class="ligne-form">
@@ -53,21 +53,21 @@
       </div>
     </section>
 
-    <section class="panneau">
-      <div class="panneau-tete"><h2>{{ icone('magie') }}Caractéristiques</h2><span class="label" id="aspects-etat">Chargement…</span></div>
-      <div class="panneau-corps">
-        <div id="aspects" class="grille-2" style="gap:0 14px"></div>
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('magie') }}Caractéristiques</h2><span class="label" id="aspects-etat">Chargement…</span></div>
+      <div class="carte-corps">
+        <div id="aspects" class="grille g2" style="gap:0 14px"></div>
         <details id="aspects-plus" style="margin-top:10px" hidden>
           <summary class="doux petit" style="cursor:pointer">Autres caractéristiques facultatives</summary>
-          <div id="aspects-facultatifs" class="grille-2" style="gap:0 14px"></div>
+          <div id="aspects-facultatifs" class="grille g2" style="gap:0 14px"></div>
         </details>
         <p class="aide">Plusieurs valeurs : séparez-les par « ; ». Les valeurs choisies sont mémorisées pour la même catégorie.</p>
       </div>
     </section>
 
-    <section class="panneau">
-      <div class="panneau-tete"><h2>{{ icone('document') }}Description</h2><span class="label">HTML</span></div>
-      <div class="panneau-corps">
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('document') }}Description</h2><span class="label">HTML</span></div>
+      <div class="carte-corps">
         <textarea id="description" name="description" style="min-height:190px;font-family:var(--mono);font-size:12px">{{ a.description }}</textarea>
         <details style="margin-top:10px"><summary class="doux petit" style="cursor:pointer">Aperçu</summary>
           <iframe id="apercu-description" sandbox="" title="Aperçu de la description" style="width:100%;height:320px;background:#fff;border:0;border-radius:4px;margin-top:8px"></iframe></details>
@@ -76,9 +76,9 @@
   </div>
 
   <div class="pile" style="position:sticky;top:68px">
-    <section class="panneau">
-      <div class="panneau-tete"><h2>{{ icone('ebay') }}Aperçu</h2>{% if a.annonce_id %}<span class="code doux petit">n° {{ a.annonce_id }}</span>{% endif %}</div>
-      <div class="panneau-corps">
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('ebay') }}Aperçu</h2>{% if a.annonce_id %}<span class="code doux petit">n° {{ a.annonce_id }}</span>{% endif %}</div>
+      <div class="carte-corps">
         <div class="apercu-annonce">
           <div class="img">{% if photos %}<img src="{{ url_for('stock.photo', photo_id=photos[0].id) }}" alt="">{% else %}{{ icone('image', 36) }}{% endif %}</div>
           <div class="corps">
@@ -99,9 +99,9 @@
       </div>
     </section>
 
-    <section class="panneau">
-      <div class="panneau-tete"><h2>{{ icone('photo') }}Photos</h2><span class="label">{{ photos|length }} / 24</span></div>
-      <div class="panneau-corps">
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('photo') }}Photos</h2><span class="label">{{ photos|length }} / 24</span></div>
+      <div class="carte-corps">
         <div class="photos" data-photos data-url="{{ url_for('stock.piece_photos', code=piece.code) }}">
           {% for ph in photos %}
             <div class="photo"><img src="{{ url_for('stock.photo', photo_id=ph.id) }}" alt="Photo {{ loop.index }}" loading="lazy"><span class="rang">{{ loop.index }}{% if ph.url_ebay %} · eBay{% endif %}</span></div>

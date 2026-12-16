@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete with context %}
+{% block titre %}Démontage en masse — résultat{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.demontage_liste') }}">Démontage</a><span class="sep">/</span><strong>Résultat</strong>{% endblock %}
+{% block contenu %}
+{% set ok = resultats|selectattr('ok')|list %}
+{% call tete("Démontage en masse terminé", ok|length ~ " Mac démonté(s), " ~ (ok|map(attribute='crees')|map('length')|sum) ~ " pièce(s) créée(s).", surtitre="Résultat") %}
+  <a class="bouton secondaire" href="{{ url_for('stock.impressions') }}">{{ icone('imprimante') }}File d'impression</a>
+  <a class="bouton primaire" href="{{ url_for('stock.produits') }}">{{ icone('boite') }}Voir les produits</a>
+{% endcall %}
+<section class="carte">
+  <div class="carte-tete"><h2>{{ icone('liste') }}Mac par Mac</h2><span class="doux petit">Corrigez une exception en ouvrant le démontage du Mac.</span></div>
+  <div class="tableau-conteneur"><table class="tableau">
+    <thead><tr><th>Mac</th><th>Résultat</th><th class="droite">Pièces créées</th><th class="droite">À vendre</th><th>Exceptions</th><th></th></tr></thead>
+    <tbody>
+    {% for r in resultats %}
+      <tr class="{{ 'ligne-erreur' if not r.ok else ('ligne-attention' if r.exceptions) }}">
+        <td><a class="code" href="{{ url_for('stock.mac', code=r.mac) }}">{{ r.mac }}</a></td>
+        <td>{% if r.ok %}<span class="badge ok">démonté</span>{% else %}<span class="badge erreur">non traité</span><div class="sous">{{ r.erreur }}</div>{% endif %}</td>
+        <td class="droite nombre">{{ r.crees|length }}</td>
+        <td class="droite nombre">{{ r.a_vendre }}</td>
+        <td>{% for nom, texte in r.exceptions %}<div class="sous"><strong>{{ nom }}</strong> : {{ texte }}</div>{% endfor %}{% if not r.exceptions %}<span class="tres-doux">—</span>{% endif %}</td>
+        <td class="droite"><a class="bouton petit secondaire" href="{{ url_for('stock.mac_demontage', code=r.mac) }}">Modifier</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

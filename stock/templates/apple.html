@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete, vide, couleur, inconnu with context %}
+{% block titre %}Base de données Apple{% endblock %}
+{% block contenu %}
+{% call tete("Base de données Apple", "Modèles, années, couleurs, processeurs, mémoire et stockage. Données relevées sur les fiches techniques Apple ; ce qui n'est pas vérifié est affiché « inconnu ».") %}
+  <a class="bouton primaire" href="{{ url_for('stock.apple_modele') }}">{{ icone('plus') }}Nouveau modèle</a>
+{% endcall %}
+
+<div class="grille g-principal">
+  <section class="carte">
+    <form class="filtres" method="get">
+      <input type="search" name="q" value="{{ q }}" placeholder="A1466, 2017, MacBook Air…">
+      <a class="puce-filtre {{ 'actif' if not famille }}" href="{{ url_for('stock.apple', q=q) }}">Tous</a>
+      {% for f in familles %}<a class="puce-filtre {{ 'actif' if famille == f }}" href="{{ url_for('stock.apple', famille=f, q=q) }}">{{ f }}</a>{% endfor %}
+      <button type="submit" class="secondaire">{{ icone('recherche') }}Chercher</button>
+    </form>
+    <div class="tableau-conteneur"><table class="tableau compact">
+      <thead><tr><th>Réf.</th><th>Modèle</th><th>Année</th><th>Couleurs</th><th>Processeurs</th><th>Mémoire</th><th>Stockage</th><th>Particularités</th><th class="droite">Mac</th></tr></thead>
+      <tbody>
+      {% for m in modeles %}
+        <tr>
+          <td><a class="code" href="{{ url_for('stock.apple_modele', modele_id=m.id) }}">{{ m.reference }}</a></td>
+          <td class="titre-ligne"><a href="{{ url_for('stock.apple_modele', modele_id=m.id) }}">{{ m.famille }} {{ '%g"'|format(m.pouces) if m.pouces }}</a>
+            <div class="sous">{{ m.nom_apple or '' }}{{ ' · ' ~ m.identifiant if m.identifiant }}</div></td>
+          <td>{{ m.periode or m.annee or '' }}</td>
+          <td>{% for c in couleurs[m.id] %}<i class="couleur-pastille c-{{ c|replace(' ', '-') }}" title="{{ c }}"></i>{% else %}<span class="inconnu">inconnues</span>{% endfor %}</td>
+          <td class="nombre">{{ nb_processeurs.get(m.id) or '' }}{% if not nb_processeurs.get(m.id) %}<span class="inconnu">inconnus</span>{% endif %}</td>
+          <td class="sous">{{ (m.ram_options|replace(',', ' / ') ~ ' Go') if m.ram_options else '' }}{% if not m.ram_options %}<span class="inconnu">inconnue</span>{% endif %}{{ ' · soudée' if m.ram_soudee }}</td>
+          <td class="sous">{{ (m.ssd_options|replace(',', ' / ') ~ ' Go') if m.ssd_options else '' }}{% if not m.ssd_options %}<span class="inconnu">inconnu</span>{% endif %}{{ ' · soudé' if m.ssd_soude }}</td>
+          <td class="sous">{{ 'Touch Bar ' if m.touch_bar }}{{ 'Touch ID ' if m.touch_id }}{{ 'sans ventilateur' if not m.ventilateur }}</td>
+          <td class="droite nombre">{{ stock_par_ref.get(m.reference, '') }}{% if m.modifie %} <span class="badge violet" title="Fiche modifiée à la main : jamais écrasée">modifiée</span>{% endif %}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="9">{{ vide("Aucun modèle", "Aucun modèle ne correspond.", "base") }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="pile">
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('info') }}À propos des données</h2></div>
+      <div class="carte-corps">
+        <p class="doux">Référence livrée : version {{ version.valeur if version else '?' }}, {{ modeles|length }} modèle{{ 's' if modeles|length != 1 }} affiché{{ 's' if modeles|length != 1 }}.
+          Les couleurs proposées pour un Mac sont toujours celles de son modèle.</p>
+        <p class="doux" style="margin-top:8px">Les numéros de carte mère (820-xxxxx) ne sont pas pré-remplis : renseignez-les depuis la fiche du modèle quand vous les lisez sur une carte.</p>
+      </div>
+      <form class="carte-pied" method="post" onsubmit="return confirm('Recharger la référence Apple livrée ? Vos fiches modifiées sont conservées.')">
+        <input type="hidden" name="action" value="recharger"><button type="submit" class="discret petit">{{ icone('actualiser') }}Recharger la référence livrée</button>
+      </form>
+    </section>
+    <form class="carte" method="post">
+      <input type="hidden" name="action" value="couleur">
+      <div class="carte-tete"><h2>{{ icone('etoile') }}Couleurs</h2></div>
+      <div class="carte-corps">
+        <div class="pastilles">{% for c in toutes_couleurs %}<span class="nowrap">{{ couleur(c.couleur) }} <span class="tres-doux">{{ c.anglais or '' }}</span></span>{% endfor %}</div>
+      </div>
+      <div class="carte-corps formulaire" style="border-top:1px solid var(--bord)">
+        <div class="ligne-champs">
+          <label class="champ"><span>Nom français</span><input type="text" name="couleur" required></label>
+          <label class="champ"><span>Nom anglais (titres eBay)</span><input type="text" name="anglais"></label>
+        </div>
+        <label class="champ"><span>Autres écritures <small>(séparées par des virgules)</small></span><input type="text" name="alias" placeholder="space grey, gris"></label>
+      </div>
+      <div class="carte-pied"><button type="submit" class="secondaire">{{ icone('plus') }}Ajouter / modifier</button></div>
+    </form>
+  </div>
+</div>
+{% endblock %}

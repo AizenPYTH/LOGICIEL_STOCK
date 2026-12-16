@@ -18,16 +18,19 @@
   var SIGNAL_MS = 5000;
 
   var MODES = {
-    rechercher: "Scannez n'importe quelle étiquette (pièce, bac, Mac, lot) ou un n° de série.",
+    rechercher: "Scannez une étiquette (pièce, bac, Mac, palette, produit) ou un n° de série : la fiche complète s'affiche.",
     ranger: "1. Scannez le BAC.  2. Scannez les pièces que vous y déposez.",
-    deplacer: "Scannez l'étiquette du bac à déplacer.",
-    sortie: "Scannez les pièces vendues : elles sortent du stock."
+    deplacer: "Scannez l'étiquette du bac à déplacer, puis indiquez son nouvel emplacement.",
+    commande: "Préparer une commande eBay : scannez la pièce que vous prenez dans le bac.",
+    sortie: "Sortie hors eBay : scannez les pièces vendues, elles sortent du stock."
   };
 
   var ICONES = {
     PALETTE: '<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
     ORDINATEUR: '<path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16"/>',
     RANGEMENT: '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
+    MACBOOK: '<path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16"/>',
+    LIEU: '<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>',
     PIECE: '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
     OK: '<path d="M20 6 9 17l-5-5"/>',
     KO: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
@@ -88,8 +91,13 @@
     });
   }
 
+  var pieceARanger = '';
+
   function afficherConsigne() {
     var html = echapper(MODES[mode]);
+    if (pieceARanger) {
+      html = '<span class="bac-actif oui"><span>Scannez le bac où ranger</span><span class="code">' + echapper(pieceARanger) + '</span></span>';
+    }
     if (mode === 'ranger') {
       html += bacActif
         ? '<span class="bac-actif oui"><span>Bac actif</span><span class="code">' + echapper(bacActif) + '</span></span>'
@@ -101,32 +109,81 @@
     });
   }
 
+  var CLASSES_STATUT = { en_stock: 'ok', reservee: 'attention', vendue: 'gris', rebut: 'danger', integree: 'info', interne: 'violet' };
+  var ETATS = { ok: 'Fonctionnel', defectueux: 'Défectueux', absent: 'Absent', non_teste: 'Non testé' };
+
+  function blocEmplacement(carte) {
+    var e = carte.emplacement;
+    if (carte.type !== 'piece' || !e) { return ''; }
+    if (e.bac) {
+      return '<div class="emplacement-scan">' + svg('LIEU') + '<div><span class="bac">' + echapper(e.bac) + '</span><span class="lieu">' +
+        echapper(e.lieu || 'emplacement non défini') + (e.zone ? ' · zone ' + echapper(e.zone) : '') + '</span></div></div>';
+    }
+    if (['en_stock', 'interne', 'reservee'].indexOf(carte.statut) >= 0) {
+      return '<div class="emplacement-scan vide">' + svg('RANGEMENT') + '<div><span class="bac">À RANGER</span><span class="lieu">Dans aucun bac</span></div></div>';
+    }
+    return '';
+  }
+
   function afficherCarte(ok, message, carte) {
     var h = '<div class="fiche-scan ' + (ok ? 'succes' : 'echec') + '">';
     h += '<div class="message-scan">' + svg(ok ? 'OK' : 'KO', 17) + '<span>' + echapper(message) + '</span></div>';
     if (carte) {
-      h += '<div class="corps-scan"><div class="code-grand">' + echapper(carte.code) + '</div>';
-      h += '<div class="titre-scan">' + echapper(carte.titre || '') + '</div>';
-      if (carte.lignes && carte.lignes.length) {
-        h += '<ul>' + carte.lignes.map(function (l) { return '<li>' + echapper(l) + '</li>'; }).join('') + '</ul>';
+      h += '<div class="corps-scan">';
+      h += '<div class="tete-scan"><div><div class="code-grand">' + echapper(carte.code) + '</div>' +
+        '<div class="titre-scan">' + echapper(carte.titre || '') + '</div></div></div>';
+      if (carte.type === 'piece') {
+        h += '<div class="etiquettes-scan">';
+        if (carte.statut_texte) { h += '<span class="badge ' + (CLASSES_STATUT[carte.statut] || '') + '">' + echapper(carte.statut_texte) + '</span>'; }
+        if (carte.grade) { h += '<span class="grade ' + echapper(carte.grade) + '">' + echapper(carte.grade) + '</span>'; }
+        if (carte.original) { h += '<span class="original">ORIGINAL</span>'; }
+        if (carte.annonce) { h += '<span class="badge info">eBay : ' + echapper(carte.annonce) + '</span>'; }
+        h += '</div>';
       }
-      if (carte.annonce) { h += '<ul><li>eBay : ' + echapper(carte.annonce) + '</li></ul>'; }
-      if (carte.trace && mode === 'rechercher') {
-        h += '<div class="chaine">' + carte.trace.map(function (m, i) {
-          return (i ? '<div class="fleche"></div>' : '') +
+      h += blocEmplacement(carte);
+      if (carte.commande) {
+        h += '<div class="commande-scan">Commande ' + echapper(carte.commande.id) + (carte.commande.acheteur ? ' — ' + echapper(carte.commande.acheteur) : '') + '</div>';
+      }
+      if (carte.infos && carte.infos.length) {
+        h += '<dl class="infos-scan">' + carte.infos.map(function (x) {
+          return '<dt>' + echapper(x[0]) + '</dt><dd>' + echapper(x[1] || '—') + '</dd>';
+        }).join('') + '</dl>';
+      } else if (carte.lignes && carte.lignes.length) {
+        h += '<ul class="lignes-scan">' + carte.lignes.map(function (l) { return '<li>' + echapper(l) + '</li>'; }).join('') + '</ul>';
+      }
+      if (carte.diagnostic && carte.diagnostic.length) {
+        h += '<details class="bloc-scan"><summary>Diagnostic du Mac d\'origine</summary><ul class="diag-scan">' + carte.diagnostic.map(function (d) {
+          return '<li><span>' + echapper(d.point) + (d.commentaire ? ' <span class="doux">— ' + echapper(d.commentaire) + '</span>' : '') +
+            '</span><span class="badge ' + echapper(d.etat) + '">' + echapper(ETATS[d.etat] || d.etat) + '</span></li>';
+        }).join('') + '</ul></details>';
+      }
+      if (carte.trace) {
+        h += '<details class="bloc-scan"><summary>Traçabilité</summary><div class="chaine">' + carte.trace.map(function (m, i) {
+          return (i ? '<div class="fleche" aria-hidden="true"><span>↓</span></div>' : '') +
             '<div class="maillon' + (m.code === carte.code ? ' actuel' : '') + '"><span class="pastille">' + svg(ICONES[m.titre] ? m.titre : 'PIECE') +
             '</span><strong><span class="code">' + echapper(m.code) + '</span><span class="type">' + echapper(m.titre) + '</span></strong><span>' +
             echapper(m.texte) + '</span></div>';
-        }).join('') + '</div>';
+        }).join('') + '</div></details>';
+      }
+      if (carte.historique && carte.historique.length) {
+        h += '<details class="bloc-scan"><summary>Historique</summary><ul class="histo-scan">' + carte.historique.map(function (x) {
+          return '<li><span class="quand">' + echapper((x.quand || '').slice(5, 16).replace('-', '/')) + '</span><span><strong>' +
+            echapper(x.action) + '</strong>' + (x.details ? ' — ' + echapper(x.details) : '') + '</span></li>';
+        }).join('') + '</ul></details>';
       }
       if (carte.avertissement) { h += '<p class="avertissement">' + echapper(carte.avertissement) + '</p>'; }
       h += '<div class="actions">';
-      if (carte.type === 'piece' && carte.url_photos) {
-        h += '<button type="button" data-photos="' + echapper(carte.code) + '" data-url="' + echapper(carte.url_photos) + '">' +
+      if (carte.type === 'piece') {
+        if (['en_stock', 'interne', 'reservee'].indexOf(carte.statut) >= 0) {
+          h += '<button type="button" class="primaire" data-ranger="' + echapper(carte.code) + '">' + svg('RANGEMENT') + 'Ranger / déplacer</button>';
+        }
+        h += '<button type="button" class="secondaire" data-photos="' + echapper(carte.code) + '" data-url="' + echapper(carte.url_photos) + '">' +
           svg('PHOTO') + 'Photos' + (carte.photos ? ' (' + carte.photos + ')' : '') + '</button>';
+        h += '<button type="button" class="secondaire" data-reimprimer="' + echapper(carte.code) + '">' + svg('IMPRIMER') + 'Réimprimer QR</button>';
+      } else {
+        h += '<button type="button" class="secondaire" data-imprimer="' + echapper(carte.code) + '">' + svg('IMPRIMER') + 'Étiquette</button>';
       }
-      h += '<button type="button" class="secondaire" data-imprimer="' + echapper(carte.code) + '">' + svg('IMPRIMER') + 'Étiquette</button>' +
-        '<a class="bouton secondaire" href="' + echapper(carte.url) + '">Fiche</a></div></div>';
+      h += '<a class="bouton secondaire" href="' + echapper(carte.url) + '">Fiche complète</a></div></div>';
     }
     h += '</div>';
     resultat.innerHTML = h;
@@ -166,7 +223,13 @@
     if (code === dernierCode && instant - dernierInstant < DOUBLON_MS) { return; }
     dernierCode = code; dernierInstant = instant;
     enCours = true;
-    envoyer(window.STOCK.apiScan, { code: code, mode: mode, bac: bacActif }).then(function (r) {
+    var donnees = { code: code, mode: mode, bac: bacActif };
+    if (pieceARanger) {
+      donnees = { code: pieceARanger, mode: 'ranger', bac: code.toUpperCase() };
+      pieceARanger = '';
+      afficherConsigne();
+    }
+    envoyer(window.STOCK.apiScan, donnees).then(function (r) {
       enCours = false;
       if (!r.ok) {
         signal(false);
@@ -219,6 +282,7 @@
   document.querySelectorAll('[data-mode]').forEach(function (b) {
     b.addEventListener('click', function () {
       mode = b.getAttribute('data-mode');
+      pieceARanger = '';
       localStorage.setItem('scan-mode', mode);
       panneau.hidden = true;
       afficherConsigne();
@@ -233,7 +297,8 @@
   function validerDeplacement() {
     var emplacement = champEmplacement.value.trim();
     if (!emplacement) { champEmplacement.focus(); return; }
-    envoyer(window.STOCK.apiDeplacer, { bac: bacADeplacer, emplacement: emplacement }).then(function (r) {
+    var zone = document.getElementById('zone').value.trim();
+    envoyer(window.STOCK.apiDeplacer, { bac: bacADeplacer, emplacement: emplacement, zone: zone || null }).then(function (r) {
       signal(!!r.ok);
       afficherCarte(!!r.ok, r.message || 'Erreur', r.carte);
       noter(!!r.ok, r.message || 'erreur');
@@ -247,6 +312,25 @@
 
   // ---------- Réimpression et photos ----------
   resultat.addEventListener('click', function (e) {
+    var rg = e.target.closest('[data-ranger]');
+    if (rg) {
+      pieceARanger = rg.getAttribute('data-ranger');
+      afficherConsigne();
+      son(900, 0.02);
+      champ.focus();
+      return;
+    }
+    var ri = e.target.closest('[data-reimprimer]');
+    if (ri) {
+      ri.disabled = true;
+      envoyer(window.STOCK.apiAction, { code: ri.getAttribute('data-reimprimer'), action: 'reimprimer' }).then(function (r) {
+        ri.disabled = false;
+        signal(!!r.ok);
+        noter(!!r.ok, r.message || 'erreur');
+        if (r.ok) { ri.innerHTML = svg('OK') + 'Envoyée'; } else { afficherCarte(false, r.message || 'Erreur'); }
+      });
+      return;
+    }
     var b = e.target.closest('[data-imprimer]');
     if (b) {
       envoyer(window.STOCK.apiImprimer, { codes: [b.getAttribute('data-imprimer')] }).then(function (r) {

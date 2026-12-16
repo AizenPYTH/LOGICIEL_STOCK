@@ -1,22 +1,49 @@
-"""Envoi des étiquettes à l'imprimante.
+"""Impression des étiquettes : file d'attente persistante et envoi automatique.
 
-Modes (réglés dans Paramètres) :
-  * navigateur    : le logiciel ouvre une page d'étiquettes et la fenêtre
-                    d'impression Windows (toutes marques d'imprimantes).
-  * zebra_reseau  : envoi direct du ZPL à l'adresse IP de l'imprimante (port 9100).
-  * zebra_windows : envoi direct du ZPL à une imprimante installée sous
-                    Windows (Zebra en USB), sans passer par le pilote graphique.
+Modes (Paramètres > Impression) :
+  * dymo          : DYMO LabelWriter (450 Twin Turbo…) par son pilote Windows, sans fenêtre.
+                    Rouleau gauche / droit au choix selon le type d'étiquette.
+  * zebra_reseau  : envoi direct du ZPL à une imprimante Zebra en réseau (port 9100).
+  * zebra_windows : envoi direct du ZPL à une imprimante Zebra installée sous Windows (USB).
+  * navigateur    : page d'étiquettes + fenêtre d'impression (secours, toutes marques).
+
+Chaque étiquette à imprimer est une ligne de la table « impressions » :
+en_attente -> envoyee (dans la file Windows) -> imprimee, ou erreur après 3 essais.
+Si l'imprimante est débranchée ou hors ligne, rien n'est envoyé : les étiquettes
+attendent et partent d'elles-mêmes quand elle revient. Une pièce validée n'est
+jamais mise deux fois en file automatiquement (doublons impossibles).
 """
 
 from __future__ import annotations
 
+import logging
 import socket
 import sys
+import threading
+import time
+from datetime import datetime
+
+journal = logging.getLogger("stock.impression")
+
+ESSAIS_MAX = 3
+LOT_MAX = 20            # étiquettes par travail Windows
+ROULEAUX = {"gauche": "Rouleau gauche", "droit": "Rouleau droit"}
+CODES = {"qr": "QR code", "code128": "Code-barres", "qr_code128": "QR code + code-barres"}
+STATUTS = {"en_attente": "En attente", "envoyee": "Envoyée", "imprimee": "Imprimée", "erreur": "Erreur",
+           "annulee": "Annulée"}
 
 
 class ErreurImpression(Exception):
     pass
 
+
+def _maintenant() -> str:
+    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+# --------------------------------------------------------------------------
+# Envois ZPL (Zebra) — inchangés
+# --------------------------------------------------------------------------
 
 def envoyer_reseau(ip: str, port: int, donnees: bytes, delai: float = 6.0) -> None:
     if not ip:
@@ -72,4 +99,338 @@ def envoyer_zpl(params: dict, texte_zpl: str) -> None:
     elif mode == "zebra_windows":
         envoyer_windows(params.get("imprimante_windows", ""), donnees)
     else:
-        raise ErreurImpression("Le mode d'impression actuel passe par le navigateur.")
+        raise ErreurImpression("Le mode d'impression actuel n'utilise pas le ZPL.")
+
+
+# --------------------------------------------------------------------------
+# Réglages
+# --------------------------------------------------------------------------
+
+def rouleau_pour(params: dict, code: str) -> str:
+    """Rouleau de la DYMO : pièces sur l'un, tout le reste (bacs, Mac, palettes, tests) sur l'autre."""
+    pieces = params.get("dymo_rouleau_pieces") or "gauche"
+    autres = params.get("dymo_rouleau_autres") or ("droit" if pieces == "gauche" else "gauche")
+    return pieces if code.upper().startswith("P-") else autres
+
+
+def reglages_rouleau(params: dict, rouleau: str) -> dict:
+    def nombre(cle, defaut):
+        try:
+            return max(10.0, float(str(params.get(cle) or defaut).replace(",", ".")))
+        except ValueError:
+            return defaut
+    return {
+        "format": params.get(f"dymo_{rouleau}_format") or "",
+        "largeur_mm": nombre(f"dymo_{rouleau}_largeur_mm", 57),
+        "hauteur_mm": nombre(f"dymo_{rouleau}_hauteur_mm", 32),
+        "code": params.get(f"dymo_{rouleau}_code") if params.get(f"dymo_{rouleau}_code") in CODES else "qr",
+        "nom": params.get("impression_nom", "1") == "1",
+    }
+
+
+# --------------------------------------------------------------------------
+# File d'attente
+# --------------------------------------------------------------------------
+
+def mettre_en_file(conn, codes: list[str], origine: str = "auto", operateur=None, rouleau: str | None = None) -> int:
+    """Ajoute des étiquettes à imprimer. Renvoie le nombre réellement ajouté.
+
+    - jamais deux fois le même code en attente (double clic, double validation) ;
+    - une impression automatique n'est pas refaite si le code a déjà été imprimé
+      (la réimpression passe par le bouton « Réimprimer »).
+    """
+    from .services import parametres
+    params = parametres(conn)
+    ajoutes = 0
+    for code in codes:
+        code = (code or "").strip().upper()
+        if not code:
+            continue
+        if origine == "auto" and conn.execute(
+                "SELECT 1 FROM impressions WHERE code = ? AND statut IN ('envoyee', 'imprimee')", (code,)).fetchone():
+            continue
+        r = rouleau if rouleau in ROULEAUX else rouleau_pour(params, code)
+        curseur = conn.execute(
+            "INSERT OR IGNORE INTO impressions (code, rouleau, statut, origine, operateur, cree_le)"
+            " VALUES (?, ?, 'en_attente', ?, ?, ?)", (code, r, origine, operateur, _maintenant()))
+        ajoutes += curseur.rowcount
+    if ajoutes:
+        reveiller()
+    return ajoutes
+
+
+def reimprimer(conn, code: str, operateur=None) -> int:
+    return mettre_en_file(conn, [code], origine="reimpression", operateur=operateur)
+
+
+def imprimer_test(conn, rouleau: str, operateur=None) -> int:
+    if rouleau not in ROULEAUX:
+        raise ErreurImpression("Rouleau inconnu.")
+    return mettre_en_file(conn, [f"TEST-{rouleau.upper()}"], origine="test", operateur=operateur, rouleau=rouleau)
+
+
+def relancer(conn, impression_id: int) -> None:
+    conn.execute("UPDATE impressions SET statut = 'en_attente', tentatives = 0, erreur = NULL"
+                 " WHERE id = ? AND statut IN ('erreur', 'annulee')"
+                 " AND NOT EXISTS (SELECT 1 FROM impressions i2 WHERE i2.code = impressions.code AND i2.statut = 'en_attente')",
+                 (impression_id,))
+    reveiller()
+
+
+def relancer_erreurs(conn) -> int:
+    n = 0
+    for r in conn.execute("SELECT id FROM impressions WHERE statut = 'erreur' ORDER BY id").fetchall():
+        relancer(conn, r["id"])
+        n += 1
+    return n
+
+
+def annuler(conn, impression_id: int) -> None:
+    conn.execute("UPDATE impressions SET statut = 'annulee' WHERE id = ? AND statut IN ('en_attente', 'erreur')",
+                 (impression_id,))
+
+
+def marquer_imprimees(conn, ids: list[int], imprimante: str) -> None:
+    """Mode navigateur : l'utilisateur confirme que la page d'étiquettes est sortie."""
+    for i in ids:
+        conn.execute("UPDATE impressions SET statut = 'imprimee', imprime_le = ?, imprimante = ? WHERE id = ?"
+                     " AND statut IN ('en_attente', 'erreur')", (_maintenant(), imprimante, i))
+
+
+def liste(conn, statut: str | None = None, limite: int = 200):
+    sql = "SELECT * FROM impressions"
+    args: list = []
+    if statut == "actives":
+        sql += " WHERE statut IN ('en_attente', 'envoyee', 'erreur')"
+    elif statut:
+        sql += " WHERE statut = ?"
+        args.append(statut)
+    return conn.execute(sql + " ORDER BY id DESC LIMIT ?", (*args, limite)).fetchall()
+
+
+def compteurs(conn) -> dict:
+    lignes = dict(conn.execute("SELECT statut, COUNT(*) FROM impressions GROUP BY statut").fetchall())
+    return {s: lignes.get(s, 0) for s in STATUTS}
+
+
+def deja_imprime(conn, code: str) -> bool:
+    return bool(conn.execute("SELECT 1 FROM impressions WHERE code = ? AND statut = 'imprimee'", (code,)).fetchone())
+
+
+# --------------------------------------------------------------------------
+# Envoi à l'imprimante
+# --------------------------------------------------------------------------
+
+_etat_lock = threading.Lock()
+_etat: dict = {"pret": None, "message": "Pas encore vérifiée.", "imprimante": None, "verifie_le": None}
+
+
+def etat_imprimante() -> dict:
+    with _etat_lock:
+        return dict(_etat)
+
+
+def _noter_etat(**valeurs) -> None:
+    with _etat_lock:
+        _etat.update(valeurs, verifie_le=_maintenant())
+
+
+def verifier_imprimante(params: dict) -> dict:
+    """État de l'imprimante selon le mode (vérifié avant chaque envoi)."""
+    mode = params.get("imprimante_mode") or "dymo"
+    if mode == "dymo":
+        from . import dymo
+        if not dymo.disponible():
+            r = {"pret": False, "imprimante": None,
+                 "message": "Impression DYMO : fonctionne depuis le logiciel Windows (exe)."}
+        else:
+            nom = dymo.trouver(params.get("dymo_imprimante"))
+            if not nom:
+                r = {"pret": False, "imprimante": None,
+                     "message": "Aucune DYMO trouvée : branchez-la en USB et installez le pilote DYMO (DYMO Connect"
+                                " ou DYMO Label Software 8.7)."}
+            else:
+                e = dymo.etat(nom)
+                r = {"pret": e["pret"], "imprimante": nom, "message": e["message"]}
+    elif mode == "zebra_reseau":
+        ip = params.get("imprimante_ip", "").strip()
+        r = {"pret": bool(ip), "imprimante": ip, "message": f"Zebra réseau {ip}" if ip else "Adresse IP non renseignée."}
+    elif mode == "zebra_windows":
+        nom = params.get("imprimante_windows", "")
+        r = {"pret": bool(nom), "imprimante": nom, "message": nom or "Imprimante Windows non choisie."}
+    else:
+        r = {"pret": False, "imprimante": None,
+             "message": "Mode navigateur : les étiquettes en attente s'impriment depuis la page Impression."}
+    _noter_etat(**r)
+    return r
+
+
+def _etiquettes(conn, lignes):
+    from . import etiquettes
+    resultat = []
+    for ligne in lignes:
+        e = etiquettes.etiquette_pour(conn, ligne["code"])
+        resultat.append((ligne, e))
+    return resultat
+
+
+def _envoyer_dymo(conn, params, nom, rouleau, lot):
+    from . import dymo, etiquettes
+    reglages = reglages_rouleau(params, rouleau)
+    pages = [lambda L, H, dpi, e=e: etiquettes.image(e, L, H, dpi, reglages["code"], reglages["nom"]) for _, e in lot]
+    titre = f"Stock Mac — {lot[0][1].code}" + (f" (+{len(lot) - 1})" if len(lot) > 1 else "")
+    return dymo.imprimer(nom, pages, rouleau=rouleau, format_papier=reglages["format"] or None, titre=titre)
+
+
+def _envoyer_zebra(conn, params, lot):
+    from . import etiquettes
+    f = etiquettes.Format.depuis_parametres(params)
+    envoyer_zpl(params, etiquettes.zpl([e for _, e in lot], f))
+
+
+# Fonction d'envoi remplaçable (tests) : (conn, params, imprimante, rouleau, lot) -> {"travail": n|None}
+ENVOYEUR = None
+
+
+def traiter_file(conn) -> dict:
+    """Une passe : suit les travaux envoyés, puis envoie les étiquettes en attente si l'imprimante est prête."""
+    from .services import parametres
+    params = parametres(conn)
+    mode = params.get("imprimante_mode") or "dymo"
+    bilan = {"imprimees": 0, "envoyees": 0, "erreurs": 0, "message": None}
+    if mode == "dymo":
+        _suivre_travaux(conn, params)
+    attente = conn.execute("SELECT * FROM impressions WHERE statut = 'en_attente' ORDER BY id LIMIT 200").fetchall()
+    if not attente:
+        return bilan
+    if mode == "navigateur" and ENVOYEUR is None:
+        bilan["message"] = "Mode navigateur."
+        return bilan
+    e = verifier_imprimante(params) if ENVOYEUR is None else {"pret": True, "imprimante": "essai"}
+    if not e["pret"]:
+        bilan["message"] = e["message"]
+        return bilan
+    par_rouleau: dict[str, list] = {}
+    for ligne in attente:
+        par_rouleau.setdefault(ligne["rouleau"] or rouleau_pour(params, ligne["code"]), []).append(ligne)
+    for rouleau, lignes in par_rouleau.items():
+        for debut in range(0, len(lignes), LOT_MAX):
+            lot = _etiquettes(conn, lignes[debut:debut + LOT_MAX])
+            inconnues = [ligne for ligne, et in lot if et is None]
+            for ligne in inconnues:
+                conn.execute("UPDATE impressions SET statut = 'erreur', erreur = ? WHERE id = ?",
+                             (f"{ligne['code']} introuvable dans la base.", ligne["id"]))
+                bilan["erreurs"] += 1
+            lot = [(ligne, et) for ligne, et in lot if et is not None]
+            if not lot:
+                continue
+            ids = [ligne["id"] for ligne, _ in lot]
+            marques = ",".join("?" * len(ids))
+            try:
+                if ENVOYEUR is not None:
+                    r = ENVOYEUR(conn, params, e["imprimante"], rouleau, lot) or {}
+                elif mode == "dymo":
+                    r = _envoyer_dymo(conn, params, e["imprimante"], rouleau, lot)
+                else:
+                    _envoyer_zebra(conn, params, lot)
+                    r = {}
+            except Exception as exc:  # noqa: BLE001 - toute erreur d'impression est gardée dans la file
+                journal.warning("Impression impossible : %s", exc)
+                conn.execute(f"UPDATE impressions SET tentatives = tentatives + 1, erreur = ?,"
+                             f" statut = CASE WHEN tentatives + 1 >= {ESSAIS_MAX} THEN 'erreur' ELSE 'en_attente' END"
+                             f" WHERE id IN ({marques})", (str(exc)[:300], *ids))
+                conn.commit()
+                bilan["erreurs"] += len(ids)
+                bilan["message"] = str(exc)
+                _noter_etat(pret=False, message=f"Échec d'impression : {exc}")
+                return bilan
+            travail = r.get("travail")
+            if travail and mode == "dymo" and ENVOYEUR is None:
+                conn.execute(f"UPDATE impressions SET statut = 'envoyee', tentatives = tentatives + 1, erreur = NULL,"
+                             f" imprimante = ?, travail_windows = ?, imprime_le = ? WHERE id IN ({marques})",
+                             (e["imprimante"], travail, _maintenant(), *ids))
+                bilan["envoyees"] += len(ids)
+            else:
+                conn.execute(f"UPDATE impressions SET statut = 'imprimee', tentatives = tentatives + 1, erreur = NULL,"
+                             f" imprimante = ?, travail_windows = ?, imprime_le = ? WHERE id IN ({marques})",
+                             (e["imprimante"], travail, _maintenant(), *ids))
+                bilan["imprimees"] += len(ids)
+            conn.commit()
+    return bilan
+
+
+def _suivre_travaux(conn, params) -> None:
+    """Étiquettes envoyées à Windows : imprimées si le travail a quitté la file ;
+    si l'imprimante a été débranchée entre-temps, le travail bloqué est retiré et
+    les étiquettes non sorties repassent en attente (pas de doublon, pas de perte)."""
+    from . import dymo
+    envoyees = conn.execute("SELECT * FROM impressions WHERE statut = 'envoyee' ORDER BY id").fetchall()
+    if not envoyees or not dymo.disponible():
+        return
+    par_travail: dict[tuple, list] = {}
+    for ligne in envoyees:
+        par_travail.setdefault((ligne["imprimante"], ligne["travail_windows"]), []).append(ligne)
+    for (nom, travail), lignes in par_travail.items():
+        if not travail or not nom:
+            continue
+        suivi = dymo.suivre(nom, [travail]).get(travail, {"etat": "inconnu"})
+        ids = [x["id"] for x in lignes]
+        if suivi["etat"] == "imprime":
+            conn.execute(f"UPDATE impressions SET statut = 'imprimee' WHERE id IN ({','.join('?' * len(ids))})", ids)
+        elif suivi["etat"] == "bloque":
+            sorties = min(len(ids), suivi.get("pages") or 0)
+            try:
+                dymo.supprimer_travail(nom, travail)
+            except Exception:  # noqa: BLE001
+                journal.exception("Suppression du travail Windows %s", travail)
+            for i, x in enumerate(lignes):
+                if i < sorties:
+                    conn.execute("UPDATE impressions SET statut = 'imprimee' WHERE id = ?", (x["id"],))
+                else:
+                    conn.execute("UPDATE impressions SET statut = 'en_attente', travail_windows = NULL, erreur = ?"
+                                 " WHERE id = ? AND NOT EXISTS (SELECT 1 FROM impressions i2 WHERE i2.code = ?"
+                                 " AND i2.statut = 'en_attente')",
+                                 (f"Imprimante interrompue ({suivi.get('message') or 'hors ligne'}) : renvoi automatique",
+                                  x["id"], x["code"]))
+            _noter_etat(pret=False, message=f"{nom} : impression interrompue, les étiquettes repartiront dès qu'elle sera prête.")
+    conn.commit()
+
+
+# --------------------------------------------------------------------------
+# Tâche de fond
+# --------------------------------------------------------------------------
+
+_evenement = threading.Event()
+_fil: threading.Thread | None = None
+
+
+def reveiller() -> None:
+    _evenement.set()
+
+
+def demarrer(chemin_db) -> threading.Thread:
+    """Imprime en continu tant que le logiciel est ouvert (≈ 1 s après chaque validation)."""
+    global _fil
+    if _fil and _fil.is_alive():
+        return _fil
+
+    def boucle():
+        from . import db
+        while True:
+            _evenement.wait(timeout=8)
+            _evenement.clear()
+            time.sleep(0.4)  # laisse la validation se terminer (transaction)
+            try:
+                conn = db.connecter(chemin_db)
+                try:
+                    bilan = traiter_file(conn)
+                    if bilan.get("message") and bilan["envoyees"] == 0 and bilan["imprimees"] == 0:
+                        time.sleep(2)  # imprimante absente : on réessaie sans saturer
+                finally:
+                    conn.close()
+            except Exception:  # noqa: BLE001 - la boucle ne doit jamais s'arrêter
+                journal.exception("File d'impression")
+
+    _fil = threading.Thread(target=boucle, daemon=True, name="impression-etiquettes")
+    _fil.start()
+    return _fil

@@ -137,7 +137,7 @@ def corps_article(a: dict) -> dict:
     return {
         "product": produit,
         "condition": a["etat"],
-        "availability": {"shipToLocationAvailability": {"quantity": 1}},
+        "availability": {"shipToLocationAvailability": {"quantity": int(a.get("quantite") or 1)}},
     }
 
 
@@ -146,7 +146,7 @@ def corps_offre(a: dict, r: dict) -> dict:
         "sku": a["sku"],
         "marketplaceId": client.MARKETPLACE,
         "format": "FIXED_PRICE",
-        "availableQuantity": 1,
+        "availableQuantity": int(a.get("quantite") or 1),
         "pricingSummary": {"price": {"value": f"{float(a['prix']):.2f}", "currency": "EUR"}},
         "categoryId": str(a["categorie_id"]),
         "merchantLocationKey": r["ebay_emplacement"],
@@ -207,3 +207,31 @@ def retirer(environnement: str, jeton_acces: str, offre_id: str) -> None:
         if client.est_offre_indisponible(exc) or "not published" in str(exc).lower():
             return
         raise
+
+
+def mettre_a_jour_quantites(environnement: str, jeton_acces: str, demandes: list[dict]) -> list[dict]:
+    """Change la quantité de plusieurs annonces en ligne (25 par appel, bulk_update_price_quantity).
+
+    demandes : [{"sku": "PR-00012", "offre_id": "…", "quantite": 4}]
+    Renvoie [{"sku", "ok", "message"}] dans le même ordre.
+    """
+    resultats: list[dict] = []
+    for i in range(0, len(demandes), 25):
+        paquet = demandes[i:i + 25]
+        corps = {"requests": [{
+            "sku": d["sku"],
+            "shipToLocationAvailability": {"quantity": int(d["quantite"])},
+            "offers": [{"offerId": d["offre_id"], "availableQuantity": int(d["quantite"])}] if d.get("offre_id") else [],
+        } for d in paquet]}
+        reponse = client.rest(environnement, jeton_acces, "POST", "/sell/inventory/v1/bulk_update_price_quantity", corps)
+        par_sku = {}
+        for r in reponse.get("responses") or []:
+            erreurs = r.get("errors") or []
+            statut = int(r.get("statusCode") or (400 if erreurs else 200))
+            message = "; ".join(e.get("longMessage") or e.get("message") or "" for e in erreurs)
+            if r.get("sku"):
+                par_sku.setdefault(r["sku"], (statut < 300 and not erreurs, message))
+        for d in paquet:
+            ok, message = par_sku.get(d["sku"], (True, ""))
+            resultats.append({"sku": d["sku"], "ok": ok, "message": message})
+    return resultats

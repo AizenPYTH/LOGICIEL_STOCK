@@ -6,13 +6,14 @@ from pathlib import Path
 
 from flask import abort, current_app, flash, jsonify, redirect, render_template, request, send_from_directory, url_for
 
-from . import services
-from .ebay import annonces, api, compte, ebay_manager, synchro
+from . import photos as photos_mod
+from . import produits, services
+from .ebay import annonces, api, compte, ebay_manager, produits_ebay, synchro
 from .ebay.client import ErreurEbay
 from .services import ErreurMetier
 from .web import bp, conn, ecrire, operateur, retour_sur
 
-TAILLE_MAX_PHOTO = 15 * 1024 * 1024
+TAILLE_MAX_PHOTO = photos_mod.TAILLE_MAX
 
 
 def dossier_photos() -> Path:
@@ -71,22 +72,29 @@ def photo(photo_id):
 
 @bp.route("/photos/<int:photo_id>/supprimer", methods=["POST"])
 def photo_supprimer(photo_id):
+    """Retire une photo (pièce, produit, diagnostic ou photothèque)."""
     c = conn()
-    ph = c.execute("SELECT ph.*, p.code FROM photos ph JOIN pieces p ON p.id = ph.piece_id WHERE ph.id = ?",
-                   (photo_id,)).fetchone()
+    ph, fichier = photos_mod.supprimer(c, photo_id)
     if not ph:
         abort(404)
-    c.execute("DELETE FROM photos WHERE id = ?", (photo_id,))
-    services.journaliser(c, operateur(), ph["code"], "Photo retirée")
+    objet = None
+    if ph["piece_id"]:
+        objet = c.execute("SELECT code FROM pieces WHERE id = ?", (ph["piece_id"],)).fetchone()
+    elif ph["produit_id"]:
+        objet = c.execute("SELECT code FROM produits WHERE id = ?", (ph["produit_id"],)).fetchone()
+    elif ph["mac_id"]:
+        objet = c.execute("SELECT code FROM macs WHERE id = ?", (ph["mac_id"],)).fetchone()
+    services.journaliser(c, operateur(), objet["code"] if objet else "PHOTOTHEQUE", "Photo retirée")
     c.commit()
-    try:
-        (dossier_photos() / ph["fichier"]).unlink(missing_ok=True)
-    except OSError:
-        # Windows : fichier encore ouvert (affichage en cours, antivirus...). La photo est déjà
-        # retirée de la fiche ; le fichier orphelin est sans conséquence.
-        pass
+    if fichier:
+        try:
+            (dossier_photos() / fichier).unlink(missing_ok=True)
+        except OSError:
+            # Windows : fichier encore ouvert (affichage en cours, antivirus...). La photo est déjà
+            # retirée de la fiche ; le fichier orphelin est sans conséquence.
+            pass
     flash("Photo retirée.", "ok")
-    return redirect(request.referrer or url_for("stock.piece", code=ph["code"]))
+    return redirect(request.referrer or url_for("stock.accueil"))
 
 
 # --------------------------------------------------------------------------
@@ -243,11 +251,14 @@ def ebay_emplacement():
 # --------------------------------------------------------------------------
 
 ONGLETS = {
-    "a_vendre": ("À mettre en vente", "p.statut = 'en_stock' AND a.id IS NULL"),
+    "a_vendre": ("À mettre en vente", "a.id IS NULL AND (SELECT COUNT(*) FROM pieces p WHERE p.groupe_id = g.id"
+                                      " AND p.statut = 'en_stock') > 0"),
     "brouillons": ("Brouillons", "a.statut = 'brouillon'"),
     "erreurs": ("Erreurs", "a.statut = 'erreur'"),
-    "sur_ebay": ("Sur eBay", None),
+    "en_ligne": ("En ligne", "a.statut = 'publiee'"),
+    "sur_ebay": ("Tout le compte eBay", None),
     "terminees": ("Vendues / retirées", "a.statut IN ('terminee', 'vendue')"),
+    "pieces": ("Anciennes annonces par pièce", None),
 }
 PAR_PAGE = 100
 
@@ -258,17 +269,23 @@ def _annonces_sur_ebay(c, q: str, filtre: str, page: int):
         conditions.append("(e.titre LIKE ? OR e.sku LIKE ? OR e.item_id LIKE ? OR p.code LIKE ?)")
         params += [f"%{q}%"] * 4
     if filtre == "reliees":
-        conditions.append("e.piece_id IS NOT NULL")
+        conditions.append("(e.piece_id IS NOT NULL OR e.produit_id IS NOT NULL)")
     elif filtre == "non_reliees":
-        conditions.append("e.piece_id IS NULL")
+        conditions.append("e.piece_id IS NULL AND e.produit_id IS NULL")
     where = " WHERE " + " AND ".join(conditions)
-    base = " FROM ebay_annonces e LEFT JOIN pieces p ON p.id = e.piece_id LEFT JOIN bacs b ON b.id = p.bac_id"
+    base = (" FROM ebay_annonces e LEFT JOIN pieces p ON p.id = e.piece_id LEFT JOIN bacs b ON b.id = p.bac_id"
+            " LEFT JOIN produits pr ON pr.id = e.produit_id")
     total = c.execute("SELECT COUNT(*)" + base + where, params).fetchone()[0]
     lignes = c.execute(
-        "SELECT e.*, p.code AS piece_code, p.statut AS piece_statut, b.code AS bac_code, b.emplacement" + base + where
+        "SELECT e.*, p.code AS piece_code, p.statut AS piece_statut, b.code AS bac_code, b.emplacement,"
+        " pr.code AS produit_code" + base + where
         + " ORDER BY COALESCE(e.mise_en_ligne_le, e.maj_le) DESC LIMIT ? OFFSET ?",
         params + [PAR_PAGE, (page - 1) * PAR_PAGE]).fetchall()
     return lignes, total
+
+
+SQL_ANCIENNES = (" FROM annonces a JOIN pieces p ON p.id = a.piece_id JOIN categories c ON c.id = p.categorie_id"
+                 " JOIN macs m ON m.id = p.mac_id")
 
 
 @bp.route("/ebay")
@@ -277,28 +294,220 @@ def ebay_annonces():
     if onglet not in ONGLETS:
         onglet = "a_vendre"
     c = conn()
-    base = (" FROM pieces p JOIN categories c ON c.id = p.categorie_id JOIN macs m ON m.id = p.mac_id"
-            " LEFT JOIN annonces a ON a.piece_id = p.id")
-    comptes = {k: c.execute("SELECT COUNT(*)" + base + " WHERE " + cond).fetchone()[0]
+    base_produits = " FROM produits pr JOIN groupes g ON g.id = pr.groupe_id LEFT JOIN annonces a ON a.produit_id = pr.id"
+    comptes = {k: c.execute("SELECT COUNT(*)" + base_produits + " WHERE " + cond).fetchone()[0]
                for k, (_, cond) in ONGLETS.items() if cond}
     comptes["sur_ebay"] = c.execute("SELECT COUNT(*) FROM ebay_annonces WHERE statut = 'en_ligne'").fetchone()[0]
+    comptes["pieces"] = c.execute("SELECT COUNT(*)" + SQL_ANCIENNES).fetchone()[0]
     r = compte.reglages(c)
     contexte = dict(onglet=onglet, onglets=ONGLETS, comptes=comptes, etat_ebay=compte.etat(c),
-                    env=r["ebay_environnement"], url_annonce=annonces.url_annonce, synchro=synchro.etat(c))
+                    env=r["ebay_environnement"], url_annonce=annonces.url_annonce, synchro=synchro.etat(c),
+                    a_corriger=len(produits_ebay.quantites_a_corriger(c)), publication=produits_ebay.etat_publication())
     if onglet == "sur_ebay":
         q, filtre = request.args.get("q", "").strip(), request.args.get("filtre", "")
         page = max(1, request.args.get("page", 1, type=int))
         lignes, total = _annonces_sur_ebay(c, q, filtre, page)
         return render_template("ebay_annonces.html", lignes=lignes, total=total, q=q, filtre=filtre, page=page,
                                pages=max(1, -(-total // PAR_PAGE)), **contexte)
-    lignes = c.execute(
-        "SELECT p.code, p.description, p.test_avant_demontage, p.statut, c.nom AS categorie, m.modele,"
-        " a.titre, a.prix, a.statut AS annonce_statut, a.annonce_id, a.erreur, a.maj_le,"
-        " (SELECT COUNT(*) FROM photos ph WHERE ph.piece_id = p.id) AS nb_photos,"
-        " (SELECT id FROM photos ph WHERE ph.piece_id = p.id ORDER BY ordre, id LIMIT 1) AS photo_id"
-        + base + " WHERE " + ONGLETS[onglet][1] + " ORDER BY COALESCE(a.maj_le, p.cree_le) DESC LIMIT 500"
-    ).fetchall()
-    return render_template("ebay_annonces.html", lignes=lignes, **contexte)
+    if onglet == "pieces":
+        lignes = c.execute(
+            "SELECT p.code, p.description, p.test_avant_demontage, p.statut, c.nom AS categorie, m.modele,"
+            " a.titre, a.prix, a.statut AS annonce_statut, a.annonce_id, a.erreur, a.maj_le,"
+            " (SELECT id FROM photos ph WHERE ph.piece_id = p.id ORDER BY ordre, id LIMIT 1) AS photo_id"
+            + SQL_ANCIENNES + " ORDER BY a.maj_le DESC LIMIT 500").fetchall()
+        return render_template("ebay_annonces.html", lignes=lignes, **contexte)
+    lignes = c.execute(produits.SQL_PRODUIT + " WHERE " + ONGLETS[onglet][1]
+                       + " ORDER BY COALESCE(a.maj_le, pr.maj_le) DESC LIMIT 500").fetchall()
+    vignettes = {}
+    for pr in lignes:
+        liste, _ = photos_mod.pour_produit(c, pr)
+        vignettes[pr["code"]] = liste[0]["id"] if liste else None
+    return render_template("ebay_annonces.html", lignes=lignes, vignettes=vignettes, **contexte)
+
+
+@bp.route("/ebay/preparer", methods=["POST"])
+def ebay_preparer():
+    """Produits cochés → brouillons d'annonces complets, à relire avant publication."""
+    codes = [x.strip().upper() for x in request.form.getlist("produits") if x.strip()]
+    if not codes:
+        flash("Cochez au moins un produit.", "erreur")
+        return redirect(request.referrer or url_for("stock.produits"))
+    resultat, erreur = ecrire(lambda c: produits_ebay.preparer(c, operateur(), codes), None)
+    if erreur:
+        return redirect(request.referrer or url_for("stock.produits"))
+    morceaux = []
+    if resultat["crees"]:
+        morceaux.append(f"{len(resultat['crees'])} annonce(s) préparée(s)")
+    if resultat["existants"]:
+        morceaux.append(f"{len(resultat['existants'])} déjà préparée(s)")
+    flash(" · ".join(morceaux) + " : relisez puis publiez." if morceaux else "Aucune annonce préparée.",
+          "ok" if morceaux else "info")
+    for x in resultat["ignores"][:10]:
+        flash(x, "info")
+    return redirect(url_for("stock.ebay_revue", codes=",".join(resultat["crees"] + resultat["existants"])))
+
+
+def _lire_revue(f, codes):
+    """Champs modifiés en ligne dans la revue : titre_PR-…, prix_PR-…, etat_PR-…, categorie_PR-…"""
+    lignes = {}
+    for code in codes:
+        if f"titre_{code}" in f:
+            lignes[code] = {"titre": f.get(f"titre_{code}", ""), "prix": f.get(f"prix_{code}", ""),
+                            "etat": f.get(f"etat_{code}", ""), "categorie_id": f.get(f"categorie_{code}", "")}
+    return lignes
+
+
+def _enregistrer_revue(c, lignes: dict) -> int:
+    n = 0
+    for code, champs in lignes.items():
+        pr = produits.produit_par_code(c, code)
+        if not pr:
+            continue
+        a = produits_ebay.brouillon(c, pr)
+        donnees = {**a, **champs}
+        if donnees["categorie_id"] != a["categorie_id"]:
+            donnees["categorie_nom"] = ""
+            donnees["aspects"] = produits_ebay.aspects_initiaux(pr, {})
+        produits_ebay.enregistrer(c, operateur(), pr, donnees)
+        n += 1
+    return n
+
+
+@bp.route("/ebay/revue", methods=["GET", "POST"])
+def ebay_revue():
+    """Relecture de 50 à 100 brouillons sur une page, puis publication groupée."""
+    c = conn()
+    if request.method == "POST":
+        f = request.form
+        action = f.get("action", "enregistrer")
+        affiches = [x for x in f.getlist("lignes") if x]
+        coches = [x for x in f.getlist("publier") if x]
+        _, erreur = ecrire(lambda cx: _enregistrer_revue(cx, _lire_revue(f, affiches)),
+                           "Modifications enregistrées." if action == "enregistrer" else None)
+        retour = url_for("stock.ebay_revue", codes=request.args.get("codes", ""))
+        if erreur:
+            return redirect(retour)
+        if action == "supprimer":
+            def supprimer(cx):
+                n = 0
+                for code in coches:
+                    pr = produits.produit_par_code(cx, code)
+                    if pr:
+                        n += cx.execute("DELETE FROM annonces WHERE produit_id = ? AND statut IN ('brouillon', 'erreur')"
+                                        " AND offre_id IS NULL", (pr["id"],)).rowcount
+                return n
+            ecrire(supprimer, lambda n: f"{n} brouillon(s) supprimé(s).")
+        elif action == "publier":
+            if not coches:
+                flash("Cochez les annonces à publier.", "erreur")
+            elif not compte.connecte(compte.reglages(c)):
+                flash("Connectez d'abord le compte eBay (Paramètres → eBay).", "erreur")
+            elif current_app.config.get("TESTING"):
+                etat = produits_ebay.publier_en_masse(current_app.config["CHEMIN_DB"], coches, operateur(), dossier_photos())
+                flash(f"{len(etat['reussies'])} annonce(s) publiée(s), {len(etat['echecs'])} erreur(s).",
+                      "ok" if not etat["echecs"] else "erreur")
+            elif produits_ebay.lancer_publication(current_app.config["CHEMIN_DB"], coches, operateur(), dossier_photos()):
+                flash(f"Publication de {len(coches)} annonce(s) lancée : suivez l'avancement ci-dessous.", "info")
+            else:
+                flash("Une publication est déjà en cours.", "info")
+        return redirect(retour)
+    filtre = [x.strip().upper() for x in request.args.get("codes", "").split(",") if x.strip()]
+    sql = produits.SQL_PRODUIT + " WHERE a.statut IN ('brouillon', 'erreur')"
+    args: list = []
+    if filtre:
+        sql += f" AND pr.code IN ({','.join('?' * len(filtre))})"
+        args += filtre
+    lignes = c.execute(sql + " ORDER BY c.ordre, g.reference, g.libelle LIMIT ?", args + [produits_ebay.MAX_LOT]).fetchall()
+    revue = []
+    for pr in lignes:
+        a = produits_ebay.brouillon(c, pr)
+        liste, provenance = photos_mod.pour_produit(c, pr)
+        revue.append({"pr": pr, "a": a, "photo": liste[0]["id"] if liste else None, "nb_photos": len(liste),
+                      "provenance": provenance, "problemes": produits_ebay.problemes(a, pr, len(liste))})
+    r = compte.reglages(c)
+    publication = produits_ebay.etat_publication()
+    return render_template("ebay_revue.html", revue=revue, filtre=filtre, ETATS=compte.ETATS, etat_ebay=compte.etat(c),
+                           manque=annonces.reglages_manquants(r), publication=publication,
+                           env=r["ebay_environnement"], url_annonce=annonces.url_annonce)
+
+
+@bp.route("/api/ebay/publication")
+def api_ebay_publication():
+    return jsonify(produits_ebay.etat_publication())
+
+
+@bp.route("/ebay/quantites", methods=["POST"])
+def ebay_quantites():
+    c = conn()
+    try:
+        r = produits_ebay.corriger_quantites(c, operateur())
+        c.commit()
+        flash(f"{r['maj']} quantité(s) mise(s) à jour sur eBay.", "ok" if not r["erreurs"] else "info")
+        for e in r["erreurs"][:10]:
+            flash(e, "erreur")
+    except (ErreurEbay, ErreurMetier) as exc:
+        c.rollback()
+        flash(str(exc), "erreur")
+    return redirect(retour_sur(url_for("stock.ebay_annonces", onglet="en_ligne")))
+
+
+def _produit_ou_404(code):
+    pr = produits.produit_par_code(conn(), code)
+    if not pr:
+        abort(404)
+    return pr
+
+
+@bp.route("/produits/<code>/ebay", methods=["GET", "POST"])
+def produit_ebay(code):
+    pr = _produit_ou_404(code)
+    c = conn()
+    if request.method == "POST":
+        action = request.form.get("action", "enregistrer")
+        if action in ("retirer", "quantite"):
+            try:
+                if action == "retirer":
+                    produits_ebay.retirer(c, operateur(), pr)
+                    message = "Annonce retirée d'eBay."
+                else:
+                    res = produits_ebay.corriger_quantites(c, operateur())
+                    message = f"Quantité envoyée à eBay ({res['maj']} annonce(s) mise(s) à jour)."
+                    for e in res["erreurs"]:
+                        flash(e, "erreur")
+                c.commit()
+                flash(message, "ok")
+            except (ErreurEbay, ErreurMetier) as exc:
+                c.rollback()
+                flash(str(exc), "erreur")
+            return redirect(url_for("stock.produit_ebay", code=pr["code"]))
+        f = request.form
+        donnees = {
+            "titre": f.get("titre"), "description": f.get("description"), "prix": f.get("prix"),
+            "etat": f.get("etat"), "categorie_id": f.get("categorie_id"), "categorie_nom": f.get("categorie_nom"),
+            "aspects": annonces.lire_aspects_formulaire(f.getlist("aspect_nom"), f.getlist("aspect_valeur")),
+        }
+        _, erreur = ecrire(lambda cx: produits_ebay.enregistrer(cx, operateur(), pr, donnees),
+                           None if action == "publier" else "Annonce enregistrée.")
+        if not erreur and action == "publier":
+            try:
+                resultat = produits_ebay.publier(c, operateur(), produits.produit_par_code(c, pr["code"]), dossier_photos())
+                c.commit()
+                flash(("Annonce mise à jour sur eBay" if resultat["deja"] else "Produit en vente sur eBay")
+                      + f" — n° {resultat['annonce_id']}.", "ok")
+            except (ErreurEbay, ErreurMetier) as exc:
+                c.rollback()
+                flash(str(exc), "erreur")
+        return redirect(url_for("stock.produit_ebay", code=pr["code"]))
+    r = compte.reglages(c)
+    a = produits_ebay.brouillon(c, pr)
+    liste, provenance = photos_mod.pour_produit(c, pr)
+    return render_template(
+        "produit_ebay.html", produit=pr, a=a, r=r, etat_ebay=compte.etat(c), ETATS=compte.ETATS,
+        LIBELLE_ETAT=compte.LIBELLE_ETAT, photos=liste, provenance=provenance,
+        prix_memoire=produits_ebay.prix_deja_utilise(c, pr), problemes=produits_ebay.problemes(a, pr, len(liste)),
+        manque=annonces.reglages_manquants(r), caracteristiques=produits.caracteristiques(c, pr),
+        url_ebay=annonces.url_annonce(a["annonce_id"], r["ebay_environnement"]) if a.get("annonce_id") else None,
+    )
 
 
 @bp.route("/ebay/annonces/<item_id>/relier", methods=["POST"])
@@ -326,18 +535,22 @@ def ventes():
     if onglet not in ONGLETS_VENTES:
         onglet = "a_expedier"
     c = conn()
-    base = " FROM ebay_ventes v LEFT JOIN pieces p ON p.id = v.piece_id LEFT JOIN ebay_annonces e ON e.item_id = v.item_id"
+    base = (" FROM ebay_ventes v LEFT JOIN pieces p ON p.id = v.piece_id LEFT JOIN ebay_annonces e ON e.item_id = v.item_id"
+            " LEFT JOIN produits pr ON pr.id = v.produit_id")
     comptes = {k: c.execute("SELECT COUNT(*)" + base + " WHERE " + cond).fetchone()[0]
                for k, (_, cond) in ONGLETS_VENTES.items()}
     lignes = c.execute(
-        "SELECT v.*, p.code AS piece_code, p.statut AS piece_statut, e.photo, e.url,"
+        "SELECT v.*, p.code AS piece_code, p.statut AS piece_statut, e.photo, e.url, pr.code AS produit_code,"
         " (SELECT id FROM photos ph WHERE ph.piece_id = v.piece_id ORDER BY ordre, id LIMIT 1) AS photo_id"
         + base + " WHERE " + ONGLETS_VENTES[onglet][1] + " ORDER BY v.vendue_le DESC LIMIT 500"
     ).fetchall()
+    reservations = {(v["commande_id"], v["ligne_id"]): produits_ebay.pieces_de_vente(c, v["commande_id"], v["ligne_id"])
+                    for v in lignes if v["produit_id"]}
     synchro.marquer_vues(c)
     c.commit()
     r = compte.reglages(c)
     return render_template("ventes.html", onglet=onglet, onglets=ONGLETS_VENTES, comptes=comptes, lignes=lignes,
+                           reservations=reservations,
                            etat_ebay=compte.etat(c), synchro=synchro.etat(c), env=r["ebay_environnement"])
 
 
@@ -461,9 +674,10 @@ ASPECTS_DE_BASE = [
 @bp.route("/api/ebay/aspects")
 def api_ebay_aspects():
     c = conn()
-    p = _piece_ou_404(request.args.get("piece", ""))
+    pr = _produit_ou_404(request.args["produit"]) if request.args.get("produit") else None
+    p = pr or _piece_ou_404(request.args.get("piece", ""))
     categorie = request.args.get("categorie", "").strip()
-    deja = annonces.brouillon(c, p)
+    deja = produits_ebay.brouillon(c, pr) if pr else annonces.brouillon(c, p)
     deja_aspects = deja["aspects"] if categorie == (deja.get("categorie_id") or "") else {}
     memo = annonces.memoire(c, p["categorie_id"])
     memo_aspects = memo.get("aspects", {}) if memo.get("categorie_ebay_id") == categorie else {}
@@ -484,7 +698,10 @@ def api_ebay_aspects():
         if nom not in connus:
             definitions.append({"nom": nom, "obligatoire": False, "recommande": True, "liste_fermee": False,
                                 "multiple": False, "valeurs": []})
-    remplis = annonces.remplir_aspects(definitions, p, deja_aspects, memo_aspects)
+    if pr:
+        remplis = produits_ebay.remplir_aspects(definitions, pr, deja_aspects, memo_aspects)
+    else:
+        remplis = annonces.remplir_aspects(definitions, p, deja_aspects, memo_aspects)
     return jsonify({
         "ok": ok, "message": message, "aspects": remplis,
         "etats": [compte.ETAT_PAR_ID[i] for i in etats if i in compte.ETAT_PAR_ID],

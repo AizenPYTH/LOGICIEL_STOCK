@@ -1,17 +1,17 @@
 {% extends "base.html" %}
-{% from "macros.html" import tete, onglets_parametres %}
+{% from "macros.html" import tete, onglets_parametres with context %}
 {% block titre %}Téléphone Zebra{% endblock %}
-{% block fil %}<span class="muet">Paramètres</span><span class="muet">/</span><strong>Téléphone Zebra</strong>{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.parametres') }}">Paramètres</a><span class="sep">/</span><strong>Téléphone Zebra</strong>{% endblock %}
 {% block contenu %}
 {{ tete("Paramètres", "Imprimante d'étiquettes, téléphone Zebra, compte eBay et données.") }}
 {{ onglets_parametres('zebra') }}
 
-<div class="grille-2">
+<div class="grille g2">
   <div class="pile">
-    <section class="panneau">
-      <div class="panneau-tete"><h2>{{ icone('telephone') }}Connexion du Zebra</h2>
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('telephone') }}Connexion du Zebra</h2>
         <span class="statut-ligne"><i class="point {{ etat.zebra.classe }}" data-point="zebra"></i><span data-texte="zebra">{{ etat.zebra.texte }}</span></span></div>
-      <div class="panneau-corps">
+      <div class="carte-corps">
         <div class="acces-zebra">
           {% if qr_adresse %}<div class="qr-boite" aria-hidden="true">{{ qr_adresse|safe }}</div>{% endif %}
           <div style="min-width:0">
@@ -26,9 +26,9 @@
       </div>
     </section>
 
-    <section class="panneau">
-      <div class="panneau-tete"><h2>{{ icone('bouclier') }}Pare-feu Windows (une seule fois)</h2></div>
-      <div class="panneau-corps">
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('bouclier') }}Pare-feu Windows (une seule fois)</h2></div>
+      <div class="carte-corps">
         <p class="doux">Si le téléphone n'arrive pas à ouvrir la page, autorisez le port {{ port }}. Dans « Invite de commandes » lancée <strong style="color:var(--texte)">en administrateur</strong> :</p>
         {% set cmd = 'netsh advfirewall firewall add rule name="Logiciel Stock Zebra" dir=in action=allow protocol=TCP localport=' ~ port %}
         <div class="commande"><code>{{ cmd }}</code><button type="button" class="secondaire petit" data-copier="{{ cmd }}">{{ icone('copier') }}Copier</button></div>
@@ -38,9 +38,9 @@
   </div>
 
   <div class="pile">
-    <section class="panneau">
-      <div class="panneau-tete"><h2>{{ icone('scan') }}Réglage du scanner (DataWedge)</h2><span class="label">Comme EBAY MANAGER</span></div>
-      <div class="panneau-corps">
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('scan') }}Réglage du scanner (DataWedge)</h2><span class="label">Comme EBAY MANAGER</span></div>
+      <div class="carte-corps">
         <ol class="etapes">
           <li><span>Ouvrez <strong>DataWedge</strong> sur le Zebra. Si vous avez déjà le profil d'EBAY MANAGER associé à <strong>Chrome</strong>, il convient tel quel : passez à l'étape 6.</span></li>
           <li><span>Sinon, créez un profil <strong>Stock</strong> et associez-le à <span class="code">com.android.chrome</span> (toutes les activités).</span></li>
@@ -52,9 +52,9 @@
         <p class="aide" style="margin-top:14px">La page valide aussi seule après une courte pause (120 ms) si la touche Entrée n'est pas envoyée, et ignore un double scan du même code en moins de 0,8 s.</p>
       </div>
     </section>
-    <section class="panneau">
-      <div class="panneau-tete"><h2>{{ icone('wifi') }}Conseils</h2></div>
-      <div class="panneau-corps">
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('wifi') }}Conseils</h2></div>
+      <div class="carte-corps">
         <ul class="journal">
           <li><span class="quoi">Réservez une <strong>adresse IP fixe</strong> au PC dans la box (bail DHCP) : l'adresse du Zebra ne changera plus.</span></li>
           <li><span class="quoi">Le Zebra et le PC doivent être sur le <strong>même Wi-Fi</strong> (pas le réseau « invités »).</span></li>

@@ -1,63 +1,72 @@
 {% extends "base.html" %}
-{% from "macros.html" import tete, vide %}
-{% block titre %}Bacs{% endblock %}
-{% block fil %}<span class="muet">Parcours</span><span class="muet">/</span><strong>Bacs &amp; stock</strong>{% endblock %}
+{% from "macros.html" import tete, vide, badge, grade with context %}
+{% block titre %}Stock et rangement{% endblock %}
 {% block contenu %}
-{{ tete("Bacs et stock", "Les pièces d'une même catégorie partagent un bac. Quand un bac change de place, on met à jour son emplacement une seule fois : ses pièces suivent.", etape=5, surtitre="Rangement") }}
+{% call tete("Stock et rangement", "Bacs étiquetés par zone et emplacement. Ranger se fait au Zebra : scanner le bac, puis les pièces.") %}
+  <a class="bouton secondaire" href="{{ url_for('stock.scan') }}">{{ icone('scan') }}Page Zebra</a>
+{% endcall %}
 
-<div class="grille-2">
-  <section class="panneau">
-    <div class="panneau-tete"><h2>{{ icone('plus') }}Créer des bacs</h2><span class="label">BAC-CAT-nn</span></div>
-    <form method="post" class="panneau-corps">
-      <div class="ligne-form">
-        <div><label for="categorie_id" style="margin-top:0">Catégorie</label>
-          <select id="categorie_id" name="categorie_id">
-            {% for c in categories %}<option value="{{ c.id }}">{{ c.nom }} ({{ c.code }})</option>{% endfor %}
-            <option value="">Toutes catégories (bac mixte)</option>
-          </select></div>
-        <div class="etroit"><label for="nombre" style="margin-top:0">Nombre</label><input id="nombre" type="number" name="nombre" value="1" min="1" max="50"></div>
-      </div>
-      <label for="emplacement">Emplacement</label>
-      <input id="emplacement" type="text" name="emplacement" list="emplacements" placeholder="ex. Étagère A2">
-      <datalist id="emplacements">{% for e in emplacements %}<option value="{{ e }}">{% endfor %}</datalist>
-      <label class="case"><input type="checkbox" name="imprimer" value="1" checked> Imprimer les étiquettes des bacs</label>
-      <div class="actions"><button type="submit">{{ icone('plus') }}Créer</button></div>
-    </form>
-  </section>
-  <section class="panneau">
-    <div class="panneau-tete"><h2>{{ icone('telephone') }}Ranger avec le Zebra</h2></div>
-    <div class="panneau-corps">
-      <ol class="etapes">
-        <li><span>Ouvrez <a href="{{ url_for('stock.scan') }}">Scanner</a> sur le Zebra, mode <strong>Ranger</strong>.</span></li>
-        <li><span>Scannez l'étiquette du <strong>bac</strong>.</span></li>
-        <li><span>Scannez les pièces une à une en les déposant dans le bac.</span></li>
-      </ol>
-      <p class="aide" style="margin-top:14px">Pour déplacer un bac : mode « Déplacer un bac », scannez-le, choisissez le nouvel emplacement.</p>
-    </div>
-  </section>
-</div>
+<div class="grille g-principal">
+  <div class="pile">
+    {% if a_ranger %}
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('alerte') }}À ranger</h2><span class="badge attention">{{ a_ranger|length }}{{ '+' if a_ranger|length >= 200 }}</span></div>
+      <div class="tableau-conteneur"><table class="tableau compact">
+        <thead><tr><th>Pièce</th><th>Produit</th><th>Grade</th><th>Mac</th><th>Bac conseillé</th></tr></thead>
+        <tbody>
+        {% for p in a_ranger[:40] %}
+          {% set conseil = bacs|selectattr('categorie', 'equalto', p.categorie)|first %}
+          <tr><td><a class="code" href="{{ url_for('stock.piece', code=p.code) }}">{{ p.code }}</a></td>
+            <td class="sous">{{ p.groupe_libelle or p.categorie }}</td><td>{{ grade(p.grade) }}</td>
+            <td class="code">{{ p.mac_code }}</td>
+            <td>{% if conseil %}<a class="code" href="{{ url_for('stock.bac', code=conseil.code) }}">{{ conseil.code }}</a> <span class="doux">{{ conseil.emplacement or '' }}</span>{% else %}<span class="tres-doux">créer un bac {{ p.categorie }}</span>{% endif %}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      {% if a_ranger|length > 40 %}<div class="carte-pied"><a href="{{ url_for('stock.pieces', etat='a_ranger') }}">Voir les {{ a_ranger|length }} pièces à ranger {{ icone('fleche') }}</a></div>{% endif %}
+    </section>
+    {% endif %}
 
-<form action="{{ url_for('stock.etiquettes_imprimer') }}" method="post">
-  <input type="hidden" name="retour" value="{{ request.full_path }}">
-  <div class="section-titre"><h2>Bacs <span class="compte">{{ bacs|length }}</span></h2>
-    <div class="tete-actions"><button type="submit" class="secondaire">{{ icone('imprimante') }}Imprimer les étiquettes cochées</button></div></div>
-  {% if bacs %}
-  <div class="tableau-conteneur">
-  <table>
-    <thead><tr><th class="coche"><input type="checkbox" aria-label="Tout cocher" data-tout-cocher></th><th>Bac</th><th>Catégorie</th><th>Emplacement</th><th class="nombre">Pièces</th></tr></thead>
-    <tbody>
-    {% for b in bacs %}
-      <tr>
-        <td class="coche"><input type="checkbox" name="codes" value="{{ b.code }}" aria-label="{{ b.code }}"></td>
-        <td><a class="code" href="{{ url_for('stock.bac', code=b.code) }}">{{ b.code }}</a></td>
-        <td>{{ b.categorie or 'Toutes' }}</td>
-        <td>{% if b.emplacement %}{{ icone('lieu') }} {{ b.emplacement }}{% else %}<span class="muet">—</span>{% endif %}</td>
-        <td class="nombre"><a href="{{ url_for('stock.pieces', bac=b.code) }}">{{ b.nb_pieces }}</a></td>
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table>
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('bac') }}Bacs</h2><span class="doux petit">{{ bacs|length }}</span></div>
+      {% if bacs %}
+      <form method="post" action="{{ url_for('stock.etiquettes_imprimer') }}">
+      <input type="hidden" name="retour" value="{{ request.full_path }}">
+      <div class="tableau-conteneur"><table class="tableau">
+        <thead><tr><th class="case"><input type="checkbox" data-tout-cocher></th><th>Bac</th><th>Pièces de type</th><th>Zone</th><th>Emplacement</th><th class="droite">Pièces</th></tr></thead>
+        <tbody>
+        {% for b in bacs %}
+          <tr><td class="case"><input type="checkbox" name="codes" value="{{ b.code }}"></td>
+            <td><a class="code" href="{{ url_for('stock.bac', code=b.code) }}">{{ b.code }}</a></td>
+            <td>{{ b.categorie or 'Toutes pièces' }}</td>
+            <td>{{ b.zone or '—' }}</td><td>{{ b.emplacement or '—' }}</td>
+            <td class="droite nombre">{{ b.nb_pieces }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      <div class="carte-pied"><button type="submit" class="secondaire petit">{{ icone('imprimante') }}Imprimer les étiquettes cochées</button></div>
+      </form>
+      {% else %}
+      <div class="carte-corps">{{ vide("Aucun bac", "Créez vos bacs et imprimez leur étiquette.", "bac") }}</div>
+      {% endif %}
+    </section>
   </div>
-  {% else %}<div class="panneau">{{ vide("Aucun bac", "Créez un bac par catégorie de pièce.", "bac") }}</div>{% endif %}
-</form>
+
+  <form class="carte" method="post">
+    <div class="carte-tete"><h2>{{ icone('plus') }}Nouveaux bacs</h2></div>
+    <div class="carte-corps formulaire">
+      <label class="champ"><span>Type de pièce</span><select name="categorie_id"><option value="">Toutes pièces (bac mixte)</option>
+        {% for c in categories %}<option value="{{ c.id }}">{{ c.nom }}</option>{% endfor %}</select></label>
+      <div class="ligne-champs">
+        <label class="champ"><span>Zone</span><input type="text" name="zone" list="liste-zones" placeholder="Atelier, Réserve…"></label>
+        <label class="champ"><span>Emplacement</span><input type="text" name="emplacement" list="liste-emplacements" placeholder="Étagère A3"></label>
+      </div>
+      <datalist id="liste-zones">{% for z in zones %}<option value="{{ z }}">{% endfor %}</datalist>
+      <datalist id="liste-emplacements">{% for e in emplacements %}<option value="{{ e }}">{% endfor %}</datalist>
+      <label class="champ"><span>Nombre de bacs</span><input type="number" name="nombre" value="1" min="1" max="50"></label>
+      <label class="case-ligne"><input type="checkbox" name="imprimer" value="1" checked><span>Imprimer leurs étiquettes</span></label>
+    </div>
+    <div class="carte-pied"><button type="submit" class="primaire">{{ icone('plus') }}Créer</button></div>
+  </form>
+</div>
 {% endblock %}

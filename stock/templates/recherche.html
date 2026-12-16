@@ -1,38 +1,45 @@
 {% extends "base.html" %}
-{% from "macros.html" import badge, tete, vide %}
+{% from "macros.html" import badge, tete, vide with context %}
 {% block titre %}Recherche{% endblock %}
 {% block contenu %}
 {{ tete("Recherche", "Code, n° de série, modèle, fournisseur…") }}
-<form class="panneau" method="get">
-  <div class="panneau-corps ligne-form">
+<form class="carte" method="get">
+  <div class="carte-corps ligne-form" style="margin:0">
     <div style="flex:1 1 360px"><label for="q" style="margin-top:0">Rechercher</label><input id="q" type="search" name="q" value="{{ q }}" autofocus placeholder="Code, n° de série, modèle, fournisseur…"></div>
     <button type="submit">{{ icone('recherche') }}Chercher</button>
   </div>
 </form>
 
 {% if resultats %}
-  {% set total = resultats.lots|length + resultats.macs|length + resultats.pieces|length %}
-  {% if total == 0 %}<div class="panneau">{{ vide("Aucun résultat pour « " ~ q ~ " »", "Vérifiez le code scanné ou essayez un autre mot.", "recherche") }}</div>{% endif %}
+  {% set total = resultats.lots|length + resultats.macs|length + resultats.pieces|length + resultats.produits|length %}
+  {% if total == 0 %}<div class="carte">{{ vide("Aucun résultat pour « " ~ q ~ " »", "Vérifiez le code scanné ou essayez un autre mot.", "recherche") }}</div>{% endif %}
 
   {% if resultats.lots %}
   <div class="section-titre"><h2>Lots <span class="compte">{{ resultats.lots|length }}</span></h2></div>
-  <div class="tableau-conteneur"><table><tbody>
+  <div class="carte"><div class="tableau-conteneur"><table class="tableau"><tbody>
     {% for l in resultats.lots %}<tr><td><a class="code" href="{{ url_for('stock.lot', code=l.code) }}">{{ l.code }}</a></td><td>{{ l.fournisseur }}</td><td>{{ l.date_reception|date_fr }}</td></tr>{% endfor %}
-  </tbody></table></div>
+  </tbody></table></div></div>
+  {% endif %}
+
+  {% if resultats.produits %}
+  <div class="section-titre"><h2>Produits <span class="compte">{{ resultats.produits|length }}</span></h2></div>
+  <div class="carte"><div class="tableau-conteneur"><table class="tableau"><tbody>
+    {% for p in resultats.produits %}<tr><td><a class="code" href="{{ url_for('stock.produit', code=p.code) }}">{{ p.code }}</a></td><td>{{ p.libelle }}</td><td class="droite nombre">{{ p.nb }} dispo.</td></tr>{% endfor %}
+  </tbody></table></div></div>
   {% endif %}
 
   {% if resultats.macs %}
   <div class="section-titre"><h2>Mac <span class="compte">{{ resultats.macs|length }}</span></h2></div>
-  <div class="tableau-conteneur"><table><tbody>
-    {% for m in resultats.macs %}<tr><td><a class="code" href="{{ url_for('stock.mac', code=m.code) }}">{{ m.code }}</a></td><td class="code">{{ m.numero_serie or '—' }}</td><td>{{ m.modele or '' }}</td><td>{{ badge(m.statut, STATUTS_MAC) }}</td></tr>{% endfor %}
-  </tbody></table></div>
+  <div class="carte"><div class="tableau-conteneur"><table class="tableau"><tbody>
+    {% for m in resultats.macs %}<tr><td><a class="code" href="{{ url_for('stock.mac', code=m.code) }}">{{ m.code }}</a></td><td class="code">{{ m.numero_serie or '—' }}</td><td>{{ m.modele or m.reference or '' }}</td><td>{{ badge(m.statut, STATUTS_MAC) }}</td></tr>{% endfor %}
+  </tbody></table></div></div>
   {% endif %}
 
   {% if resultats.pieces %}
   <div class="section-titre"><h2>Pièces <span class="compte">{{ resultats.pieces|length }}</span></h2></div>
-  <div class="tableau-conteneur"><table><tbody>
+  <div class="carte"><div class="tableau-conteneur"><table class="tableau"><tbody>
     {% for p in resultats.pieces %}<tr><td><a class="code" href="{{ url_for('stock.piece', code=p.code) }}">{{ p.code }}</a></td><td>{{ p.categorie }}</td><td class="code">{{ p.mac_code }}</td><td>{{ p.bac_code or '' }} <span class="muet">{{ p.emplacement or '' }}</span></td><td>{{ badge(p.statut, STATUTS_PIECE) }}</td></tr>{% endfor %}
-  </tbody></table></div>
+  </tbody></table></div></div>
   {% endif %}
 {% endif %}
 {% endblock %}

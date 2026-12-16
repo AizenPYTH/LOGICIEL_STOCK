@@ -1,0 +1,47 @@
+{# Identification d'un Mac : référence -> année -> couleur / processeur, contrôlés par la base Apple.
+   Seules les couleurs et configurations qui existent pour le modèle sont proposées. #}
+{% set liste_ref = modeles.get(mac.reference or '', []) %}
+{% set choisi = (liste_ref|selectattr('id', 'equalto', mac.modele_id)|list or [none])[0] %}
+{% if not choisi and liste_ref|length == 1 %}{% set choisi = liste_ref[0] %}{% endif %}
+{% set couleurs_ok = choisi.couleurs if choisi else (liste_ref|map(attribute='couleurs')|sum(start=[])|unique|list) %}
+<div class="identification" data-identification>
+  <script type="application/json" data-modeles>{{ modeles|tojson }}</script>
+  <div class="ligne-champs">
+    <label class="champ"><span>Référence <small>(gravée sous le Mac)</small></span>
+      <input type="text" name="reference" value="{{ mac.reference or '' }}" list="liste-references" placeholder="A1466" maxlength="5" class="mono" data-champ="reference" autocomplete="off"></label>
+    <label class="champ"><span>Année / modèle</span>
+      <select name="modele_id" data-champ="modele">
+        <option value="">{{ 'Choisir…' if liste_ref else '—' }}</option>
+        {% for m in liste_ref %}<option value="{{ m.id }}" {{ 'selected' if choisi and choisi.id == m.id }}>{{ m.libelle }}</option>{% endfor %}
+      </select></label>
+    <label class="champ"><span>Couleur</span>
+      <select name="couleur" data-champ="couleur">
+        <option value="">Non précisée</option>
+        {% for c in couleurs_ok %}<option value="{{ c }}" {{ 'selected' if mac.couleur == c }}>{{ c }}</option>{% endfor %}
+        {% if mac.couleur and mac.couleur not in couleurs_ok %}<option value="{{ mac.couleur }}" selected>{{ mac.couleur }}</option>{% endif %}
+      </select></label>
+  </div>
+  <div class="ligne-champs">
+    <label class="champ"><span>Processeur</span>
+      <select name="processeur_id" data-champ="processeur">
+        <option value="">{{ 'Non renseigné' if choisi and choisi.processeurs else '—' }}</option>
+        {% if choisi %}{% for p in choisi.processeurs %}<option value="{{ p.id }}" {{ 'selected' if mac.processeur_id == p.id }}>{{ p.nom }}</option>{% endfor %}{% endif %}
+      </select></label>
+    <label class="champ"><span>Mémoire (Go)</span>
+      <input type="number" name="ram_go" value="{{ mac.ram_go or '' }}" min="1" max="256" list="liste-ram" data-champ="ram" placeholder="{{ (choisi.ram|join(' / ')) if choisi and choisi.ram else 'inconnue' }}"></label>
+    <label class="champ"><span>Stockage (Go)</span>
+      <input type="number" name="ssd_go" value="{{ mac.ssd_go or '' }}" min="1" max="8192" list="liste-ssd" data-champ="ssd" placeholder="{{ (choisi.ssd|join(' / ')) if choisi and choisi.ssd else 'inconnu' }}"></label>
+    <label class="champ"><span>Clavier</span>
+      <select name="clavier"><option value="">Non précisé</option>
+        {% for k in claviers %}<option {{ 'selected' if mac.clavier == k }}>{{ k }}</option>{% endfor %}</select></label>
+  </div>
+  <div class="ligne-champs">
+    <label class="champ"><span>N° de série</span><input type="text" name="numero_serie" value="{{ mac.numero_serie or '' }}" class="mono" maxlength="14"></label>
+    <label class="champ"><span>Cycles de batterie</span><input type="number" name="cycles_batterie" value="{{ mac.cycles_batterie if mac.cycles_batterie is not none else '' }}" min="0" max="5000"></label>
+  </div>
+  <p class="aide" data-aide-modele>{% if mac.reference and not liste_ref %}<span style="color:var(--danger)">Référence {{ mac.reference }} inconnue de la base Apple.</span>
+    {% elif choisi %}{{ choisi.libelle }}{% if choisi.ram_soudee %} · mémoire soudée{% endif %}{% if choisi.ssd_soude %} · SSD soudé{% endif %}{% endif %}</p>
+  <datalist id="liste-references">{% for r in references %}<option value="{{ r.reference }}">{{ r.famille }} {{ '%g'|format(r.pouces) if r.pouces }}" {{ r.debut }}{{ '–' ~ r.fin if r.fin != r.debut }}</option>{% endfor %}</datalist>
+  <datalist id="liste-ram">{% if choisi %}{% for v in choisi.ram %}<option value="{{ v }}">{% endfor %}{% endif %}</datalist>
+  <datalist id="liste-ssd">{% if choisi %}{% for v in choisi.ssd %}<option value="{{ v }}">{% endfor %}{% endif %}</datalist>
+</div>

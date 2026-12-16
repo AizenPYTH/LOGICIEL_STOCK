@@ -1,47 +1,100 @@
 {% extends "base.html" %}
-{% from "macros.html" import badge, tete, vide %}
-{% block titre %}{{ 'Diagnostic' if etape == 'diagnostic' else 'Démontage' }}{% endblock %}
-{% block fil %}<span class="muet">Parcours</span><span class="muet">/</span><strong>{{ 'Diagnostic' if etape == 'diagnostic' else 'Démontage' }}</strong>{% endblock %}
-{% block contenu %}
+{% from "macros.html" import tete, vide, badge, couleur with context %}
 {% set diag = etape == 'diagnostic' %}
+{% block titre %}{{ 'Diagnostics' if diag else 'Démontage' }}{% endblock %}
+{% block contenu %}
 {% if diag %}
-  {{ tete("Diagnostic", "Un humain teste ; le logiciel enregistre ses résultats. Scannez le numéro de série du Mac (ou son étiquette MAC-…) pour ouvrir sa fiche de test.", etape=2, surtitre="Diagnostic") }}
+  {% call tete("Diagnostics", "Mac allumé : chaque point est noté Fonctionnel, Défectueux, Absent ou Non testé. Le démontage reprend ces résultats.") %}{% endcall %}
 {% else %}
-  {{ tete("Démontage", "Choisissez uniquement les pièces récupérées pour la vente. Le résultat du diagnostic est recopié sur chaque pièce (« testé avant démontage »).", etape=3, surtitre="Démontage") }}
+  {% call tete("Démontage", "Démontez un Mac, puis appliquez les mêmes choix aux Mac identiques : les pièces défectueuses ne sont jamais retenues d'office.") %}{% endcall %}
 {% endif %}
 
-<form class="panneau" action="{{ url_for('stock.ouvrir_mac') }}" method="get">
-  <div class="panneau-corps ligne-form">
-    <input type="hidden" name="etape" value="{{ etape }}">
-    <div style="flex:1 1 360px">
-      <label for="code">Mac à ouvrir</label>
-      <input id="code" type="text" name="code" class="code" placeholder="Scanner le n° de série ou MAC-…" autofocus autocomplete="off" required style="height:40px;font-size:15px">
-    </div>
-    <button type="submit" class="grand">{{ icone('scan') }}Ouvrir</button>
-  </div>
+<form class="carte scan-entree" action="{{ url_for('stock.ouvrir_mac') }}" method="get">
+  {{ icone('scan') }}
+  <input type="hidden" name="etape" value="{{ etape }}">
+  <input type="search" name="code" placeholder="Scannez l'étiquette du Mac (MAC-012) ou son n° de série" autofocus autocomplete="off">
+  <button type="submit" class="primaire">Ouvrir</button>
 </form>
 
-<div class="section-titre"><h2>{{ 'Mac à diagnostiquer' if diag else 'Diagnostiqués, à démonter' }} <span class="compte">{{ macs|length }}</span></h2></div>
-{% if macs %}
-<div class="tableau-conteneur">
-<table>
-  <thead><tr><th>Mac</th><th>N° de série</th><th>Modèle</th><th>Lot</th>{% if not diag %}<th>Diagnostic</th>{% endif %}<th></th></tr></thead>
-  <tbody>
-  {% for m in macs %}
-    <tr>
-      <td><a class="code" href="{{ url_for('stock.mac', code=m.code) }}">{{ m.code }}</a></td>
-      <td class="code">{{ m.numero_serie or '—' }}</td>
-      <td>{{ m.modele or '—' }}</td>
-      <td><a class="code" href="{{ url_for('stock.lot', code=m.lot_code) }}">{{ m.lot_code }}</a><span class="sous">{{ m.fournisseur }}</span></td>
-      {% if not diag %}<td>{{ badge(m.diagnostic, RESULTATS) }}</td>{% endif %}
-      <td class="actions-ligne">
-        {% if diag %}<a class="bouton petit" href="{{ url_for('stock.mac_diagnostic', code=m.code) }}">{{ icone('diagnostic') }}Tester</a>
-        {% else %}<a class="bouton petit" href="{{ url_for('stock.mac_demontage', code=m.code) }}">{{ icone('cle') }}Démonter</a>{% endif %}
-      </td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
+{% if not diag and configurations %}
+<section class="carte" style="margin-top:18px">
+  <div class="carte-tete"><h2>{{ icone('couches') }}Mac identiques à démonter ensemble</h2>
+    <span class="doux petit">Démontez le premier, puis « Appliquer à N autres Mac ».</span></div>
+  <div class="configs">
+    {% for groupe in configurations[:8] %}
+      {% set m = groupe[0] %}
+      <div class="config">
+        <div><strong>{{ m.modele or m.reference or 'Modèle à identifier' }}</strong>
+          <div class="sous">{{ m.processeur_nom or 'processeur ?' }}{% if m.ram_go %} · {{ m.ram_go }} Go{% endif %}{% if m.ssd_go %} · {{ m.ssd_go }} Go{% endif %}</div></div>
+        <span class="config-nombre">{{ groupe|length }}</span>
+        <a class="bouton petit {{ 'primaire' if loop.first }}" href="{{ url_for('stock.mac_demontage', code=m.code) }}">Démonter {{ m.code }}</a>
+      </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<div class="grille g-principal" style="margin-top:18px">
+  <section class="carte">
+    <div class="carte-tete"><h2>{{ icone('diagnostic' if diag else 'cle') }}{{ 'À diagnostiquer' if diag else 'Diagnostiqués, à démonter' }}</h2><span class="doux petit">{{ macs|length }}</span></div>
+    {% if macs %}
+    <div class="tableau-conteneur"><table class="tableau">
+      <thead><tr><th>Mac</th><th>Modèle</th><th>Couleur</th><th>N° de série</th><th>Palette</th>{% if not diag %}<th>Diagnostic</th>{% endif %}<th></th></tr></thead>
+      <tbody>
+      {% for m in macs %}
+        <tr>
+          <td><a class="code" href="{{ url_for('stock.mac', code=m.code) }}">{{ m.code }}</a></td>
+          <td class="titre-ligne">{% if m.modele or m.reference %}{{ m.modele or m.reference }}{% else %}<span class="inconnu">à identifier</span>{% endif %}</td>
+          <td>{{ couleur(m.couleur) }}</td>
+          <td class="mono">{{ m.numero_serie or '—' }}</td>
+          <td><a class="code" href="{{ url_for('stock.lot', code=m.lot_code) }}">{{ m.lot_code }}</a></td>
+          {% if not diag %}<td>{% if m.nb_defauts %}<span class="badge defectueux" title="{{ m.defauts }}">{{ m.defauts }}</span>{% else %}{{ badge(m.diagnostic, RESULTATS) }}{% endif %}</td>{% endif %}
+          <td class="droite"><a class="bouton petit" href="{{ url_for('stock.mac_diagnostic' if diag else 'stock.mac_demontage', code=m.code) }}">{{ 'Diagnostiquer' if diag else 'Démonter' }}</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}
+    <div class="carte-corps">{{ vide("Rien en attente", "Aucun Mac n'attend le diagnostic." if diag else "Aucun Mac diagnostiqué n'attend le démontage.", "coche") }}</div>
+    {% endif %}
+  </section>
+
+  <div class="pile">
+    {% if not diag %}
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('etoile') }}Gabarits de démontage</h2></div>
+      {% if gabarits %}
+      <div class="tableau-conteneur"><table class="tableau compact"><tbody>
+        {% for g in gabarits %}
+        <tr><td><strong>{{ g.nom }}</strong><div class="sous">{{ g.reference or 'toutes références' }}{{ ' · depuis ' ~ g.mac_source if g.mac_source }}</div></td>
+          <td class="droite" style="white-space:nowrap">
+            <a class="bouton petit" href="{{ url_for('stock.demontage_masse', gabarit=g.id) }}">Appliquer</a>
+            <form class="en-ligne" method="post" action="{{ url_for('stock.gabarit_supprimer', gid=g.id) }}" onsubmit="return confirm('Supprimer ce gabarit ?')">
+              <input type="hidden" name="retour" value="{{ request.full_path }}"><button type="submit" class="discret petit" title="Supprimer">{{ icone('corbeille') }}</button></form>
+          </td></tr>
+        {% endfor %}
+      </tbody></table></div>
+      {% else %}
+      <div class="carte-corps"><p class="doux">Au démontage d'un Mac, donnez un nom au gabarit (ex. « A1466 complet ») pour réutiliser ces choix.</p></div>
+      {% endif %}
+    </section>
+    {% if a_diagnostiquer %}
+    <div class="encart info">{{ icone('info') }}<div><strong>{{ a_diagnostiquer|length }} Mac pas encore diagnostiqué{{ 's' if a_diagnostiquer|length > 1 }}.</strong>
+      Ils peuvent être démontés quand même (pièces « non testées »), mais le diagnostic évite de vendre une pièce défectueuse.</div></div>
+    {% endif %}
+    {% endif %}
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('historique') }}{{ 'Derniers diagnostics' if diag else 'Derniers démontés' }}</h2></div>
+      {% if faits %}
+      <div class="tableau-conteneur"><table class="tableau compact"><tbody>
+        {% for m in faits %}
+        <tr><td><a class="code" href="{{ url_for('stock.mac', code=m.code) }}">{{ m.code }}</a></td><td>{{ m.modele or m.reference or '' }}</td>
+          <td class="droite">{% if diag %}{% if m.nb_defauts %}<span class="badge defectueux">{{ m.nb_defauts }} défaut{{ 's' if m.nb_defauts > 1 }}</span>{% else %}{{ badge(m.diagnostic, RESULTATS) }}{% endif %}
+            {% else %}<span class="nombre">{{ m.nb_vente }}</span> <span class="doux">à vendre</span>{% endif %}</td></tr>
+        {% endfor %}
+      </tbody></table></div>
+      {% else %}<div class="carte-corps"><p class="doux">Rien pour l'instant.</p></div>{% endif %}
+    </section>
+  </div>
 </div>
-{% else %}<div class="panneau">{{ vide("Rien en attente", "Tout est à jour pour cette étape.", "valider") }}</div>{% endif %}
 {% endblock %}

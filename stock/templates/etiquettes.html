@@ -9,25 +9,26 @@
     * { box-sizing: border-box; }
     @font-face { font-family: "Instrument Sans"; font-weight: 400 700; font-display: swap;
       src: url("{{ url_for('static', filename='polices/instrument-sans-latin.woff2') }}") format("woff2"); }
-    body { margin: 0; font-family: "Arial Narrow", Arial, "Helvetica Neue", sans-serif; color: #000; background: #0a0b0d; }
+    body { margin: 0; font-family: "Arial Narrow", Arial, "Helvetica Neue", sans-serif; color: #000; background: #eef0f3; }
     .barre {
-      position: sticky; top: 0; z-index: 2; background: rgba(16, 18, 24, .92); backdrop-filter: blur(10px);
-      border-bottom: 1px solid #232833; color: #eceef2; padding: 10px 18px; display: flex; gap: 10px;
+      position: sticky; top: 0; z-index: 2; background: rgba(255, 255, 255, .94); backdrop-filter: blur(10px);
+      border-bottom: 1px solid #e4e7ec; color: #14171c; padding: 10px 18px; display: flex; gap: 10px;
       align-items: center; flex-wrap: wrap; font-family: "Instrument Sans", "Segoe UI", system-ui, sans-serif; font-size: 13px;
     }
     .barre button, .barre a {
-      display: inline-flex; align-items: center; height: 32px; padding: 0 14px; border-radius: 4px; font: inherit;
-      font-weight: 600; cursor: pointer; text-decoration: none; border: 1px solid #232833; background: #161922; color: #eceef2;
+      display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border-radius: 8px; font: inherit;
+      font-weight: 600; cursor: pointer; text-decoration: none; border: 1px solid #d0d5dd; background: #fff; color: #14171c;
     }
-    .barre button { background: #d4940a; border-color: #d4940a; color: #120d02; }
-    .barre button:hover { background: #e8ad2e; }
-    .barre a:hover { border-color: #2f3644; }
-    .barre .aide { font-size: 12px; color: #9aa3b5; }
+    .barre button.primaire { background: #3e63dd; border-color: #3e63dd; color: #fff; }
+    .barre button.primaire:hover { background: #3351b8; }
+    .barre a:hover, .barre button:hover { border-color: #98a2b3; }
+    .barre .aide { font-size: 12px; color: #667085; }
+    .barre form { margin: 0; }
     .planche { display: flex; flex-wrap: wrap; gap: 6mm; padding: 8mm; }
     .etiquette {
       position: relative; overflow: hidden; background: #fff;
       width: {{ format.largeur_mm }}mm; height: {{ format.hauteur_mm }}mm;
-      outline: 1px solid #232833; border-radius: 1mm;
+      outline: 1px solid #d0d5dd; border-radius: 1mm; box-shadow: 0 1px 3px rgba(16,24,40,.08);
     }
     .etiquette > * { position: absolute; }
     .etiquette svg { display: block; width: 100%; height: 100%; }
@@ -47,7 +48,13 @@
 </head>
 <body>
   <div class="barre">
-    <button type="button" onclick="window.print()">Imprimer ({{ plans|length }})</button>
+    <button type="button" class="primaire" onclick="window.print()">Imprimer ({{ plans|length }})</button>
+    {% if ids_file %}
+    <form method="post" action="{{ url_for('stock.impressions') }}">
+      <input type="hidden" name="action" value="confirmer_navigateur"><input type="hidden" name="ids" value="{{ ids_file }}">
+      <button type="submit">Elles sont sorties : les noter imprimées</button>
+    </form>
+    {% endif %}
     {% if retour %}<a href="{{ retour }}">Retour</a>{% endif %}
     <span class="aide">Format {{ format.largeur_mm }} × {{ format.hauteur_mm }} mm — dans la fenêtre d'impression, choisissez l'imprimante d'étiquettes, marges « aucune », échelle 100 %.</span>
   </div>

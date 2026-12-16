@@ -1,18 +1,18 @@
 {% extends "base.html" %}
-{% from "macros.html" import tete, vide %}
+{% from "macros.html" import tete, vide with context %}
 {% block titre %}Historique{% endblock %}
 {% block contenu %}
 {{ tete("Historique", "Qui a fait quoi, et quand. " ~ ("Filtré sur " ~ objet if objet else "500 derniers événements.")) }}
-<form class="panneau" method="get">
-  <div class="panneau-corps ligne-form">
+<form class="carte" method="get">
+  <div class="carte-corps ligne-form" style="margin:0">
     <div><label for="objet" style="margin-top:0">Code</label><input id="objet" type="text" name="objet" value="{{ objet or '' }}" placeholder="P-000125, BAC-ECR-01…" class="code"></div>
     <button type="submit" class="secondaire">{{ icone('recherche') }}Filtrer</button>
     {% if objet %}<a class="bouton discret" href="{{ url_for('stock.historique') }}">Tout afficher</a>{% endif %}
   </div>
 </form>
 {% if lignes %}
-<div class="tableau-conteneur">
-<table>
+<div class="carte" style="margin-top:16px"><div class="tableau-conteneur">
+<table class="tableau">
   <thead><tr><th>Date</th><th>Opérateur</th><th>Code</th><th>Action</th><th>Détails</th></tr></thead>
   <tbody>
   {% for h in lignes %}
@@ -26,6 +26,6 @@
   {% endfor %}
   </tbody>
 </table>
-</div>
-{% else %}<div class="panneau">{{ vide("Aucun événement", "", "historique") }}</div>{% endif %}
+</div></div>
+{% else %}<div class="carte">{{ vide("Aucun événement", "", "historique") }}</div>{% endif %}
 {% endblock %}

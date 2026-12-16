@@ -1,0 +1,648 @@
+"""Annonces eBay des produits : une annonce par groupe de pièces identiques, avec une quantité.
+
+- SKU eBay = code du produit (PR-00012) ; quantité publiée = pièces disponibles du groupe.
+- Chaque pièce physique garde son QR code. À la vente, le logiciel réserve les pièces du
+  groupe (d'abord celles qui sont rangées, la plus ancienne en premier) ; au moment de
+  préparer le colis, le Zebra confirme la pièce qui part réellement (une pièce identique
+  peut remplacer celle qui était réservée).
+- Titre, état, description et caractéristiques sont construits uniquement à partir des
+  informations enregistrées : rien n'est inventé, une valeur inconnue reste vide.
+"""
+
+from __future__ import annotations
+
+import html
+import json
+import logging
+import re
+import threading
+import time
+from pathlib import Path
+
+from .. import db, photos, produits, services
+from ..services import ErreurMetier, journaliser, maintenant
+from . import api, compte
+from .annonces import (CATEGORIE_EBAY_AUTRES, CATEGORIES_EBAY_PAR_DEFAUT, DEPENDANTES_DU_MAC, TYPE_PAR_CATEGORIE,
+                       _norm, _prix, lire_aspects_formulaire, memoire, reglages_manquants, url_annonce)
+from .client import ErreurEbay
+
+journal = logging.getLogger(__name__)
+
+CODE_PRODUIT = re.compile(r"^PR-\d{4,}$", re.I)
+MAX_LOT = 150                       # annonces préparées ou publiées en une fois
+
+# Catégories des ensembles (absentes de la version 1)
+CATEGORIES_ENSEMBLES = {
+    "TC": ("31568", "Claviers de portable"),
+}
+
+TEXTES_GRADE = {
+    "A": "Grade A : très bon état, traces d'usage très légères ou invisibles. Testée fonctionnelle.",
+    "B": "Grade B : bon état, légères traces d'usage visibles (micro-rayures). Testée fonctionnelle.",
+    "C": "Grade C : état d'usage, rayures ou marques visibles. Testée fonctionnelle.",
+    "HS": "HS : vendue pour pièces détachées, ne fonctionne pas ou partiellement. Aucune garantie de fonctionnement.",
+}
+
+
+def _attrs(pr) -> dict:
+    try:
+        return json.loads(pr["attributs"] or "{}")
+    except (TypeError, ValueError):
+        return {}
+
+
+def annonce_du_produit(conn, produit_id: int):
+    return conn.execute("SELECT * FROM annonces WHERE produit_id = ?", (produit_id,)).fetchone()
+
+
+def produit_pour(conn, sku: str | None, item_id: str | None = None):
+    """Le produit vendu par une annonce : SKU PR-… ou n° d'annonce publiée par ce logiciel."""
+    if sku and CODE_PRODUIT.match(sku.strip()):
+        pr = produits.produit_par_code(conn, sku.strip().upper())
+        if pr:
+            return pr
+    if item_id:
+        ligne = conn.execute("SELECT produit_id FROM annonces WHERE annonce_id = ? AND produit_id IS NOT NULL LIMIT 1",
+                             (item_id,)).fetchone()
+        if ligne:
+            return produits.produit_par_id(conn, ligne["produit_id"])
+    return None
+
+
+# --------------------------------------------------------------------------
+# Pré-remplissage (uniquement des données enregistrées)
+# --------------------------------------------------------------------------
+
+def modele_compatible(pr) -> str:
+    a = _attrs(pr)
+    morceaux = ["Apple", a.get("famille"), f'{a["pouces"]:g}"' if a.get("pouces") else None, pr["reference"]]
+    if a.get("annee"):
+        morceaux.append(str(a["annee"]))
+    return " ".join(str(m) for m in morceaux if m) if (a.get("famille") or pr["reference"]) else ""
+
+
+def valeur_auto(nom: str, pr, obligatoire: bool = False) -> str:
+    """Valeur d'une caractéristique eBay déduite des informations enregistrées, sinon « »."""
+    n = _norm(nom)
+    a = _attrs(pr)
+    code = pr["categorie_code"]
+    if n == "marque":
+        return "Apple"
+    if n == "marque compatible":
+        return "Pour Apple"
+    if n == "gamme de produits compatible":
+        return f"Pour Apple {a['famille']}" if a.get("famille") else ""
+    if n in ("modele compatible", "modele"):
+        return modele_compatible(pr)
+    if n == "type":
+        return TYPE_PAR_CATEGORIE.get(code) or pr["nom_titre"] or pr["categorie"]
+    if (n.startswith("taille d'ecran") or n == "taille de l'ecran") and a.get("pouces"):
+        return f'{a["pouces"]:g}"'.replace(".", ",")
+    if n == "couleur" and pr["couleur"]:
+        return pr["couleur"]
+    if n.startswith("capacite"):
+        if code == "SSD" and a.get("ssd"):
+            return f"{a['ssd']} Go"
+        if code == "RAM" and a.get("ram"):
+            return f"{a['ram']} Go"
+        return ""
+    if code == "CM":
+        if n in ("processeur", "modele du processeur", "type de processeur") and a.get("processeur_nom"):
+            return a["processeur_nom"]
+        if n in ("taille de la memoire ram", "capacite de la ram", "memoire ram", "ram") and a.get("ram"):
+            return f"{a['ram']} Go"
+    if n in ("annee de sortie", "annee de fabrication") and a.get("annee"):
+        return str(a["annee"])
+    if n in ("disposition du clavier", "langue du clavier", "disposition des touches") and a.get("clavier"):
+        return a["clavier"]
+    if n in ("ean", "upc"):
+        return "Non applicable"
+    if n in ("numero de piece fabricant", "mpn") and obligatoire:
+        return pr["code"]
+    return ""
+
+
+ASPECTS_DE_BASE = ["Marque", "Type", "Marque compatible", "Gamme de produits compatible", "Modèle compatible"]
+
+
+def aspects_initiaux(pr, memo_aspects: dict) -> dict:
+    """Caractéristiques d'un brouillon créé en masse (sans interroger eBay)."""
+    aspects: dict[str, list[str]] = {}
+    for nom, valeur in (memo_aspects or {}).items():
+        if _norm(nom) in DEPENDANTES_DU_MAC:
+            continue
+        auto = valeur_auto(nom, pr)
+        if auto:
+            aspects[nom] = [auto]
+        elif valeur:
+            aspects[nom] = valeur if isinstance(valeur, list) else [valeur]
+    for nom in ASPECTS_DE_BASE + ["Couleur"]:
+        if nom not in aspects:
+            v = valeur_auto(nom, pr)
+            if v:
+                aspects[nom] = [v]
+    return aspects
+
+
+def remplir_aspects(definitions: list[dict], pr, deja: dict, memo: dict) -> list[dict]:
+    resultat = []
+    for d in definitions:
+        nom = d["nom"]
+        valeur = deja.get(nom)
+        if valeur is None:
+            valeur = valeur_auto(nom, pr, d.get("obligatoire", False)) or None
+        if valeur is None and _norm(nom) not in DEPENDANTES_DU_MAC:
+            valeur = memo.get(nom)
+        if isinstance(valeur, list):
+            valeur = " ; ".join(valeur)
+        resultat.append({**d, "valeur": valeur or ""})
+    return resultat
+
+
+def texte_grade(conn, grade: str | None) -> str:
+    p = services.parametres(conn)
+    return (p.get(f"texte_grade_{grade}") or TEXTES_GRADE.get(grade or "", "")).strip()
+
+
+def description_auto(conn, pr, titre: str, pied: str = "", provenance_photos: str = "") -> str:
+    """Description HTML : caractéristiques enregistrées, grade, origine, contenu, photos."""
+    def e(texte):
+        return html.escape(str(texte), quote=False)
+
+    lignes = [f"  <li><b>{e(nom)} :</b> {e(valeur)}</li>" for nom, valeur in produits.caracteristiques(conn, pr)]
+    modele = modele_compatible(pr)
+    morceaux = [
+        '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#222">',
+        f'<h2 style="font-size:18px">{e(titre)}</h2>',
+    ]
+    if pr["origine"] == "apple":
+        morceaux.append("<p>Pièce d'origine Apple, démontée dans notre atelier.</p>")
+    else:
+        morceaux.append("<p>Pièce démontée dans notre atelier.</p>")
+    if modele:
+        morceaux.append(f"<p>Compatible : <b>{e(modele)}</b>. Vérifiez la référence (A1xxx) gravée sous votre Mac.</p>")
+    morceaux += ["<ul>", *lignes, "</ul>"]
+    grade = texte_grade(conn, pr["grade"])
+    if grade:
+        morceaux.append(f"<p>{e(grade)}</p>")
+    if provenance_photos == "piece" or (provenance_photos and pr["cle"].startswith("UNIQUE|")):
+        morceaux.append("<p>Les photos montrent la pièce exacte que vous recevrez.</p>")
+    elif provenance_photos:
+        morceaux.append("<p>Photos représentatives : vous recevrez une pièce de même référence, même couleur et même grade.</p>")
+    if pied:
+        morceaux.append(f"<p>{e(pied)}</p>")
+    morceaux.append("</div>")
+    return "\n".join(morceaux)
+
+
+def categorie_par_defaut(pr) -> tuple[str, str]:
+    code = pr["categorie_code"]
+    return CATEGORIES_EBAY_PAR_DEFAUT.get(code) or CATEGORIES_ENSEMBLES.get(code) or CATEGORIE_EBAY_AUTRES
+
+
+def prix_deja_utilise(conn, pr) -> str | None:
+    """Prix d'une annonce précédente du même type de pièce, même modèle, même grade."""
+    ligne = conn.execute(
+        "SELECT COALESCE(a.prix, x.prix) AS prix FROM produits x JOIN groupes g ON g.id = x.groupe_id"
+        " LEFT JOIN annonces a ON a.produit_id = x.id"
+        " WHERE g.categorie_id = ? AND COALESCE(g.reference, '') = COALESCE(?, '') AND COALESCE(g.grade, '') = COALESCE(?, '')"
+        " AND x.id <> ? AND COALESCE(a.prix, x.prix, '') <> '' ORDER BY COALESCE(a.maj_le, x.maj_le) DESC LIMIT 1",
+        (pr["categorie_id"], pr["reference"], pr["grade"], pr["id"])).fetchone()
+    return ligne["prix"] if ligne else None
+
+
+def _depuis_ligne(ligne) -> dict:
+    try:
+        aspects = json.loads(ligne["aspects"] or "{}")
+    except ValueError:
+        aspects = {}
+    return {
+        "titre": ligne["titre"] or "", "description": ligne["description"] or "", "prix": ligne["prix"] or "",
+        "etat": ligne["etat"], "categorie_id": ligne["categorie_ebay_id"] or "",
+        "categorie_nom": ligne["categorie_ebay_nom"] or "", "aspects": aspects, "statut": ligne["statut"],
+        "erreur": ligne["erreur"], "annonce_id": ligne["annonce_id"], "offre_id": ligne["offre_id"],
+        "publie_le": ligne["publie_le"], "quantite": ligne["quantite"], "maj_le": ligne["maj_le"],
+    }
+
+
+def brouillon(conn, pr) -> dict:
+    """L'annonce enregistrée du produit, sinon un brouillon entièrement pré-rempli."""
+    existante = annonce_du_produit(conn, pr["id"])
+    memo = memoire(conn, pr["categorie_id"])
+    if existante:
+        return {**_depuis_ligne(existante), "memoire": memo}
+    r = compte.reglages(conn)
+    p = services.parametres(conn)
+    titre = produits.titre_ebay(conn, pr, p.get("titre_couleur_langue", "en"))
+    _, provenance = photos.pour_produit(conn, pr)
+    defaut = categorie_par_defaut(pr)
+    return {
+        "titre": titre,
+        "description": description_auto(conn, pr, titre, r.get("ebay_pied_description", ""), provenance),
+        "prix": pr["prix"] or prix_deja_utilise(conn, pr) or "",
+        "etat": produits.condition_ebay(conn, pr["grade"]),
+        "categorie_id": memo.get("categorie_ebay_id") or defaut[0],
+        "categorie_nom": memo.get("categorie_ebay_nom") or defaut[1],
+        "aspects": aspects_initiaux(pr, memo.get("aspects", {})), "memoire": memo,
+        "statut": None, "erreur": None, "annonce_id": None, "offre_id": None, "publie_le": None,
+        "quantite": None, "maj_le": None,
+    }
+
+
+def problemes(a: dict, pr, nb_photos: int) -> list[str]:
+    """Ce qui empêche la publication, vérifiable sans eBay (affiché dans la revue)."""
+    manque = []
+    if not a.get("titre"):
+        manque.append("titre")
+    elif len(a["titre"]) > 80:
+        manque.append(f"titre trop long ({len(a['titre'])})")
+    if not a.get("prix"):
+        manque.append("prix")
+    if not a.get("categorie_id"):
+        manque.append("catégorie")
+    if not a.get("etat"):
+        manque.append("état")
+    if nb_photos == 0:
+        manque.append("photo")
+    if not pr["disponibles"]:
+        manque.append("aucune pièce disponible")
+    if "ORIGINAL" in (a.get("titre") or "").upper().split() and pr["origine"] != "apple":
+        manque.append("« ORIGINAL » sans origine Apple confirmée")
+    return manque
+
+
+def enregistrer(conn, operateur, pr, donnees: dict) -> None:
+    titre = (donnees.get("titre") or "").strip()
+    if len(titre) > 80:
+        raise ErreurMetier(f"{pr['code']} : titre trop long ({len(titre)} caractères, 80 au maximum).")
+    if "ORIGINAL" in titre.upper().split() and pr["origine"] != "apple":
+        raise ErreurMetier(f"{pr['code']} : « ORIGINAL » n'est autorisé que si l'origine Apple est confirmée"
+                           " (fiche de la pièce → Origine).")
+    categorie_id = (donnees.get("categorie_id") or "").strip()
+    if categorie_id and not categorie_id.isdigit():
+        raise ErreurMetier("Numéro de catégorie eBay invalide.")
+    aspects = donnees.get("aspects")
+    existante = annonce_du_produit(conn, pr["id"])
+    if aspects is None:
+        aspects = json.loads(existante["aspects"] or "{}") if existante else {}
+    prix = _prix(donnees.get("prix"))
+    valeurs = (
+        titre, donnees.get("description") or "", prix, donnees.get("etat") or None, categorie_id or None,
+        (donnees.get("categorie_nom") or "").strip() or None, json.dumps(aspects, ensure_ascii=False), maintenant(),
+    )
+    if existante:
+        conn.execute(
+            "UPDATE annonces SET titre = ?, description = ?, prix = ?, etat = ?, categorie_ebay_id = ?,"
+            " categorie_ebay_nom = ?, aspects = ?, maj_le = ?,"
+            " statut = CASE WHEN statut = 'erreur' THEN 'brouillon' ELSE statut END WHERE produit_id = ?",
+            (*valeurs, pr["id"]))
+    else:
+        conn.execute(
+            "INSERT INTO annonces (titre, description, prix, etat, categorie_ebay_id, categorie_ebay_nom, aspects,"
+            " maj_le, produit_id, cree_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (*valeurs, pr["id"], maintenant()))
+        journaliser(conn, operateur, pr["code"], "Annonce eBay préparée", titre)
+    if prix:
+        conn.execute("UPDATE produits SET prix = ?, maj_le = ? WHERE id = ?", (prix, maintenant(), pr["id"]))
+    if categorie_id:
+        conn.execute(
+            "INSERT INTO ebay_memoire (categorie_id, categorie_ebay_id, categorie_ebay_nom, aspects, maj_le)"
+            " VALUES (?, ?, ?, ?, ?) ON CONFLICT(categorie_id) DO UPDATE SET categorie_ebay_id = excluded.categorie_ebay_id,"
+            " categorie_ebay_nom = excluded.categorie_ebay_nom, aspects = excluded.aspects, maj_le = excluded.maj_le",
+            (pr["categorie_id"], categorie_id, valeurs[5], json.dumps(
+                {k: v for k, v in aspects.items() if _norm(k) not in DEPENDANTES_DU_MAC}, ensure_ascii=False),
+             maintenant()))
+
+
+def preparer(conn, operateur, codes: list[str]) -> dict:
+    """Crée en une fois les brouillons des produits cochés (ceux qui en ont déjà un sont gardés)."""
+    resultat = {"crees": [], "existants": [], "ignores": []}
+    for code in codes[:MAX_LOT]:
+        pr = produits.produit_par_code(conn, code)
+        if not pr:
+            resultat["ignores"].append(f"{code} : produit introuvable")
+            continue
+        if not pr["disponibles"] and not pr["annonce_id_local"]:
+            resultat["ignores"].append(f"{code} : aucune pièce disponible")
+            continue
+        if annonce_du_produit(conn, pr["id"]):
+            resultat["existants"].append(pr["code"])
+            continue
+        a = brouillon(conn, pr)
+        enregistrer(conn, operateur, pr, a)
+        resultat["crees"].append(pr["code"])
+    return resultat
+
+
+# --------------------------------------------------------------------------
+# Publication
+# --------------------------------------------------------------------------
+
+def _photos_ebay(conn, env, jeton, liste, dossier_photos: Path) -> list[str]:
+    urls = []
+    for ph in liste[:24]:
+        if ph["url_ebay"]:
+            urls.append(ph["url_ebay"])
+            continue
+        chemin = dossier_photos / ph["fichier"]
+        if not chemin.is_file():
+            raise ErreurMetier(f"Photo introuvable sur le disque : {ph['fichier']}.")
+        url = api.televerser_photo(env, jeton, chemin.read_bytes(), ph["fichier"])
+        # Même fichier utilisé ailleurs (photothèque, autre produit) : une seule mise en ligne.
+        conn.execute("UPDATE photos SET url_ebay = ? WHERE fichier = ?", (url, ph["fichier"]))
+        conn.commit()
+        urls.append(url)
+    return urls
+
+
+def publier(conn, operateur, pr, dossier_photos: Path) -> dict:
+    """Publie (ou met à jour) l'annonce du produit avec la quantité disponible."""
+    r = compte.reglages(conn)
+    ligne = annonce_du_produit(conn, pr["id"])
+    if not ligne:
+        raise ErreurMetier(f"{pr['code']} : préparez d'abord l'annonce.")
+    a = _depuis_ligne(ligne)
+    a.update(sku=pr["code"], categorie_id=ligne["categorie_ebay_id"], quantite=pr["disponibles"])
+    liste, _ = photos.pour_produit(conn, pr)
+    manque = problemes(a, pr, len(liste)) + reglages_manquants(r)
+    if manque:
+        raise ErreurMetier(f"{pr['code']} : il manque " + ", ".join(manque) + ".")
+    env = r["ebay_environnement"]
+    try:
+        jeton = compte.jeton_utilisateur(conn)
+        definitions = api.aspects(env, compte.jeton_application(conn), a["categorie_id"])
+        # Caractéristiques obligatoires vides : on complète avec les données enregistrées, jamais au hasard.
+        for d in definitions:
+            if d["obligatoire"] and not a["aspects"].get(d["nom"]):
+                v = valeur_auto(d["nom"], pr, True)
+                if v:
+                    a["aspects"][d["nom"]] = [v]
+        vides = [d["nom"] for d in definitions if d["obligatoire"] and not a["aspects"].get(d["nom"])]
+        if vides:
+            raise ErreurMetier(f"{pr['code']} : caractéristiques obligatoires à remplir : " + ", ".join(vides) + ".")
+        a["photos"] = _photos_ebay(conn, env, jeton, liste, dossier_photos)
+        resultat = api.publier(env, jeton, a, r)
+    except (ErreurEbay, ErreurMetier) as exc:
+        conn.rollback()
+        conn.execute("UPDATE annonces SET statut = CASE WHEN statut = 'publiee' THEN statut ELSE 'erreur' END,"
+                     " erreur = ?, maj_le = ? WHERE produit_id = ?", (str(exc), maintenant(), pr["id"]))
+        journaliser(conn, operateur, pr["code"], "Publication eBay refusée", str(exc)[:300])
+        conn.commit()
+        raise
+    conn.execute(
+        "UPDATE annonces SET statut = 'publiee', erreur = NULL, offre_id = ?, annonce_id = ?, quantite = ?,"
+        " aspects = ?, publie_le = COALESCE(publie_le, ?), maj_le = ? WHERE produit_id = ?",
+        (resultat["offre_id"], resultat["annonce_id"], a["quantite"], json.dumps(a["aspects"], ensure_ascii=False),
+         maintenant(), maintenant(), pr["id"]))
+    journaliser(conn, operateur, pr["code"], "Annonce eBay mise à jour" if resultat["deja"] else "Mise en vente eBay",
+                f"annonce {resultat['annonce_id']} — {a['quantite']} pièce(s) à {float(a['prix']):.2f} €".replace(".", ",", 1))
+    from . import synchro
+    synchro.enregistrer_annonce(conn, {
+        "item_id": resultat["annonce_id"], "sku": pr["code"], "titre": a["titre"], "prix": a["prix"], "devise": "EUR",
+        "quantite": a["quantite"], "quantite_vendue": 0, "photo": a["photos"][0] if a["photos"] else None,
+        "url": url_annonce(resultat["annonce_id"], env), "mise_en_ligne_le": maintenant(),
+    }, source="logiciel", produit_id=pr["id"])
+    resultat["url"] = url_annonce(resultat["annonce_id"], env)
+    return resultat
+
+
+def retirer(conn, operateur, pr) -> None:
+    ligne = annonce_du_produit(conn, pr["id"])
+    if not ligne or not ligne["offre_id"] or ligne["statut"] != "publiee":
+        raise ErreurMetier("Ce produit n'a pas d'annonce en ligne.")
+    r = compte.reglages(conn)
+    api.retirer(r["ebay_environnement"], compte.jeton_utilisateur(conn), ligne["offre_id"])
+    conn.execute("UPDATE annonces SET statut = 'terminee', maj_le = ? WHERE produit_id = ?", (maintenant(), pr["id"]))
+    conn.execute("UPDATE ebay_annonces SET statut = 'terminee', maj_le = ? WHERE item_id = ?",
+                 (maintenant(), ligne["annonce_id"]))
+    journaliser(conn, operateur, pr["code"], "Annonce eBay retirée", ligne["annonce_id"])
+
+
+# --------------------------------------------------------------------------
+# Quantités : le stock fait foi
+# --------------------------------------------------------------------------
+
+def quantites_a_corriger(conn) -> list:
+    """Annonces en ligne dont la quantité ne correspond plus aux pièces disponibles."""
+    return conn.execute(
+        produits.SQL_PRODUIT + " WHERE a.statut = 'publiee' AND a.offre_id IS NOT NULL"
+        " AND COALESCE(a.quantite, -1) <> (SELECT COUNT(*) FROM pieces p WHERE p.groupe_id = g.id AND p.statut = 'en_stock')"
+    ).fetchall()
+
+
+def corriger_quantites(conn, operateur=None) -> dict:
+    """Envoie à eBay la quantité réelle de chaque annonce de produit (pièce ajoutée, sortie, vendue…)."""
+    lignes = quantites_a_corriger(conn)
+    if not lignes:
+        return {"maj": 0, "erreurs": []}
+    r = compte.reglages(conn)
+    demandes = [{"sku": pr["code"], "offre_id": annonce_du_produit(conn, pr["id"])["offre_id"],
+                 "quantite": pr["disponibles"], "avant": pr["annonce_quantite"]} for pr in lignes]
+    resultats = api.mettre_a_jour_quantites(r["ebay_environnement"], compte.jeton_utilisateur(conn), demandes)
+    maj, erreurs = 0, []
+    for d, res in zip(demandes, resultats):
+        if res["ok"]:
+            conn.execute("UPDATE annonces SET quantite = ?, erreur = NULL, maj_le = ? WHERE offre_id = ?",
+                         (d["quantite"], maintenant(), d["offre_id"]))
+            conn.execute("UPDATE ebay_annonces SET quantite = quantite_vendue + ?, maj_le = ? WHERE sku = ?"
+                         " AND statut = 'en_ligne'", (d["quantite"], maintenant(), d["sku"]))
+            journaliser(conn, operateur or "eBay", d["sku"], "Quantité eBay mise à jour",
+                        f"{d['avant'] if d['avant'] is not None else '?'} → {d['quantite']}")
+            maj += 1
+        else:
+            erreurs.append(f"{d['sku']} : {res['message'] or 'refusé par eBay'}")
+            conn.execute("UPDATE annonces SET erreur = ?, maj_le = ? WHERE offre_id = ?",
+                         (f"Quantité non mise à jour : {res['message']}"[:500], maintenant(), d["offre_id"]))
+    return {"maj": maj, "erreurs": erreurs}
+
+
+# --------------------------------------------------------------------------
+# Ventes : réservation des pièces, préparation au Zebra, annulation
+# --------------------------------------------------------------------------
+
+def reserver_pour_vente(conn, pr, vente: dict, quantite: int, signaler: bool = True) -> list[str]:
+    """Réserve `quantite` pièces du groupe pour une ligne de commande. Renvoie leurs codes."""
+    deja = conn.execute("SELECT COUNT(*) FROM ventes_pieces WHERE commande_id = ? AND ligne_id = ?",
+                        (vente["commande_id"], vente["ligne_id"])).fetchone()[0]
+    manque = max(0, quantite - deja)
+    if not manque:
+        return []
+    candidates = conn.execute(
+        "SELECT p.id, p.code, b.code AS bac_code, b.emplacement FROM pieces p LEFT JOIN bacs b ON b.id = p.bac_id"
+        " WHERE p.groupe_id = ? AND p.statut = 'en_stock' ORDER BY (p.bac_id IS NULL), p.id LIMIT ?",
+        (pr["groupe_id"], manque)).fetchall()
+    codes = []
+    detail = f"commande {vente['commande_id']}" + (f" — {vente['acheteur']}" if vente.get("acheteur") else "")
+    for p in candidates:
+        conn.execute("UPDATE pieces SET statut = 'reservee' WHERE id = ?", (p["id"],))
+        conn.execute("INSERT OR IGNORE INTO ventes_pieces (commande_id, ligne_id, piece_id, statut, maj_le)"
+                     " VALUES (?, ?, ?, 'reservee', ?)", (vente["commande_id"], vente["ligne_id"], p["id"], maintenant()))
+        ou = f" — à prendre dans {p['bac_code']} ({p['emplacement'] or 'emplacement ?'})" if p["bac_code"] else " — pas encore rangée"
+        journaliser(conn, "eBay", p["code"], "Réservée pour une vente eBay", detail + ou)
+        codes.append(p["code"])
+    if candidates:
+        premiere = candidates[0]
+        conn.execute("UPDATE ebay_ventes SET piece_id = COALESCE(piece_id, ?), bac_code = COALESCE(bac_code, ?),"
+                     " emplacement = COALESCE(emplacement, ?), sortie_auto = 1 WHERE commande_id = ? AND ligne_id = ?",
+                     (premiere["id"], premiere["bac_code"], premiere["emplacement"], vente["commande_id"], vente["ligne_id"]))
+    if len(candidates) < manque and signaler:
+        journaliser(conn, "eBay", pr["code"], "Vente eBay : stock insuffisant",
+                    f"{detail} : {quantite} demandée(s), {deja + len(candidates)} réservée(s)")
+    # eBay a déjà baissé sa quantité : on suit, pour ne pas renvoyer une correction inutile.
+    conn.execute("UPDATE annonces SET quantite = MAX(0, COALESCE(quantite, 0) - ?), maj_le = ? WHERE produit_id = ?",
+                 (len(candidates), maintenant(), pr["id"]))
+    return codes
+
+
+def liberer_vente(conn, commande_id: str, ligne_id: str, motif: str = "vente annulée") -> list[str]:
+    """Annulation : les pièces encore réservées reviennent en stock (celles déjà préparées restent à vérifier)."""
+    lignes = conn.execute(
+        "SELECT vp.piece_id, p.code FROM ventes_pieces vp JOIN pieces p ON p.id = vp.piece_id"
+        " WHERE vp.commande_id = ? AND vp.ligne_id = ? AND vp.statut = 'reservee'", (commande_id, ligne_id)).fetchall()
+    for x in lignes:
+        conn.execute("UPDATE pieces SET statut = 'en_stock' WHERE id = ? AND statut = 'reservee'", (x["piece_id"],))
+        conn.execute("DELETE FROM ventes_pieces WHERE commande_id = ? AND ligne_id = ? AND piece_id = ?",
+                     (commande_id, ligne_id, x["piece_id"]))
+        journaliser(conn, "eBay", x["code"], "Réservation levée", f"{motif} (commande {commande_id})")
+    if lignes:
+        reste = conn.execute("SELECT COUNT(*) FROM ventes_pieces WHERE commande_id = ? AND ligne_id = ?",
+                             (commande_id, ligne_id)).fetchone()[0]
+        if not reste:
+            conn.execute("UPDATE ebay_ventes SET sortie_auto = 0 WHERE commande_id = ? AND ligne_id = ?",
+                         (commande_id, ligne_id))
+    return [x["code"] for x in lignes]
+
+
+def pieces_de_vente(conn, commande_id: str, ligne_id: str) -> list:
+    return conn.execute(
+        "SELECT vp.statut AS statut_vente, p.code, p.statut, b.code AS bac_code, b.emplacement, b.zone"
+        " FROM ventes_pieces vp JOIN pieces p ON p.id = vp.piece_id LEFT JOIN bacs b ON b.id = p.bac_id"
+        " WHERE vp.commande_id = ? AND vp.ligne_id = ? ORDER BY p.id", (commande_id, ligne_id)).fetchall()
+
+
+def _vente(conn, commande_id, ligne_id):
+    return conn.execute("SELECT * FROM ebay_ventes WHERE commande_id = ? AND ligne_id = ?",
+                        (commande_id, ligne_id)).fetchone()
+
+
+def _confirmer(conn, operateur, piece_code: str, vente) -> None:
+    acheteur = f" — {vente['acheteur']}" if vente["acheteur"] else ""
+    services.sortir_piece(conn, operateur, piece_code, "vendue",
+                          f"colis préparé pour la commande eBay {vente['commande_id']}{acheteur}")
+
+
+def preparer_piece(conn, operateur, code: str) -> dict:
+    """Zebra, mode « Commande » : la pièce scannée part dans le colis.
+
+    - pièce réservée pour une commande : elle est confirmée et sort du stock ;
+    - pièce disponible identique (même produit) à une pièce réservée : elle la remplace
+      (la pièce réservée reste en stock) ;
+    - sinon : refus explicite (aucune commande ne l'attend).
+    """
+    p = services.piece_par_code(conn, code)
+    if not p:
+        raise ErreurMetier(f"Pièce {code} introuvable.")
+    vp = conn.execute("SELECT * FROM ventes_pieces WHERE piece_id = ? ORDER BY statut = 'reservee' DESC LIMIT 1",
+                      (p["id"],)).fetchone()
+    if vp and vp["statut"] == "preparee":
+        return {"message": f"{p['code']} déjà préparée pour la commande {vp['commande_id']}.", "commande": vp["commande_id"]}
+    remplace = None
+    if p["statut"] == "reservee" and vp:
+        vente = _vente(conn, vp["commande_id"], vp["ligne_id"])
+    elif p["statut"] == "en_stock" and p["groupe_id"]:
+        vp = conn.execute(
+            "SELECT vp.*, x.code AS code_reserve FROM ventes_pieces vp JOIN pieces x ON x.id = vp.piece_id"
+            " JOIN ebay_ventes v ON v.commande_id = vp.commande_id AND v.ligne_id = vp.ligne_id"
+            " WHERE x.groupe_id = ? AND vp.statut = 'reservee' AND v.annulee = 0 ORDER BY v.vendue_le, x.id LIMIT 1",
+            (p["groupe_id"],)).fetchone()
+        if not vp:
+            raise ErreurMetier(f"Aucune commande en attente pour {p['code']} ni pour une pièce identique.")
+        vente = _vente(conn, vp["commande_id"], vp["ligne_id"])
+        remplace = vp["code_reserve"]
+        conn.execute("UPDATE pieces SET statut = 'en_stock' WHERE id = ? AND statut = 'reservee'", (vp["piece_id"],))
+        conn.execute("DELETE FROM ventes_pieces WHERE commande_id = ? AND ligne_id = ? AND piece_id = ?",
+                     (vp["commande_id"], vp["ligne_id"], vp["piece_id"]))
+        conn.execute("INSERT INTO ventes_pieces (commande_id, ligne_id, piece_id, statut, maj_le) VALUES (?, ?, ?, 'reservee', ?)",
+                     (vp["commande_id"], vp["ligne_id"], p["id"], maintenant()))
+        journaliser(conn, operateur, remplace, "Réservation transférée",
+                    f"remplacée par {p['code']} (identique) pour la commande {vp['commande_id']} — reste en stock")
+    else:
+        legacy = conn.execute("SELECT commande_id FROM ebay_ventes WHERE piece_id = ? AND annulee = 0 ORDER BY vendue_le DESC",
+                              (p["id"],)).fetchone()
+        if p["statut"] == "vendue" and legacy:
+            return {"message": f"{p['code']} : vendue sur eBay (commande {legacy['commande_id']}), déjà sortie du stock.",
+                    "commande": legacy["commande_id"]}
+        raise ErreurMetier(f"{p['code']} n'est attendue par aucune commande ({services.STATUTS_PIECE[p['statut']]}).")
+    if vente is None or vente["annulee"]:
+        raise ErreurMetier(f"La commande de {p['code']} a été annulée : ne l'envoyez pas, remettez-la en stock.")
+    _confirmer(conn, operateur, p["code"], vente)
+    conn.execute("UPDATE ventes_pieces SET statut = 'preparee', maj_le = ? WHERE commande_id = ? AND ligne_id = ? AND piece_id = ?",
+                 (maintenant(), vp["commande_id"], vp["ligne_id"], p["id"]))
+    total = conn.execute("SELECT COUNT(*), SUM(statut = 'preparee') FROM ventes_pieces WHERE commande_id = ? AND ligne_id = ?",
+                         (vp["commande_id"], vp["ligne_id"])).fetchone()
+    message = f"{p['code']} préparée — commande {vp['commande_id']}"
+    if vente["acheteur"]:
+        message += f" ({vente['acheteur']})"
+    if remplace:
+        message += f", à la place de {remplace} (identique, reste en stock)"
+    if (vente["quantite"] or 1) > 1:
+        message += f" — {total[1] or 0}/{vente['quantite']} pièce(s)"
+    return {"message": message, "commande": vp["commande_id"], "remplace": remplace}
+
+
+# --------------------------------------------------------------------------
+# Publication en masse en arrière-plan (50 à 100 annonces)
+# --------------------------------------------------------------------------
+
+_verrou = threading.Lock()
+_travail: dict = {"actif": False, "total": 0, "faits": 0, "reussies": [], "echecs": [], "debut": 0.0, "fin": 0.0,
+                  "en_cours": ""}
+
+
+def etat_publication() -> dict:
+    t = dict(_travail)
+    t["reussies"] = list(_travail["reussies"])
+    t["echecs"] = list(_travail["echecs"])
+    t["duree"] = int((t["fin"] or time.time()) - t["debut"]) if t["debut"] else 0
+    return t
+
+
+def publier_en_masse(chemin_db, codes: list[str], operateur, dossier_photos: Path) -> dict:
+    """Publie les produits un par un avec sa propre connexion ; une erreur n'arrête pas les suivants."""
+    if not _verrou.acquire(blocking=False):
+        return etat_publication()
+    codes = list(dict.fromkeys(c.strip().upper() for c in codes if c and c.strip()))[:MAX_LOT]
+    _travail.update(actif=True, total=len(codes), faits=0, reussies=[], echecs=[], debut=time.time(), fin=0.0, en_cours="")
+    conn = db.connecter(chemin_db)
+    try:
+        for code in codes:
+            _travail["en_cours"] = code
+            pr = produits.produit_par_code(conn, code)
+            try:
+                if not pr:
+                    raise ErreurMetier(f"{code} : produit introuvable.")
+                res = publier(conn, operateur, pr, dossier_photos)
+                conn.commit()
+                _travail["reussies"].append({"code": code, "annonce": res["annonce_id"], "url": res["url"],
+                                             "deja": res["deja"]})
+            except (ErreurEbay, ErreurMetier) as exc:
+                conn.rollback()
+                _travail["echecs"].append({"code": code, "message": str(exc)})
+            except Exception as exc:  # noqa: BLE001 - on continue avec les suivants
+                conn.rollback()
+                journal.exception("Publication de %s", code)
+                _travail["echecs"].append({"code": code, "message": f"Erreur inattendue : {exc}"})
+            _travail["faits"] += 1
+    finally:
+        conn.close()
+        _travail.update(actif=False, fin=time.time(), en_cours="")
+        _verrou.release()
+    return etat_publication()
+
+
+def lancer_publication(chemin_db, codes, operateur, dossier_photos: Path) -> bool:
+    if _travail["actif"]:
+        return False
+    threading.Thread(target=publier_en_masse, args=(chemin_db, codes, operateur, dossier_photos), daemon=True,
+                     name="publication-ebay").start()
+    return True

@@ -1,0 +1,556 @@
+"""Atelier : diagnostic détaillé, démontage par ensembles, gabarits et démontage en masse.
+
+Le diagnostic est fait une fois, Mac allumé. Ses résultats sont repris au démontage :
+une pièce défectueuse au diagnostic n'est jamais retenue d'office, ni à la main par
+défaut, ni par un gabarit appliqué en masse.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+
+from . import apple, produits
+from .services import (ErreurMetier, _entier, _texte, journaliser, maintenant, parametres, prochain_numero)
+
+ETATS = {"ok": "Fonctionnel", "defectueux": "Défectueux", "absent": "Absent", "non_teste": "Non testé"}
+
+DECISIONS = {
+    "vente": "Vendre séparément",
+    "ensemble": "Reste dans l'ensemble",
+    "interne": "Garder (usage interne)",
+    "inutilisable": "Inutilisable",
+    "non_recupere": "Non récupérée",
+    "absent": "Absente",
+}
+# Décisions qui créent une pièce physique (avec son QR code) et statut de départ
+CREE_PIECE = {"vente": "en_stock", "ensemble": "integree", "interne": "interne"}
+
+# Petites pièces non retenues d'office quand leur ensemble n'est pas gardé entier
+FAIBLE_VALEUR = {"DISS", "NAPE", "NAPT", "NAPB", "MIC", "ANT", "NAP", "AUT", "ALI", "CHA"}
+
+# Points de diagnostic qui n'existent pas sur tous les modèles
+_POINTS_SI = {"TOUCH_BAR": "touch_bar", "TOUCH_ID": "touch_id", "VENTILATEUR": "ventilateur"}
+
+_GRAVITE = {"defectueux": 3, "absent": 2, "ok": 1, "non_teste": 0}
+
+
+# --------------------------------------------------------------------------
+# Fiche du Mac (modèle exact, couleur, configuration)
+# --------------------------------------------------------------------------
+
+def mettre_a_jour_mac(conn, operateur, mac, infos: dict) -> None:
+    """Modèle, couleur et configuration du Mac, contrôlés par la base Apple."""
+    reference = (_texte(infos.get("reference")) or mac["reference"] or "").upper() or None
+    if reference and not re.fullmatch(r"A\d{4}", reference):
+        raise ErreurMetier("La référence est le numéro gravé sous le Mac, de la forme A1466.")
+    modele_id = _entier(infos.get("modele_id"), "Modèle incorrect.") if "modele_id" in infos else mac["modele_id"]
+    modele = apple.modele(conn, modele_id)
+    if modele and reference and modele["reference"] != reference:
+        modele, modele_id = None, None
+    if modele is None and reference:
+        possibles = apple.modeles(conn, reference=reference)
+        if len(possibles) == 1:
+            modele, modele_id = possibles[0], possibles[0]["id"]
+    couleur = _texte(infos.get("couleur")) if "couleur" in infos else mac["couleur"]
+    if couleur:
+        couleur = apple.trouver_couleur(conn, couleur) or couleur
+        valides = apple.couleurs_de(conn, reference, modele_id) if reference else []
+        if valides and couleur not in valides:
+            raise ErreurMetier(f"La couleur « {couleur} » n'existe pas pour {reference}"
+                               f"{' (' + (modele['periode'] or '') + ')' if modele else ''} : {', '.join(valides)}.")
+    processeur_id = _entier(infos.get("processeur_id"), "Processeur incorrect.") if "processeur_id" in infos else mac["processeur_id"]
+    if processeur_id:
+        p = apple.processeur(conn, processeur_id)
+        if not p or p["modele_id"] != modele_id:
+            processeur_id = None
+    ram = _entier(infos.get("ram_go"), "La RAM doit être un nombre (Go).") if "ram_go" in infos else mac["ram_go"]
+    ssd = _entier(infos.get("ssd_go"), "Le SSD doit être un nombre (Go).") if "ssd_go" in infos else mac["ssd_go"]
+    clavier = _texte(infos.get("clavier")) if "clavier" in infos else mac["clavier"]
+    numero = (_texte(infos.get("numero_serie")) or "").upper() if "numero_serie" in infos else mac["numero_serie"]
+    numero = numero or None
+    if numero and numero != mac["numero_serie"]:
+        doublon = conn.execute("SELECT code FROM macs WHERE numero_serie = ? AND id != ?", (numero, mac["id"])).fetchone()
+        if doublon:
+            raise ErreurMetier(f"Le numéro de série {numero} est déjà celui de {doublon['code']}.")
+    cycles = _entier(infos.get("cycles_batterie"), "Cycles de batterie : un nombre.") if "cycles_batterie" in infos \
+        else mac["cycles_batterie"]
+    notes = _texte(infos.get("notes")) if "notes" in infos else mac["notes"]
+    conn.execute(
+        "UPDATE macs SET reference = ?, modele_id = ?, modele = ?, couleur = ?, processeur_id = ?, ram_go = ?, ssd_go = ?,"
+        " clavier = ?, numero_serie = ?, cycles_batterie = ?, notes = ? WHERE id = ?",
+        (reference, modele_id, apple.libelle_modele(modele) if modele else (reference or mac["modele"]), couleur,
+         processeur_id, ram, ssd, clavier, numero, cycles, notes, mac["id"]))
+    _rafraichir_pieces(conn, mac["id"])
+
+
+def _rafraichir_pieces(conn, mac_id: int) -> None:
+    """Le Mac a été précisé (couleur, configuration…) : ses pièces en stock suivent."""
+    mac = conn.execute("SELECT * FROM macs WHERE id = ?", (mac_id,)).fetchone()
+    attrs = produits.attributs_mac(conn, mac)
+    for p in conn.execute("SELECT * FROM pieces WHERE mac_id = ? AND statut IN ('en_stock', 'integree', 'interne')",
+                          (mac_id,)).fetchall():
+        anciens = produits.lire_attributs(p)
+        nouveaux = attrs | ({"contenu": anciens["contenu"]} if "contenu" in anciens else {})
+        if nouveaux != anciens:
+            conn.execute("UPDATE pieces SET attributs = ? WHERE id = ?", (json.dumps(nouveaux, ensure_ascii=False), p["id"]))
+            produits.regrouper(conn, p["id"])
+
+
+# --------------------------------------------------------------------------
+# Diagnostic
+# --------------------------------------------------------------------------
+
+def points_du_mac(conn, mac) -> list[dict]:
+    """Points à tester pour ce Mac (sans Touch Bar si le modèle n'en a pas…) avec l'état enregistré."""
+    modele = apple.modele(conn, mac["modele_id"])
+    enregistres = {r["point_id"]: r for r in conn.execute("SELECT * FROM diagnostics WHERE mac_id = ?", (mac["id"],))}
+    nb_photos = {r[0]: r[1] for r in conn.execute(
+        "SELECT point_id, COUNT(*) FROM photos WHERE mac_id = ? GROUP BY point_id", (mac["id"],))}
+    resultat = []
+    for pt in conn.execute("SELECT * FROM points_diagnostic WHERE actif = 1 ORDER BY ordre"):
+        drapeau = _POINTS_SI.get(pt["code"])
+        if drapeau and modele is not None and not modele[drapeau] and pt["id"] not in enregistres:
+            continue
+        r = enregistres.get(pt["id"])
+        resultat.append({"id": pt["id"], "code": pt["code"], "nom": pt["nom"], "pieces": pt["pieces"],
+                         "etat": r["etat"] if r else "non_teste", "commentaire": r["commentaire"] if r else "",
+                         "photos": nb_photos.get(pt["id"], 0)})
+    return resultat
+
+
+def enregistrer_diagnostic(conn, operateur, mac, etats: dict, infos: dict | None = None, global_force=None) -> str:
+    """etats : {point_id: (etat, commentaire)}. Renvoie le résultat global (ok, defectueux, non_teste)."""
+    if infos:
+        mettre_a_jour_mac(conn, operateur, mac, infos)
+    for point_id, (etat, commentaire) in etats.items():
+        if etat not in ETATS:
+            raise ErreurMetier("État de diagnostic inconnu.")
+        conn.execute(
+            "INSERT INTO diagnostics (mac_id, point_id, etat, commentaire, maj_le, maj_par) VALUES (?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT(mac_id, point_id) DO UPDATE SET etat = excluded.etat, commentaire = excluded.commentaire,"
+            " maj_le = excluded.maj_le, maj_par = excluded.maj_par",
+            (mac["id"], int(point_id), etat, _texte(commentaire), maintenant(), operateur))
+    valeurs = [r[0] for r in conn.execute("SELECT etat FROM diagnostics WHERE mac_id = ?", (mac["id"],))]
+    if global_force in ("ok", "defectueux", "non_teste"):
+        global_ = global_force
+    elif "defectueux" in valeurs:
+        global_ = "defectueux"
+    elif "ok" in valeurs:
+        global_ = "ok"
+    else:
+        global_ = "non_teste"
+    statut = "diagnostique" if mac["statut"] == "a_diagnostiquer" else mac["statut"]
+    conn.execute("UPDATE macs SET diagnostic = ?, diagnostic_le = ?, diagnostic_par = ?, statut = ? WHERE id = ?",
+                 (global_, maintenant(), operateur, statut, mac["id"]))
+    defauts = [nom for (nom,) in conn.execute(
+        "SELECT p.nom FROM diagnostics d JOIN points_diagnostic p ON p.id = d.point_id"
+        " WHERE d.mac_id = ? AND d.etat = 'defectueux' ORDER BY p.ordre", (mac["id"],))]
+    journaliser(conn, operateur, mac["code"], "Diagnostic enregistré",
+                "Tout est fonctionnel" if global_ == "ok" and not defauts else
+                ("Défauts : " + ", ".join(defauts) if defauts else "Non testé"))
+    return global_
+
+
+def etat_des_pieces(conn, mac_id: int) -> dict[str, dict]:
+    """{code de pièce: {etat, point, commentaire}} déduit du diagnostic (le pire état l'emporte)."""
+    resultat: dict[str, dict] = {}
+    for r in conn.execute(
+            "SELECT d.etat, d.commentaire, p.nom, p.pieces FROM diagnostics d JOIN points_diagnostic p ON p.id = d.point_id"
+            " WHERE d.mac_id = ?", (mac_id,)):
+        for code in (r["pieces"] or "").split(","):
+            code = code.strip()
+            if not code:
+                continue
+            actuel = resultat.get(code)
+            if actuel is None or _GRAVITE[r["etat"]] > _GRAVITE[actuel["etat"]]:
+                resultat[code] = {"etat": r["etat"], "point": r["nom"], "commentaire": r["commentaire"]}
+    return resultat
+
+
+# --------------------------------------------------------------------------
+# Démontage
+# --------------------------------------------------------------------------
+
+def decision_par_defaut(categorie, etat: str, decision_parent: str | None) -> str:
+    if etat == "defectueux":
+        return "non_recupere"
+    if etat == "absent":
+        return "absent"
+    code = categorie["code"]
+    if categorie["parent_code"]:
+        if decision_parent in ("vente", "interne"):
+            return "ensemble"
+        return "non_recupere" if code in FAIBLE_VALEUR else "vente"
+    if code in FAIBLE_VALEUR:
+        return "non_recupere"
+    return "vente"
+
+
+def _categories_du_mac(conn, mac) -> list[sqlite3.Row]:
+    """Nomenclature du modèle + catégories où le Mac a déjà des pièces, dans l'ordre de l'arbre."""
+    applicables = apple.pieces_applicables(conn, apple.modele(conn, mac["modele_id"]))
+    codes = {c["code"] for c in applicables}
+    autres = conn.execute(
+        "SELECT DISTINCT c.* FROM categories c JOIN pieces p ON p.categorie_id = c.id WHERE p.mac_id = ?"
+        " UNION SELECT DISTINCT c.* FROM categories c JOIN demontages d ON d.categorie_id = c.id WHERE d.mac_id = ?",
+        (mac["id"], mac["id"])).fetchall()
+    toutes = applicables + [c for c in autres if c["code"] not in codes]
+    parents = [c for c in toutes if not c["parent_code"]]
+    parents.sort(key=lambda c: c["ordre"])
+    arbre = []
+    for p in parents:
+        arbre.append(p)
+        arbre += sorted([c for c in toutes if c["parent_code"] == p["code"]], key=lambda c: c["ordre"])
+    orphelins = [c for c in toutes if c["parent_code"] and c not in arbre]
+    return arbre + orphelins
+
+
+def plan_demontage(conn, mac) -> list[dict]:
+    """Toutes les pièces récupérables du modèle avec la décision proposée (ou déjà prise)."""
+    etats = etat_des_pieces(conn, mac["id"])
+    deja = {r["categorie_id"]: r for r in conn.execute("SELECT * FROM demontages WHERE mac_id = ?", (mac["id"],))}
+    pieces: dict[int, list] = {}
+    for p in conn.execute("SELECT p.*, pr.code AS produit_code FROM pieces p LEFT JOIN produits pr ON pr.groupe_id = p.groupe_id"
+                          " WHERE p.mac_id = ? AND p.statut != 'rebut' ORDER BY p.id", (mac["id"],)):
+        pieces.setdefault(p["categorie_id"], []).append(p)
+    grade_defaut = parametres(conn).get("grade_par_defaut") or "B"
+    plan, decisions = [], {}
+    for c in _categories_du_mac(conn, mac):
+        info = etats.get(c["code"]) or (etats.get(c["parent_code"]) if c["parent_code"] and c["code"] in ("DAL", "NAPE") else None)
+        etat = info["etat"] if info else "non_teste"
+        r = deja.get(c["id"])
+        if r:
+            decision, grade, origine, quantite, note = r["decision"], r["grade"], r["origine"], r["quantite"], r["note"]
+        else:
+            decision = decision_par_defaut(c, etat, decisions.get(c["parent_code"]))
+            grade = "HS" if etat == "defectueux" else grade_defaut
+            origine, quantite, note = None, 1, None
+        decisions[c["code"]] = decision
+        existantes = pieces.get(c["id"], [])
+        plan.append({
+            "categorie": c, "id": c["id"], "code": c["code"], "nom": c["nom"], "parent": c["parent_code"],
+            "role": c["role"], "etat": etat, "point": info["point"] if info else None,
+            "commentaire": info["commentaire"] if info else None,
+            "decision": decision, "grade": grade, "origine": origine, "quantite": quantite or 1, "note": note,
+            "pieces": existantes, "enregistre": r is not None,
+            "verrouillee": any(p["statut"] in ("reservee", "vendue") for p in existantes),
+        })
+    return plan
+
+
+def appliquer_demontage(conn, operateur, mac, decisions: dict, preuve_origine: str | None = None,
+                        imprimer: bool = True) -> dict:
+    """Enregistre le démontage d'un Mac et crée (ou met à jour) ses pièces.
+
+    decisions : {categorie_id: {decision, grade, origine, quantite, note, dommage, dommage_note}}.
+    « Original Apple » n'est accepté qu'avec une preuve écrite (preuve_origine).
+    Peut être relancé : les pièces existantes sont mises à jour, jamais dupliquées.
+    """
+    categories = {c["id"]: c for c in conn.execute("SELECT * FROM categories")}
+    par_code = {c["code"]: c for c in categories.values()}
+    decisions = {int(k): v for k, v in decisions.items()}
+    for cid, d in decisions.items():
+        if cid not in categories:
+            raise ErreurMetier("Type de pièce inconnu.")
+        if d.get("decision") not in DECISIONS:
+            raise ErreurMetier(f"{categories[cid]['nom']} : choisissez ce que devient la pièce.")
+        if d.get("grade") and d["grade"] not in produits.GRADES:
+            raise ErreurMetier("Grade inconnu.")
+        if (d.get("origine") or "inconnue") not in produits.ORIGINES:
+            raise ErreurMetier("Origine inconnue.")
+        if d.get("origine") == "apple" and not _texte(preuve_origine):
+            raise ErreurMetier(f"{categories[cid]['nom']} : « Original Apple » demande une preuve "
+                               "(ex. Mac jamais ouvert, vis et étiquettes d'origine). Indiquez-la ou choisissez une autre origine.")
+        if d["decision"] == "ensemble":
+            parent = par_code.get(categories[cid]["parent_code"] or "")
+            if not parent or decisions.get(parent["id"], {}).get("decision") not in ("vente", "interne"):
+                raise ErreurMetier(f"{categories[cid]['nom']} ne peut rester dans un ensemble qui n'est pas gardé entier.")
+    preuve = None
+    if _texte(preuve_origine):
+        preuve = f"{_texte(preuve_origine)} — constaté par {operateur or 'opérateur'} le {maintenant()[:10]} ({mac['code']})"
+
+    attrs_mac = produits.attributs_mac(conn, mac)
+    grade_defaut = parametres(conn).get("grade_par_defaut") or "B"
+    ordre = sorted(decisions, key=lambda cid: (1 if categories[cid]["parent_code"] else 0, categories[cid]["ordre"]))
+    pieces_parent: dict[str, int] = {}
+    crees, retirees, touchees = [], [], []
+    for cid in ordre:
+        c, d = categories[cid], decisions[cid]
+        decision = d["decision"]
+        grade = d.get("grade") or grade_defaut
+        origine = d.get("origine") or "inconnue"
+        quantite = max(1, min(_entier(d.get("quantite"), "La quantité doit être un nombre.") or 1, 20))
+        conn.execute(
+            "INSERT INTO demontages (mac_id, categorie_id, decision, grade, origine, quantite, note, maj_le, maj_par)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(mac_id, categorie_id) DO UPDATE SET decision = excluded.decision,"
+            " grade = excluded.grade, origine = excluded.origine, quantite = excluded.quantite, note = excluded.note,"
+            " maj_le = excluded.maj_le, maj_par = excluded.maj_par",
+            (mac["id"], cid, decision, grade, origine, quantite, _texte(d.get("note")), maintenant(), operateur))
+        existantes = conn.execute("SELECT * FROM pieces WHERE mac_id = ? AND categorie_id = ? AND statut != 'rebut'"
+                                  " ORDER BY id", (mac["id"], cid)).fetchall()
+        cible = quantite if decision in CREE_PIECE else 0
+        statut = CREE_PIECE.get(decision)
+        parent_id = pieces_parent.get(c["parent_code"]) if decision == "ensemble" else None
+        for i, p in enumerate(existantes):
+            verrou = p["statut"] in ("reservee", "vendue")
+            if i >= cible:
+                if verrou:
+                    raise ErreurMetier(f"{p['code']} est {'vendue' if p['statut'] == 'vendue' else 'réservée pour une vente'} :"
+                                       f" impossible de la retirer du démontage de {mac['code']}.")
+                conn.execute("UPDATE pieces SET statut = 'rebut', bac_id = NULL, parent_id = NULL, groupe_id = NULL,"
+                             " sortie_le = ? WHERE id = ?", (maintenant(), p["id"]))
+                journaliser(conn, operateur, p["code"], "Retirée", f"Démontage de {mac['code']} modifié : {DECISIONS[decision]}")
+                retirees.append(p["code"])
+                continue
+            nouveau_statut = p["statut"] if verrou else statut
+            if verrou and (statut != "en_stock"):
+                raise ErreurMetier(f"{p['code']} est déjà vendue ou réservée : elle doit rester « à vendre ».")
+            preuve_piece = preuve if origine == "apple" else None
+            if origine == "apple" and not preuve_piece:
+                preuve_piece = p["preuve_origine"]
+            attrs = attrs_mac | ({"contenu": produits.lire_attributs(p).get("contenu")} if c["role"] == "ensemble" else {})
+            conn.execute(
+                "UPDATE pieces SET statut = ?, grade = ?, origine = ?, preuve_origine = ?, parent_id = ?, attributs = ?,"
+                " dommage = ?, dommage_note = ?, bac_id = CASE WHEN ? IN ('integree') THEN NULL ELSE bac_id END WHERE id = ?",
+                (nouveau_statut, grade, origine, preuve_piece, parent_id, json.dumps(attrs, ensure_ascii=False),
+                 1 if d.get("dommage") else p["dommage"], _texte(d.get("dommage_note")) or p["dommage_note"],
+                 nouveau_statut, p["id"]))
+            if (p["statut"], p["grade"], p["origine"], p["parent_id"]) != (nouveau_statut, grade, origine, parent_id):
+                journaliser(conn, operateur, p["code"], "Fiche mise à jour",
+                            f"{DECISIONS[decision]} — {produits.GRADES[grade]} — {produits.ORIGINES[origine]}")
+            touchees.append(p["id"])
+            if i == 0 and not c["parent_code"]:
+                pieces_parent[c["code"]] = p["id"]
+        for i in range(len(existantes), cible):
+            code = f"P-{prochain_numero(conn, 'PIECE'):06d}"
+            attrs = attrs_mac | ({"contenu": []} if c["role"] == "ensemble" else {})
+            pid = conn.execute(
+                "INSERT INTO pieces (code, mac_id, categorie_id, description, test_avant_demontage, dommage, dommage_note,"
+                " statut, grade, origine, preuve_origine, parent_id, attributs, cree_le, cree_par)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (code, mac["id"], cid, _texte(d.get("description")), _etat_test(conn, mac["id"], c),
+                 1 if d.get("dommage") else 0, _texte(d.get("dommage_note")), statut, grade, origine,
+                 preuve if origine == "apple" else None, parent_id, json.dumps(attrs, ensure_ascii=False),
+                 maintenant(), operateur)).lastrowid
+            parent_txt = ""
+            if parent_id:
+                parent_txt = " — dans " + conn.execute("SELECT code FROM pieces WHERE id = ?", (parent_id,)).fetchone()[0]
+            journaliser(conn, operateur, code, "Pièce créée",
+                        f"{c['nom']} démontée de {mac['code']} (lot {mac['lot_code']}) — {produits.GRADES[grade]}"
+                        f" — {produits.ORIGINES[origine]}{parent_txt}")
+            crees.append({"code": code, "statut": statut})
+            touchees.append(pid)
+            if i == 0 and not c["parent_code"]:
+                pieces_parent[c["code"]] = pid
+
+    _mettre_a_jour_contenus(conn, mac["id"])
+    for pid in touchees:
+        produits.regrouper(conn, pid)
+    conn.execute("UPDATE macs SET statut = CASE WHEN statut IN ('a_diagnostiquer', 'diagnostique') THEN 'demonte' ELSE statut END,"
+                 " demonte_le = COALESCE(demonte_le, ?), demonte_par = COALESCE(demonte_par, ?) WHERE id = ?",
+                 (maintenant(), operateur, mac["id"]))
+    nb_vente = sum(1 for p in crees if p["statut"] == "en_stock")
+    journaliser(conn, operateur, mac["code"], "Démontage",
+                f"{len(crees)} pièce(s) créée(s) dont {nb_vente} à vendre" + (f", {len(retirees)} retirée(s)" if retirees else ""))
+    if imprimer:
+        _imprimer_nouvelles(conn, operateur, crees)
+    return {"crees": [p["code"] for p in crees], "retirees": retirees, "a_vendre": nb_vente}
+
+
+def _etat_test(conn, mac_id, categorie) -> str:
+    etat = etat_des_pieces(conn, mac_id).get(categorie["code"], {}).get("etat", "non_teste")
+    return etat if etat in ("ok", "defectueux", "non_teste") else "non_teste"
+
+
+def _mettre_a_jour_contenus(conn, mac_id: int) -> None:
+    """Un ensemble (top case…) note les composants restés dedans : il change de produit si on en retire un."""
+    for parent in conn.execute("SELECT p.* FROM pieces p JOIN categories c ON c.id = p.categorie_id"
+                               " WHERE p.mac_id = ? AND c.role = 'ensemble' AND p.statut != 'rebut'", (mac_id,)).fetchall():
+        # Seuls les composants qui comptent pour l'acheteur distinguent deux ensembles (pas les petites nappes)
+        contenu = sorted(r[0] for r in conn.execute(
+            "SELECT c.code FROM pieces p JOIN categories c ON c.id = p.categorie_id WHERE p.parent_id = ?"
+            " AND p.statut = 'integree'", (parent["id"],)) if r[0] not in FAIBLE_VALEUR)
+        attrs = produits.lire_attributs(parent)
+        if attrs.get("contenu") != contenu:
+            attrs["contenu"] = contenu
+            conn.execute("UPDATE pieces SET attributs = ? WHERE id = ?", (json.dumps(attrs, ensure_ascii=False), parent["id"]))
+            produits.regrouper(conn, parent["id"])
+
+
+def _imprimer_nouvelles(conn, operateur, crees: list[dict]) -> None:
+    p = parametres(conn)
+    if p.get("impression_auto", "1") != "1":
+        return
+    codes = [x["code"] for x in crees if x["statut"] != "integree" or p.get("impression_integrees") == "1"]
+    if codes:
+        from . import impression
+        impression.mettre_en_file(conn, codes, origine="auto", operateur=operateur)
+
+
+def detacher(conn, operateur, piece) -> None:
+    """Sortir un composant de son ensemble pour le vendre seul (ex. clavier d'un top case)."""
+    if piece["statut"] != "integree" or not piece["parent_id"]:
+        raise ErreurMetier(f"{piece['code']} n'est pas dans un ensemble.")
+    parent = conn.execute("SELECT * FROM pieces WHERE id = ?", (piece["parent_id"],)).fetchone()
+    if parent["statut"] in ("reservee", "vendue"):
+        raise ErreurMetier(f"L'ensemble {parent['code']} est vendu ou réservé : son contenu ne peut plus être séparé.")
+    conn.execute("UPDATE pieces SET statut = 'en_stock', parent_id = NULL WHERE id = ?", (piece["id"],))
+    conn.execute("UPDATE demontages SET decision = 'vente', maj_le = ?, maj_par = ? WHERE mac_id = ? AND categorie_id = ?",
+                 (maintenant(), operateur, piece["mac_id"], piece["categorie_id"]))
+    journaliser(conn, operateur, piece["code"], "Séparée de son ensemble", f"Sortie de {parent['code']} pour être vendue seule")
+    journaliser(conn, operateur, parent["code"], "Composant retiré", f"{piece['code']} vendue séparément")
+    _mettre_a_jour_contenus(conn, piece["mac_id"])
+    produits.regrouper(conn, piece["id"])
+    _imprimer_nouvelles(conn, operateur, [{"code": piece["code"], "statut": "en_stock"}])
+
+
+# --------------------------------------------------------------------------
+# Gabarits et démontage en masse
+# --------------------------------------------------------------------------
+
+def decisions_du_mac(conn, mac_id: int) -> dict[str, dict]:
+    """Décisions d'un Mac démonté, par code de pièce (pour les recopier sur d'autres Mac)."""
+    return {r["code"]: {"decision": r["decision"], "grade": r["grade"], "origine": r["origine"], "quantite": r["quantite"]}
+            for r in conn.execute("SELECT d.*, c.code FROM demontages d JOIN categories c ON c.id = d.categorie_id"
+                                  " WHERE d.mac_id = ?", (mac_id,))}
+
+
+def enregistrer_gabarit(conn, nom: str, mac) -> int:
+    nom = _texte(nom)
+    if not nom:
+        raise ErreurMetier("Donnez un nom au gabarit (ex. « A1466 complet grade B »).")
+    decisions = decisions_du_mac(conn, mac["id"])
+    if not decisions:
+        raise ErreurMetier(f"{mac['code']} n'a pas encore été démonté : rien à enregistrer.")
+    for d in decisions.values():
+        if d.get("origine") == "apple":
+            d["origine"] = "inconnue"  # l'origine se constate Mac par Mac, elle ne se recopie pas
+    return conn.execute("INSERT INTO gabarits (nom, reference, decisions, mac_source, cree_le, maj_le) VALUES (?, ?, ?, ?, ?, ?)",
+                        (nom, mac["reference"], json.dumps(decisions), mac["code"], maintenant(), maintenant())).lastrowid
+
+
+def gabarits(conn, reference: str | None = None) -> list[sqlite3.Row]:
+    if reference:
+        return conn.execute("SELECT * FROM gabarits WHERE reference = ? OR reference IS NULL ORDER BY maj_le DESC",
+                            (reference,)).fetchall()
+    return conn.execute("SELECT * FROM gabarits ORDER BY maj_le DESC").fetchall()
+
+
+def supprimer_gabarit(conn, gabarit_id: int) -> None:
+    conn.execute("DELETE FROM gabarits WHERE id = ?", (gabarit_id,))
+
+
+def macs_cibles(conn, mac, portee: str) -> list[sqlite3.Row]:
+    """Mac pas encore démontés : même modèle, même configuration exacte, ou même palette."""
+    base = ("SELECT m.*, l.code AS lot_code FROM macs m JOIN lots l ON l.id = m.lot_id"
+            " WHERE m.id != ? AND m.statut IN ('a_diagnostiquer', 'diagnostique')")
+    if portee == "config":
+        return conn.execute(base + " AND m.reference IS ? AND m.modele_id IS ? AND m.processeur_id IS ? AND m.ram_go IS ?"
+                            " AND m.ssd_go IS ? ORDER BY m.id",
+                            (mac["id"], mac["reference"], mac["modele_id"], mac["processeur_id"], mac["ram_go"],
+                             mac["ssd_go"])).fetchall()
+    if portee == "lot":
+        return conn.execute(base + " AND m.lot_id = ? ORDER BY m.id", (mac["id"], mac["lot_id"])).fetchall()
+    if not mac["reference"]:
+        return []
+    return conn.execute(base + " AND m.reference = ? ORDER BY m.id", (mac["id"], mac["reference"])).fetchall()
+
+
+def appliquer_en_masse(conn, operateur, modele_decisions: dict[str, dict], macs: list, preuve_origine: str | None = None,
+                       origine_confirmee: bool = False) -> list[dict]:
+    """Applique les mêmes décisions à plusieurs Mac, en respectant le diagnostic de chacun.
+
+    - pièce défectueuse au diagnostic -> non récupérée (signalée comme exception) ;
+    - pièce absente -> absente ; pièce inexistante sur ce modèle -> ignorée ;
+    - « Original Apple » seulement si l'utilisateur confirme avoir vérifié chaque Mac (preuve écrite).
+    Chaque Mac est traité à part : une erreur sur l'un n'empêche pas les autres.
+    """
+    resultats = []
+    from .services import mac_par_code
+    for m in macs:
+        mac = mac_par_code(conn, m["code"])
+        exceptions = []
+        decisions = {}
+        plan = plan_demontage(conn, mac)
+        codes_plan = {ligne["code"] for ligne in plan}
+        for code in modele_decisions:
+            if code not in codes_plan:
+                exceptions.append((code, "n'existe pas sur ce modèle"))
+        prises: dict[str, str] = {}
+        for ligne in plan:
+            modele_d = modele_decisions.get(ligne["code"])
+            if modele_d is None:
+                d = {"decision": decision_par_defaut(ligne["categorie"], ligne["etat"], prises.get(ligne["parent"] or "")),
+                     "grade": ligne["grade"], "origine": "inconnue", "quantite": 1}
+            else:
+                d = dict(modele_d)
+                if ligne["etat"] == "defectueux" and d["decision"] in CREE_PIECE:
+                    exceptions.append((ligne["nom"], f"défectueux au diagnostic ({ligne['point']}) : non récupéré"))
+                    d["decision"] = "non_recupere"
+                elif ligne["etat"] == "absent" and d["decision"] in CREE_PIECE:
+                    exceptions.append((ligne["nom"], "absent au diagnostic"))
+                    d["decision"] = "absent"
+                if d.get("origine") == "apple" and not (origine_confirmee and _texte(preuve_origine)):
+                    d["origine"] = "inconnue"
+            if d["decision"] == "ensemble" and prises.get(ligne["parent"] or "") not in ("vente", "interne"):
+                d["decision"] = "non_recupere" if ligne["code"] in FAIBLE_VALEUR else "vente"
+                exceptions.append((ligne["nom"], "son ensemble n'est pas gardé entier : vendue séparément"
+                                   if d["decision"] == "vente" else "son ensemble n'est pas gardé entier"))
+            if ligne["verrouillee"]:
+                d["decision"] = ligne["decision"]  # pièce déjà vendue : on ne touche pas
+            prises[ligne["code"]] = d["decision"]
+            decisions[ligne["id"]] = d
+        conn.execute("SAVEPOINT masse")
+        try:
+            r = appliquer_demontage(conn, operateur, mac, decisions,
+                                    preuve_origine=preuve_origine if origine_confirmee else None)
+            conn.execute("RELEASE masse")
+            resultats.append({"mac": mac["code"], "ok": True, "crees": r["crees"], "a_vendre": r["a_vendre"],
+                              "exceptions": exceptions})
+        except ErreurMetier as e:
+            conn.execute("ROLLBACK TO masse")
+            conn.execute("RELEASE masse")
+            resultats.append({"mac": mac["code"], "ok": False, "erreur": str(e), "crees": [], "a_vendre": 0,
+                              "exceptions": exceptions})
+    ok = [r for r in resultats if r["ok"]]
+    if ok:
+        journaliser(conn, operateur, ok[0]["mac"], "Démontage en masse",
+                    f"{len(ok)} Mac, {sum(len(r['crees']) for r in ok)} pièce(s) créée(s)")
+    return resultats
+
+
+def modifier_piece(conn, operateur, piece, grade=None, origine=None, preuve=None, dommage=None, dommage_note=None,
+                   description=None) -> None:
+    """Grade, origine (avec preuve), dommage d'une pièce : elle change de groupe si besoin."""
+    grade = grade or piece["grade"]
+    origine = origine or piece["origine"] or "inconnue"
+    if grade and grade not in produits.GRADES:
+        raise ErreurMetier("Grade inconnu.")
+    if origine not in produits.ORIGINES:
+        raise ErreurMetier("Origine inconnue.")
+    preuve_finale = piece["preuve_origine"]
+    if origine == "apple":
+        if _texte(preuve):
+            preuve_finale = f"{_texte(preuve)} — constaté par {operateur or 'opérateur'} le {maintenant()[:10]}"
+        if not preuve_finale:
+            raise ErreurMetier("« Original Apple » demande une preuve (ex. numéro Apple sur la pièce, Mac jamais ouvert).")
+    else:
+        preuve_finale = None
+    if piece["statut"] in ("vendue",):
+        raise ErreurMetier(f"{piece['code']} est vendue : sa fiche n'est plus modifiable.")
+    dommage = piece["dommage"] if dommage is None else (1 if dommage else 0)
+    conn.execute("UPDATE pieces SET grade = ?, origine = ?, preuve_origine = ?, dommage = ?, dommage_note = ?,"
+                 " description = COALESCE(?, description) WHERE id = ?",
+                 (grade, origine, preuve_finale, dommage, _texte(dommage_note) if dommage else None, _texte(description),
+                  piece["id"]))
+    changements = []
+    if grade != piece["grade"]:
+        changements.append(f"grade {piece['grade'] or '?'} → {grade}")
+    if origine != (piece["origine"] or "inconnue"):
+        changements.append(f"origine : {produits.ORIGINES[origine]}")
+    if dommage != piece["dommage"]:
+        changements.append("défaut signalé" if dommage else "défaut levé")
+    journaliser(conn, operateur, piece["code"], "Fiche modifiée", ", ".join(changements) or None)
+    produits.regrouper(conn, piece["id"])

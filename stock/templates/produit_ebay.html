@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% from "macros.html" import badge, tete, grade, origine with context %}
+{% block titre %}eBay {{ produit.code }}{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.ebay_annonces') }}">Annonces eBay</a><span class="sep">/</span><a class="code" href="{{ url_for('stock.produit', code=produit.code) }}">{{ produit.code }}</a><span class="sep">/</span><strong>Annonce</strong>{% endblock %}
+{% block contenu %}
+{% call tete("Annonce eBay", produit.libelle, surtitre="Vente · une annonce pour " ~ produit.disponibles ~ " pièce(s) identique(s)", code=produit.code) %}
+  {% if a.statut %}{{ badge(a.statut, STATUTS_ANNONCE) }}{% endif %}
+  {% if url_ebay and a.statut == 'publiee' %}<a class="bouton secondaire" href="{{ url_ebay }}" target="_blank" rel="noopener">{{ icone('externe') }}Voir sur eBay</a>{% endif %}
+  <a class="bouton discret" href="{{ url_for('stock.produit', code=produit.code) }}">{{ icone('retour') }}Fiche du produit</a>
+{% endcall %}
+
+{% if a.statut == 'erreur' and a.erreur %}<div class="encart danger">{{ icone('alerte') }}<div>Dernière tentative refusée : {{ a.erreur }}</div></div>{% endif %}
+{% if manque %}<div class="encart attention">{{ icone('alerte') }}<div>Pour publier, il manque : {{ manque|join(', ') }}. <a href="{{ url_for('stock.parametres_ebay') }}">Paramètres → eBay</a></div></div>{% endif %}
+
+<form method="post" id="form-annonce" data-produit="{{ produit.code }}"
+      data-url-aspects="{{ url_for('stock.api_ebay_aspects') }}" data-url-categories="{{ url_for('stock.api_ebay_categories') }}">
+<div class="grille g-principal">
+  <div class="pile">
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('document') }}Titre, prix, état</h2><span class="doux petit">SKU <span class="code">{{ produit.code }}</span></span></div>
+      <div class="carte-corps formulaire">
+        <label class="champ"><span>Titre <span class="compteur-car" data-compteur-pour="titre"></span></span>
+          <input id="titre" type="text" name="titre" value="{{ a.titre }}" maxlength="80" required class="grand-champ"></label>
+        {% if produit.origine != 'apple' %}<p class="aide">« ORIGINAL » n'apparaît pas : l'origine Apple de ces pièces n'est pas confirmée. Il est refusé dans le titre tant qu'elle ne l'est pas.</p>{% endif %}
+        <div class="ligne-champs">
+          <label class="champ"><span>Prix unitaire (€)</span>
+            <input id="prix" type="text" name="prix" value="{{ (a.prix or '')|replace('.', ',') }}" inputmode="decimal" class="mono grand-champ" placeholder="ex. 45,00">
+            {% if prix_memoire and not a.prix %}<small class="aide">Prix d'un produit identique : <span class="mono">{{ prix_memoire|replace('.', ',') }} €</span></small>{% endif %}</label>
+          <label class="champ" style="flex:2"><span>État eBay</span>
+            <select id="etat" name="etat">
+              {% for enum, id_, lib in ETATS %}<option value="{{ enum }}" data-id="{{ id_ }}" {{ 'selected' if a.etat == enum }}>{{ lib }}</option>{% endfor %}
+            </select>
+            <small class="aide">Proposé d'après le grade {{ grade(produit.grade) }} (réglable dans Paramètres → Données).</small></label>
+          <div class="champ"><span>Quantité publiée</span>
+            <div class="quantite-auto"><strong>{{ produit.disponibles }}</strong> <small class="doux">= pièces disponibles{% if a.statut == 'publiee' and a.quantite is not none and a.quantite != produit.disponibles %} · eBay affiche {{ a.quantite }}{% endif %}</small></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('liste') }}Catégorie eBay</h2>
+        <span class="doux petit"><span id="categorie-affichee">{{ a.categorie_nom or 'aucune' }}</span> <span class="code" id="categorie-id-affiche">{{ a.categorie_id }}</span></span></div>
+      <div class="carte-corps">
+        <input type="hidden" name="categorie_id" id="categorie_id" value="{{ a.categorie_id }}">
+        <input type="hidden" name="categorie_nom" id="categorie_nom" value="{{ a.categorie_nom }}">
+        <div class="ligne-champs">
+          <label class="champ" style="flex:3"><span>Chercher une catégorie</span>
+            <input id="recherche-categorie" type="search" placeholder="ex. écran MacBook Pro, batterie, SSD…" value="{{ produit.categorie }} MacBook"></label>
+          <div class="champ" style="flex:0 0 auto;justify-content:flex-end"><span>&nbsp;</span><button type="button" class="secondaire" id="chercher-categorie">{{ icone('recherche') }}Chercher</button></div>
+          <label class="champ" style="flex:1"><span>ou n°</span><input id="categorie-manuelle" type="text" class="mono" inputmode="numeric" placeholder="31569"></label>
+        </div>
+        <div class="puce-liste" id="suggestions-categories" style="margin-top:10px"></div>
+        <p class="aide">Mémorisée pour les prochains produits « {{ produit.categorie }} ».</p>
+      </div>
+    </section>
+
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('magie') }}Caractéristiques eBay</h2><span class="label" id="aspects-etat">Chargement…</span></div>
+      <div class="carte-corps formulaire">
+        <div id="aspects" class="grille g2" style="gap:0 14px"></div>
+        <details id="aspects-plus" style="margin-top:10px" hidden>
+          <summary class="doux petit">Autres caractéristiques facultatives</summary>
+          <div id="aspects-facultatifs" class="grille g2" style="gap:0 14px"></div>
+        </details>
+        <p class="aide">Remplies d'après les données enregistrées (base Apple, fiche du Mac). Une valeur inconnue reste vide : rien n'est inventé. Plusieurs valeurs : séparez-les par « ; ».</p>
+      </div>
+    </section>
+
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('document') }}Description</h2><span class="label">HTML</span></div>
+      <div class="carte-corps">
+        <textarea id="description" name="description" style="min-height:200px;font-family:var(--mono);font-size:12px">{{ a.description }}</textarea>
+        <details style="margin-top:10px" open><summary class="doux petit">Aperçu</summary>
+          <iframe id="apercu-description" sandbox="" title="Aperçu de la description" class="apercu-description"></iframe></details>
+      </div>
+    </section>
+  </div>
+
+  <div class="pile colle">
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('ebay') }}Aperçu</h2>{% if a.annonce_id %}<span class="code doux petit">n° {{ a.annonce_id }}</span>{% endif %}</div>
+      <div class="carte-corps">
+        <div class="apercu-annonce">
+          <div class="img">{% if photos %}<img src="{{ url_for('stock.photo', photo_id=photos[0].id) }}" alt="">{% else %}{{ icone('image', 36) }}{% endif %}</div>
+          <div class="corps">
+            <div class="titre" id="apercu-titre">{{ a.titre }}</div>
+            <div class="doux petit" id="apercu-etat" style="margin-top:4px"></div>
+            <div class="prix" id="apercu-prix"></div>
+            <div class="doux petit">{{ produit.disponibles }} disponible{{ 's' if produit.disponibles != 1 }}</div>
+          </div>
+        </div>
+        {% if problemes %}<div class="encart attention" style="margin-top:12px">{{ icone('alerte') }}<div>À compléter : {{ problemes|join(', ') }}.</div></div>{% endif %}
+        <div class="actions" style="margin-top:12px">
+          <button type="submit" name="action" value="publier" class="primaire grand" style="flex:1" {{ 'disabled' if manque }}>{{ icone('publier') }}{{ 'Mettre à jour sur eBay' if a.statut == 'publiee' else 'Publier sur eBay' }}</button>
+          <button type="submit" name="action" value="enregistrer" class="secondaire grand">Enregistrer</button>
+        </div>
+        {% if a.statut == 'publiee' %}
+          <div class="actions" style="margin-top:8px">
+            {% if a.quantite != produit.disponibles %}<button type="submit" name="action" value="quantite" class="secondaire" formnovalidate>{{ icone('actualiser') }}Envoyer la quantité ({{ produit.disponibles }})</button>{% endif %}
+            <button type="submit" name="action" value="retirer" class="danger" formnovalidate onclick="return confirm('Retirer cette annonce d\'eBay ?')">Retirer l'annonce</button></div>
+        {% endif %}
+        {% if a.publie_le %}<p class="aide">Publiée le {{ a.publie_le|date_fr }}.</p>{% endif %}
+      </div>
+    </section>
+
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('photo') }}Photos</h2><span class="label">{{ photos|length }} / 24</span></div>
+      <div class="carte-corps">
+        {% if photos %}
+        <div class="photos">{% for ph in photos %}<div class="photo"><img src="{{ url_for('stock.photo', photo_id=ph.id) }}" alt="Photo {{ loop.index }}" loading="lazy"><span class="rang">{{ loop.index }}{% if ph.url_ebay %} · eBay{% endif %}</span></div>{% endfor %}</div>
+        <p class="aide">Provenance : <strong>{{ provenance }}</strong>{% if provenance != 'produit' %} — ajoutez des photos propres au produit sur sa fiche pour les remplacer{% endif %}.</p>
+        {% else %}
+        <div class="encart attention">{{ icone('alerte') }}<div>Aucune photo : eBay exige au moins une photo.</div></div>
+        {% endif %}
+        <a class="bouton secondaire petit" href="{{ url_for('stock.produit', code=produit.code) }}" style="margin-top:8px">{{ icone('photo') }}Gérer les photos</a>
+      </div>
+    </section>
+
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('liste') }}Données enregistrées</h2></div>
+      <div class="carte-corps"><dl class="fiche">{% for nom, valeur in caracteristiques %}<dt>{{ nom }}</dt><dd>{{ valeur }}</dd>{% endfor %}</dl></div>
+    </section>
+  </div>
+</div>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>window.ETATS_LIBELLES = {{ LIBELLE_ETAT|tojson }}; window.ASPECTS_ENREGISTRES = {{ a.aspects|tojson }};</script>
+<script src="{{ url_for('static', filename='ebay.js') }}?v={{ version }}"></script>
+{% endblock %}

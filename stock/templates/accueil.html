@@ -1,95 +1,121 @@
 {% extends "base.html" %}
-{% from "macros.html" import journal, tete %}
+{% from "macros.html" import journal, tete, vide with context %}
 {% block titre %}Tableau de bord{% endblock %}
 {% block contenu %}
-{% call tete("Du camion au stock", "Retrouver l'origine de chaque pièce, sans saisir deux fois la même information.", surtitre=aujourdhui) %}
-  <a class="bouton secondaire" href="{{ url_for('stock.scan') }}">{{ icone('scan') }}Scanner</a>
-  <a class="bouton" href="{{ url_for('stock.lots') }}">{{ icone('plus') }}Nouveau lot</a>
+{% call tete("Tableau de bord", "De la palette à l'annonce eBay : chaque pièce garde son origine.", surtitre=aujourdhui) %}
+  <a class="bouton secondaire" href="{{ url_for('stock.scan') }}">{{ icone('scan') }}Page Zebra</a>
+  <a class="bouton primaire" href="{{ url_for('stock.reception') }}">{{ icone('camion') }}Réceptionner une palette</a>
 {% endcall %}
 
-<div class="kpis">
-  <a class="kpi" href="{{ url_for('stock.lots') }}"><div class="label">Lots reçus</div><div class="kpi-valeur">{{ stats.lots }}</div><div class="kpi-pied">palettes enregistrées</div></a>
-  <a class="kpi {{ 'alerte' if stats.a_diagnostiquer }}" href="{{ url_for('stock.diagnostic_liste') }}"><div class="label">À diagnostiquer</div><div class="kpi-valeur">{{ stats.a_diagnostiquer }}</div><div class="kpi-pied">Mac en attente de test</div></a>
-  <a class="kpi {{ 'alerte' if stats.a_demonter }}" href="{{ url_for('stock.demontage_liste') }}"><div class="label">À démonter</div><div class="kpi-valeur">{{ stats.a_demonter }}</div><div class="kpi-pied">Mac diagnostiqués</div></a>
-  <a class="kpi {{ 'alerte' if stats.a_ranger }}" href="{{ url_for('stock.pieces', etat='a_ranger') }}"><div class="label">À ranger</div><div class="kpi-valeur">{{ stats.a_ranger }}</div><div class="kpi-pied">pièces sans bac</div></a>
-  <a class="kpi" href="{{ url_for('stock.pieces') }}"><div class="label">En stock</div><div class="kpi-valeur">{{ stats.en_stock }}</div><div class="kpi-pied">dans {{ stats.bacs }} bac{{ 's' if stats.bacs != 1 }}</div></a>
-  <a class="kpi" href="{{ url_for('stock.ebay_annonces') }}"><div class="label">En ligne sur eBay</div><div class="kpi-valeur">{{ stats.ebay_en_ligne }}</div><div class="kpi-pied">{{ stats.ebay_a_vendre }} pièce{{ 's' if stats.ebay_a_vendre != 1 }} à mettre en vente</div></a>
+<div class="etapes-flux carte">
+  <a class="etape-flux" href="{{ url_for('stock.lots') }}"><span class="n">1 · Réception</span><strong>{{ stats.macs }}</strong><span>Mac reçus · {{ stats.lots }} palette{{ 's' if stats.lots != 1 }}</span></a>
+  <a class="etape-flux" href="{{ url_for('stock.diagnostic_liste') }}"><span class="n">2 · Diagnostic</span><strong>{{ stats.a_diagnostiquer }}</strong><span>Mac à tester</span></a>
+  <a class="etape-flux" href="{{ url_for('stock.demontage_liste') }}"><span class="n">3 · Démontage</span><strong>{{ stats.a_demonter }}</strong><span>Mac à démonter</span></a>
+  <a class="etape-flux" href="{{ url_for('stock.bacs') }}"><span class="n">4 · Rangement</span><strong>{{ stats.a_ranger }}</strong><span>pièces à ranger</span></a>
+  <a class="etape-flux" href="{{ url_for('stock.produits') }}"><span class="n">5 · En vente</span><strong>{{ stats.produits }}</strong><span>produits · {{ stats.en_stock }} pièces</span></a>
+  <a class="etape-flux" href="{{ url_for('stock.ventes') }}"><span class="n">6 · Expédition</span><strong>{{ stats.ventes_a_expedier }}</strong><span>ventes à expédier</span></a>
 </div>
 
-<div class="flux">
-  <a class="flux-etape" href="{{ url_for('stock.lots') }}">
-    <div class="haut"><span class="num">01</span>{{ icone('camion') }}</div>
-    <strong>Réception</strong><span class="texte">Créer le lot, joindre la liste du fournisseur, étiquette du lot.</span>
-    <span class="attente">{{ stats.lots }} lot{{ 's' if stats.lots != 1 }}</span>
+<div class="grille g4" style="margin-top:18px">
+  <a class="carte kpi" href="{{ url_for('stock.pieces') }}">
+    <span class="kpi-titre">{{ icone('piece') }}Pièces disponibles</span>
+    <span class="kpi-valeur">{{ stats.en_stock }}</span>
+    <span class="kpi-sous">{{ stats.integrees }} restées dans un ensemble</span>
   </a>
-  <a class="flux-etape" href="{{ url_for('stock.diagnostic_liste') }}">
-    <div class="haut"><span class="num">02</span>{{ icone('diagnostic') }}</div>
-    <strong>Diagnostic</strong><span class="texte">Un humain teste ; le logiciel enregistre OK, défectueux ou non testé.</span>
-    <span class="attente"><b>{{ stats.a_diagnostiquer }}</b> en attente</span>
+  <a class="carte kpi" href="{{ url_for('stock.ebay_annonces') }}">
+    <span class="kpi-titre">{{ icone('ebay') }}Annonces en ligne</span>
+    <span class="kpi-valeur">{{ stats.ebay_en_ligne }}</span>
+    <span class="kpi-sous">{{ stats.ebay_a_vendre }} produit{{ 's' if stats.ebay_a_vendre != 1 }} pas encore en vente</span>
   </a>
-  <a class="flux-etape" href="{{ url_for('stock.demontage_liste') }}">
-    <div class="haut"><span class="num">03</span>{{ icone('cle') }}</div>
-    <strong>Démontage</strong><span class="texte">Choisir uniquement les pièces conservées pour la vente.</span>
-    <span class="attente"><b>{{ stats.a_demonter }}</b> en attente</span>
+  <a class="carte kpi {{ 'accent' if a_preparer }}" href="{{ url_for('stock.ventes') }}">
+    <span class="kpi-titre">{{ icone('boite') }}À préparer</span>
+    <span class="kpi-valeur">{{ a_preparer }}</span>
+    <span class="kpi-sous">pièce{{ 's' if a_preparer != 1 }} réservée{{ 's' if a_preparer != 1 }} pour une vente</span>
   </a>
-  <a class="flux-etape" href="{{ url_for('stock.pieces', etat='a_ranger') }}">
-    <div class="haut"><span class="num">04</span>{{ icone('etiquette') }}</div>
-    <strong>Étiquetage</strong><span class="texte">Coller les QR codes AVANT que les pièces se mélangent.</span>
-    <span class="attente"><b>{{ stats.a_ranger }}</b> à ranger</span>
-  </a>
-  <a class="flux-etape" href="{{ url_for('stock.bacs') }}">
-    <div class="haut"><span class="num">05</span>{{ icone('bac') }}</div>
-    <strong>Bacs &amp; stock</strong><span class="texte">Ranger par catégorie, retrouver chaque pièce par scan.</span>
-    <span class="attente">{{ stats.en_stock }} en stock</span>
+  <a class="carte kpi" href="{{ url_for('stock.impressions') }}">
+    <span class="kpi-titre">{{ icone('imprimante') }}Étiquettes</span>
+    <span class="kpi-valeur">{{ stats.impressions_attente }}</span>
+    <span class="kpi-sous">{% if stats.impressions_erreur %}<span style="color:var(--danger)">{{ stats.impressions_erreur }} en erreur</span>{% else %}en attente d'impression{% endif %}</span>
   </a>
 </div>
 
-<div class="grille-2-1">
-  <section class="panneau">
-    <div class="panneau-tete"><h2>{{ icone('historique') }}Derniers événements</h2><a class="bouton discret petit" href="{{ url_for('stock.historique') }}">Tout l'historique {{ icone('fleche') }}</a></div>
-    <div class="panneau-corps">{{ journal(recents, avec_objet=True) }}</div>
-  </section>
+<div class="grille g-principal" style="margin-top:18px">
   <div class="pile">
-    <section class="panneau">
-      <div class="panneau-tete"><h2>{{ icone('telephone') }}Téléphone Zebra</h2>
-        <span class="statut-ligne"><i class="point {{ etat.zebra.classe }}"></i><span>{{ etat.zebra.texte }}</span></span></div>
-      <div class="panneau-corps">
-        <div class="acces-zebra">
-          {% if qr_adresse %}<div class="qr-boite" aria-hidden="true">{{ qr_adresse|safe }}</div>{% endif %}
-          <div style="min-width:0">
-            <p class="doux" style="margin:0">Sur le Zebra (même Wi-Fi), scannez ce QR code ou ouvrez Chrome à l'adresse :</p>
-            {% for a in adresses %}<div class="adresse"><span>{{ a }}</span></div>{% else %}<p class="muet">Aucune adresse réseau détectée.</p>{% endfor %}
-            <a class="bouton discret petit" href="{{ url_for('stock.parametres_zebra') }}">Réglages du Zebra {{ icone('fleche') }}</a>
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('palette') }}Palettes en cours</h2>
+        <div class="actions"><a class="bouton discret petit" href="{{ url_for('stock.lots') }}">Toutes les palettes {{ icone('fleche') }}</a></div></div>
+      {% if lots_en_cours %}
+      <div class="tableau-conteneur"><table class="tableau">
+        <thead><tr><th>Palette</th><th>Fournisseur</th><th>Avancement</th><th class="droite">Pièces</th></tr></thead>
+        <tbody>
+        {% for l in lots_en_cours %}
+          {% set total = l.nb_macs or 0 %}
+          <tr>
+            <td><a class="code" href="{{ url_for('stock.lot', code=l.code) }}">{{ l.code }}</a><div class="sous">{{ l.date_reception|date_fr }}</div></td>
+            <td>{{ l.fournisseur }}</td>
+            <td style="min-width:220px">
+              <div class="progression"><i class="ok" style="width:{{ (l.nb_termines or 0)|pourcent(total) }}%"></i><i style="width:{{ (l.nb_a_demonter or 0)|pourcent(total) }}%"></i></div>
+              <div class="sous">{{ l.nb_termines or 0 }}/{{ total }} démontés · {{ l.nb_a_diagnostiquer or 0 }} à diagnostiquer · {{ l.nb_a_demonter or 0 }} à démonter</div>
+            </td>
+            <td class="droite nombre">{{ l.nb_pieces or 0 }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      {% else %}
+      <div class="carte-corps">{{ vide("Aucune palette en cours", "Toutes les palettes reçues sont démontées.", "palette") }}</div>
+      {% endif %}
+    </section>
+
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('boite') }}Stock disponible par type de pièce</h2>
+        <div class="actions"><a class="bouton discret petit" href="{{ url_for('stock.produits') }}">Produits {{ icone('fleche') }}</a></div></div>
+      <div class="carte-corps">
+        {% if par_categorie %}
+          {% set maxi = par_categorie[0].n %}
+          <div class="barres">
+          {% for r in par_categorie %}
+            <div class="barre-ligne"><span>{{ r.nom }}</span><div class="progression"><i style="width:{{ r.n|pourcent(maxi) }}%"></i></div><strong class="nombre">{{ r.n }}</strong></div>
+          {% endfor %}
           </div>
+        {% else %}
+          {{ vide("Pas encore de pièce en stock", "Les pièces apparaissent ici après le démontage.", "piece") }}
+        {% endif %}
+      </div>
+    </section>
+
+    {% if dernieres_ventes %}
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('euro') }}Dernières ventes eBay</h2>
+        <div class="actions"><a class="bouton discret petit" href="{{ url_for('stock.ventes') }}">Ventes {{ icone('fleche') }}</a></div></div>
+      <div class="tableau-conteneur"><table class="tableau compact">
+        <tbody>
+        {% for v in dernieres_ventes %}
+          <tr><td class="titre-ligne">{{ v.titre }}</td><td>{% if v.piece_code %}<a class="code" href="{{ url_for('stock.piece', code=v.piece_code) }}">{{ v.piece_code }}</a>{% endif %}</td>
+            <td class="doux">{{ v.vendue_le|date_fr }}</td><td class="droite nombre">{{ v.montant|euros }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+    </section>
+    {% endif %}
+  </div>
+
+  <div class="pile">
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('telephone') }}Téléphone Zebra</h2></div>
+      <div class="carte-corps zebra-carte">
+        {% if qr_adresse %}<div class="qr-boite">{{ qr_adresse|safe }}</div>{% endif %}
+        <div>
+          <span class="doux">Scannez ce QR code avec le Zebra (même Wi-Fi) pour ouvrir la page scanner.</span>
+          {% if adresses %}<span class="adresse">{{ adresses[0] }}</span>{% endif %}
+          <span><i class="point {{ etat.zebra.classe }}"></i> {{ etat.zebra.texte }}</span>
         </div>
       </div>
     </section>
-    <section class="panneau">
-      <div class="panneau-tete"><h2>{{ icone('ebay') }}eBay</h2>
-        <span class="statut-ligne"><i class="point {{ etat.ebay.classe }}"></i><span>{{ etat.ebay.texte }}</span></span></div>
-      <div class="panneau-corps">
-        {% if etat.ebay.connecte %}
-          <div class="mini-kpis">
-            <a href="{{ url_for('stock.ventes') }}"><strong class="{{ 'chaud' if etat.synchro.a_expedier }}">{{ etat.synchro.a_expedier }}</strong><span>vente{{ 's' if etat.synchro.a_expedier != 1 }} à expédier</span></a>
-            <a href="{{ url_for('stock.ebay_annonces', onglet='sur_ebay') }}"><strong>{{ etat.synchro.sur_ebay }}</strong><span>annonces sur eBay</span></a>
-            <a href="{{ url_for('stock.ebay_annonces') }}"><strong>{{ stats.ebay_a_vendre }}</strong><span>à mettre en vente</span></a>
-          </div>
-          {% if dernieres_ventes %}
-          <ul class="liste-ventes">
-            {% for v in dernieres_ventes %}
-            <li><span class="quand">{{ v.vendue_le[8:10] }}/{{ v.vendue_le[5:7] }} {{ v.vendue_le[11:16] }}</span>
-              <span class="quoi">{{ v.titre }}</span>
-              <span class="ou">{% if v.piece_code %}<span class="code">{{ v.piece_code }}</span>{% if v.bac_code %} · {{ v.bac_code }}{% endif %}{% else %}<span class="muet">non reliée</span>{% endif %}</span>
-              <span class="combien code">{{ (v.montant or '')|replace('.', ',') }}{% if v.montant %} €{% endif %}</span></li>
-            {% endfor %}
-          </ul>
-          {% endif %}
-          <p class="aide">Synchronisé {{ etat.synchro.ventes_le }}{% if etat.synchro.erreur %} — <span style="color:#f07a7a">{{ etat.synchro.erreur }}</span>{% endif %}</p>
-        {% else %}
-          <p class="doux">Connectez votre compte eBay : vos annonces et vos ventes arrivent dans le logiciel, et une pièce vendue sort seule du stock.</p>
-          <a class="bouton" href="{{ url_for('stock.parametres_ebay') }}">{{ icone('lien') }}Connecter eBay</a>
-        {% endif %}
-      </div>
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('historique') }}Activité récente</h2>
+        <div class="actions"><a class="bouton discret petit" href="{{ url_for('stock.historique') }}">Tout {{ icone('fleche') }}</a></div></div>
+      <div class="carte-corps serre">{{ journal(recents, avec_objet=True) }}</div>
     </section>
   </div>
 </div>

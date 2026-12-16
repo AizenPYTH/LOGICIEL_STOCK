@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% from "macros.html" import badge, tete, vide, grade, origine with context %}
+{% block titre %}Relire et publier{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.ebay_annonces') }}">Annonces eBay</a><span class="sep">/</span><strong>Relire et publier</strong>{% endblock %}
+{% block contenu %}
+{% call tete("Relire et publier", "Toutes les annonces préparées sur une seule page : corrigez un titre ou un prix directement dans le tableau, cochez, publiez. Une erreur sur une annonce n'arrête pas les autres.", surtitre="Vente") %}
+  <a class="bouton secondaire" href="{{ url_for('stock.ebay_annonces', onglet='a_vendre') }}">{{ icone('plus') }}Préparer d'autres produits</a>
+{% endcall %}
+
+{% if publication.actif or publication.total %}
+<section class="carte" {% if publication.actif %}data-rafraichir="3"{% endif %} style="margin-bottom:16px">
+  <div class="carte-tete"><h2>{{ icone('publier') }}{{ 'Publication en cours' if publication.actif else 'Dernière publication' }}</h2>
+    <span class="doux petit">{{ publication.faits }}/{{ publication.total }} · {{ publication.duree }} s</span></div>
+  <div class="carte-corps">
+    <div class="barre-progression"><span style="width:{{ (100 * publication.faits / publication.total)|round|int if publication.total else 0 }}%"></span></div>
+    {% if publication.en_cours %}<p class="doux petit" style="margin-top:8px">En cours : <span class="code">{{ publication.en_cours }}</span></p>{% endif %}
+    {% if publication.reussies %}
+    <p style="margin-top:10px"><strong>{{ publication.reussies|length }}</strong> publiée{{ 's' if publication.reussies|length > 1 }} :
+      {% for r in publication.reussies[-30:] %}<a class="code" href="{{ r.url }}" target="_blank" rel="noopener">{{ r.code }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>
+    {% endif %}
+    {% if publication.echecs %}
+    <ul class="liste-erreurs" style="margin-top:10px">
+      {% for e in publication.echecs %}<li><span class="code">{{ e.code }}</span> — {{ e.message }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
+{% if manque %}<div class="encart attention">{{ icone('alerte') }}<div>Pour publier, il manque : {{ manque|join(', ') }}. <a href="{{ url_for('stock.parametres_ebay') }}">Paramètres → eBay</a>. Vous pouvez relire et enregistrer en attendant.</div></div>{% endif %}
+
+{% if revue %}
+<form method="post" class="carte" action="{{ url_for('stock.ebay_revue', codes=filtre|join(',')) }}">
+  <div class="carte-tete"><h2>{{ icone('liste') }}{{ revue|length }} annonce{{ 's' if revue|length > 1 }} à relire</h2>
+    {% if filtre %}<a class="doux petit" href="{{ url_for('stock.ebay_revue') }}">Voir tous les brouillons</a>{% endif %}</div>
+  <div class="tableau-conteneur"><table class="tableau revue">
+    <thead><tr>
+      <th class="case"><input type="checkbox" data-tout-cocher="publier" aria-label="Tout cocher"></th>
+      <th style="width:64px"></th><th>Annonce <span class="tres-doux">— titre (80 caractères max), prix, état, n° de catégorie eBay</span></th>
+      <th class="droite" style="width:60px">Qté</th><th style="width:170px">Contrôle</th><th style="width:80px"></th>
+    </tr></thead>
+    <tbody>
+    {% for x in revue %}{% set pr = x.pr %}{% set a = x.a %}
+      <tr class="{{ 'a-corriger' if x.problemes }}">
+        <td class="case"><input type="checkbox" name="publier" value="{{ pr.code }}" {{ 'checked' if not x.problemes }} aria-label="{{ pr.code }}"><input type="hidden" name="lignes" value="{{ pr.code }}"></td>
+        <td>{% if x.photo %}<img class="vignette grande" src="{{ url_for('stock.photo', photo_id=x.photo) }}" alt="" loading="lazy" title="{{ x.nb_photos }} photo(s) — {{ x.provenance }}">{% else %}<div class="vignette grande vide" title="Aucune photo">{{ icone('image') }}</div>{% endif %}</td>
+        <td>
+          <div class="revue-titre"><input type="text" name="titre_{{ pr.code }}" value="{{ a.titre }}" maxlength="80" class="champ-titre" aria-label="Titre {{ pr.code }}"><span class="compte-titre">{{ a.titre|length }}</span></div>
+          <div class="revue-champs">
+            <label><span>Prix €</span><input type="text" name="prix_{{ pr.code }}" value="{{ (a.prix or '')|replace('.', ',') }}" inputmode="decimal" class="mono prix" placeholder="à saisir"></label>
+            <label><span>État</span><select name="etat_{{ pr.code }}">
+              {% for enum, _id, lib in ETATS %}<option value="{{ enum }}" {{ 'selected' if a.etat == enum }}>{{ lib }}</option>{% endfor %}</select></label>
+            <label title="{{ a.categorie_nom }}"><span>Catégorie</span><input type="text" name="categorie_{{ pr.code }}" value="{{ a.categorie_id }}" inputmode="numeric" class="mono cat"></label>
+            <span class="sous">{{ a.categorie_nom or '' }}</span>
+          </div>
+          <div class="sous"><a class="code" href="{{ url_for('stock.produit', code=pr.code) }}">{{ pr.code }}</a> · {{ grade(pr.grade) }} {{ origine(pr.origine, court=True) }} · {{ pr.libelle }}
+            {% if a.statut == 'erreur' and a.erreur %}<div style="color:var(--danger)">{{ a.erreur }}</div>{% endif %}</div>
+        </td>
+        <td class="droite nombre"><strong>{{ pr.disponibles }}</strong></td>
+        <td>{% if x.problemes %}{% for pb in x.problemes %}<span class="badge danger">{{ pb }}</span> {% endfor %}{% else %}<span class="badge ok">prête</span>{% endif %}</td>
+        <td class="droite"><a class="bouton discret petit" href="{{ url_for('stock.produit_ebay', code=pr.code) }}">Détails</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <div class="barre-collante">
+    <span class="resume">Les caractéristiques obligatoires d'eBay sont complétées à la publication avec les données enregistrées ; s'il en manque une, l'annonce passe en « Erreur » avec le nom du champ.</span>
+    <button type="submit" name="action" value="supprimer" class="discret" onclick="return confirm('Supprimer les brouillons cochés ?')">Supprimer</button>
+    <button type="submit" name="action" value="enregistrer" class="secondaire">{{ icone('valider') }}Enregistrer</button>
+    <button type="submit" name="action" value="publier" class="primaire" {{ 'disabled' if manque or publication.actif }}>{{ icone('publier') }}Publier la sélection</button>
+  </div>
+</form>
+{% else %}
+<section class="carte"><div class="carte-corps">{{ vide("Aucune annonce à relire", "Cochez des produits dans « Annonces eBay → À mettre en vente » puis « Préparer la sélection ».", "ebay") }}</div></section>
+{% endif %}
+{% endblock %}

@@ -1,77 +1,100 @@
 {% extends "base.html" %}
-{% from "macros.html" import badge, bouton_imprimer, journal, tete, vide %}
+{% from "macros.html" import tete, vide, badge, journal, couleur, bouton_imprimer with context %}
 {% block titre %}{{ lot.code }}{% endblock %}
-{% block fil %}<a class="muet" href="{{ url_for('stock.lots') }}">Réception</a><span class="muet">/</span><strong class="code">{{ lot.code }}</strong>{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.lots') }}">Fournisseurs et lots</a><span class="sep">/</span><strong>{{ lot.code }}</strong>{% endblock %}
 {% block contenu %}
-{% call tete("Palette · " ~ lot.fournisseur, "Reçue le " ~ (lot.date_reception|date_fr) ~ (" · réf. " ~ lot.reference if lot.reference else ""), surtitre="Lot", code=lot.code) %}
-  {{ bouton_imprimer(lot.code, "Étiquette du lot") }}
-  {% if macs %}{{ bouton_imprimer(macs|map(attribute='code')|list, "Étiquettes des " ~ macs|length ~ " Mac", "") }}{% endif %}
+{% call tete(lot.fournisseur, "Reçue le " ~ (lot.date_reception|date_fr) ~ (" — " ~ lot.reference if lot.reference else ""), surtitre="Palette", code=lot.code) %}
+  {{ bouton_imprimer(lot.code, "Étiquette de la palette") }}
+  <a class="bouton primaire" href="{{ url_for('stock.reception', lot=lot.code) }}">{{ icone('plus') }}Ajouter des Mac</a>
 {% endcall %}
 
-<div class="grille-2">
-  <section class="panneau">
-    <div class="panneau-tete"><h2>{{ icone('palette') }}Informations</h2></div>
-    <div class="panneau-corps">
-    <dl class="fiche">
-      <dt>Fournisseur</dt><dd>{{ lot.fournisseur }}</dd>
-      <dt>Date de réception</dt><dd>{{ lot.date_reception|date_fr }}</dd>
-      <dt>Mac annoncés</dt><dd class="code">{{ lot.quantite_annoncee or '—' }}</dd>
-      <dt>Mac enregistrés</dt><dd><span class="code">{{ macs|length }}</span>
-        {% if lot.quantite_annoncee and lot.quantite_annoncee != macs|length %} <span class="badge a_diagnostiquer">écart : {{ macs|length - lot.quantite_annoncee }}</span>{% endif %}</dd>
-      <dt>Référence</dt><dd>{{ lot.reference or '—' }}</dd>
-      <dt>Remarques</dt><dd>{{ lot.notes or '—' }}</dd>
-      <dt>Créé</dt><dd>{{ lot.cree_le|date_fr }}{% if lot.cree_par %} par {{ lot.cree_par }}{% endif %}</dd>
-    </dl>
-    <h3>Documents</h3>
-    {% if documents %}
-      <ul class="journal">{% for d in documents %}<li><span class="quand">{{ d.ajoute_le|date_fr }}</span><span class="quoi"><a href="{{ url_for('stock.document', doc_id=d.id) }}">{{ icone('document') }} {{ d.nom_origine }}</a></span></li>{% endfor %}</ul>
-    {% else %}<p class="muet">Aucun document joint.</p>{% endif %}
-    <form action="{{ url_for('stock.lot_documents', code=lot.code) }}" method="post" enctype="multipart/form-data" class="ligne-form" style="margin-top:10px">
-      <div><input type="file" name="documents" multiple aria-label="Documents à joindre"></div>
-      <button type="submit" class="secondaire">{{ icone('envoyer') }}Joindre</button>
-    </form>
-    </div>
-  </section>
+{% for i in imports if i.statut == 'a_valider' %}
+<div class="encart attention" style="margin-bottom:14px">{{ icone('alerte') }}<div><strong>Import en attente de validation</strong> ({{ i.source }}, {{ i.cree_le|date_fr }}).</div>
+  <div class="actions"><a class="bouton petit" href="{{ url_for('stock.import_apercu', import_id=i.id) }}">Vérifier et valider</a></div></div>
+{% endfor %}
 
-  <section class="panneau">
-    <div class="panneau-tete"><h2>{{ icone('plus') }}Ajouter des Mac à ce lot</h2></div>
-    <form action="{{ url_for('stock.lot_ajouter_macs', code=lot.code) }}" method="post" class="panneau-corps">
-      <label for="numeros_serie" style="margin-top:0">Numéros de série</label>
-      <textarea id="numeros_serie" name="numeros_serie" class="code" placeholder="Un par ligne — copier-coller depuis la liste du fournisseur, ou scanner"></textarea>
-      <div class="ligne-form">
-        <div><label for="modele">Modèle commun</label><input id="modele" type="text" name="modele"></div>
-        <div><label for="sans_numero">ou nombre sans n° de série</label><input id="sans_numero" type="number" min="0" name="sans_numero"></div>
+{% set total = detail.nb_macs or 0 if detail else 0 %}
+<div class="grille g4" style="margin-bottom:18px">
+  <div class="carte kpi"><span class="kpi-titre">{{ icone('portable') }}Mac</span><span class="kpi-valeur">{{ total }}</span>
+    <span class="kpi-sous">{% if lot.quantite_annoncee %}{{ lot.quantite_annoncee }} annoncés{% else %}reçus{% endif %}</span></div>
+  <div class="carte kpi"><span class="kpi-titre">{{ icone('diagnostic') }}Avancement</span><span class="kpi-valeur">{{ (detail.nb_termines or 0)|pourcent(total) }} %</span>
+    <span class="kpi-sous">{{ detail.nb_a_diagnostiquer or 0 }} à diagnostiquer · {{ detail.nb_a_demonter or 0 }} à démonter</span></div>
+  <div class="carte kpi"><span class="kpi-titre">{{ icone('piece') }}Pièces</span><span class="kpi-valeur">{{ detail.nb_pieces or 0 }}</span>
+    <span class="kpi-sous">{{ detail.nb_vendues or 0 }} vendues</span></div>
+  <div class="carte kpi"><span class="kpi-titre">{{ icone('euro') }}Prix d'achat</span><span class="kpi-valeur">{{ lot.prix_achat|euros if lot.prix_achat else '—' }}</span>
+    <span class="kpi-sous">{% if lot.prix_achat and total %}{{ (lot.prix_achat / total)|euros }} par Mac{% else %}non renseigné{% endif %}</span></div>
+</div>
+
+<div class="grille g-principal">
+  <div class="pile">
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('portable') }}MacBook de la palette</h2>
+        <div class="actions">{% if par_reference %}{% for r in par_reference[:5] %}<span class="badge contour">{{ r.n }} × {{ r.reference }}{{ ' ' ~ r.couleur if r.couleur }}</span>{% endfor %}{% endif %}</div></div>
+      {% if macs %}
+      <form method="post" action="{{ url_for('stock.etiquettes_imprimer') }}">
+      <div class="tableau-conteneur"><table class="tableau">
+        <thead><tr><th class="case"><input type="checkbox" data-tout-cocher aria-label="Tout cocher"></th><th>Mac</th><th>Modèle</th><th>Couleur</th><th>N° de série</th><th>Étape</th><th>Diagnostic</th><th class="droite">Pièces</th><th></th></tr></thead>
+        <tbody>
+        {% for m in macs %}
+          <tr>
+            <td class="case"><input type="checkbox" name="codes" value="{{ m.code }}"></td>
+            <td><a class="code" href="{{ url_for('stock.mac', code=m.code) }}">{{ m.code }}</a></td>
+            <td>{{ m.modele or m.reference or '' }}{% if not m.modele and not m.reference %}<span class="inconnu">à identifier</span>{% endif %}</td>
+            <td>{{ couleur(m.couleur) }}</td>
+            <td class="mono">{{ m.numero_serie or '—' }}</td>
+            <td>{{ badge(m.statut, STATUTS_MAC) }}</td>
+            <td>{% if m.nb_defauts %}<span class="badge defectueux">{{ m.nb_defauts }} défaut{{ 's' if m.nb_defauts > 1 }}</span>{% elif m.diagnostic %}{{ badge(m.diagnostic, RESULTATS) }}{% else %}<span class="tres-doux">—</span>{% endif %}</td>
+            <td class="droite nombre">{{ m.nb_pieces or '' }}</td>
+            <td class="droite">
+              {% if m.statut == 'a_diagnostiquer' %}<a class="bouton petit" href="{{ url_for('stock.mac_diagnostic', code=m.code) }}">Diagnostiquer</a>
+              {% elif m.statut == 'diagnostique' %}<a class="bouton petit" href="{{ url_for('stock.mac_demontage', code=m.code) }}">Démonter</a>{% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      <div class="carte-pied"><input type="hidden" name="retour" value="{{ request.full_path }}">
+        <button type="submit" class="secondaire petit">{{ icone('imprimante') }}Imprimer les étiquettes cochées</button></div>
+      </form>
+      {% else %}
+      <div class="carte-corps">{{ vide("Aucun Mac dans cette palette", "Collez la liste du fournisseur ou importez son fichier.", "portable") }}
+        <p class="centre"><a class="bouton primaire" href="{{ url_for('stock.reception', lot=lot.code) }}">{{ icone('upload') }}Ajouter les Mac</a></p></div>
+      {% endif %}
+    </section>
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('historique') }}Historique</h2></div>
+      <div class="carte-corps serre">{{ journal(historique) }}</div>
+    </section>
+  </div>
+
+  <div class="pile">
+    <form class="carte" method="post">
+      <div class="carte-tete"><h2>{{ icone('palette') }}Informations</h2></div>
+      <div class="carte-corps formulaire">
+        <label class="champ"><span>Fournisseur</span><input type="text" name="fournisseur" value="{{ lot.fournisseur }}" list="liste-fournisseurs" required></label>
+        <datalist id="liste-fournisseurs">{% for f in fournisseurs %}<option value="{{ f.nom }}">{% endfor %}</datalist>
+        <div class="ligne-champs">
+          <label class="champ"><span>Reçue le</span><input type="date" name="date_reception" value="{{ lot.date_reception }}"></label>
+          <label class="champ"><span>Prix d'achat (€)</span><input type="text" name="prix_achat" value="{{ lot.prix_achat if lot.prix_achat is not none else '' }}" inputmode="decimal"></label>
+        </div>
+        <div class="ligne-champs">
+          <label class="champ"><span>Référence</span><input type="text" name="reference" value="{{ lot.reference or '' }}"></label>
+          <label class="champ"><span>Mac annoncés</span><input type="number" name="quantite" value="{{ lot.quantite_annoncee or '' }}" min="0"></label>
+        </div>
+        <label class="champ"><span>Notes</span><textarea name="notes" rows="2">{{ lot.notes or '' }}</textarea></label>
       </div>
-      <div class="actions"><button type="submit">{{ icone('plus') }}Ajouter</button></div>
+      <div class="carte-pied"><button type="submit" class="secondaire">{{ icone('valider') }}Enregistrer</button></div>
     </form>
-  </section>
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('document') }}Documents</h2></div>
+      <div class="carte-corps">
+        {% if documents %}<ul class="liste-docs">{% for d in documents %}<li><a href="{{ url_for('stock.document', doc_id=d.id) }}">{{ icone('document') }}{{ d.nom_origine }}</a><span class="doux petit">{{ d.ajoute_le|date_fr }}</span></li>{% endfor %}</ul>
+        {% else %}<p class="doux">Aucun document joint.</p>{% endif %}
+        <form method="post" action="{{ url_for('stock.lot_documents', code=lot.code) }}" enctype="multipart/form-data" style="margin-top:10px">
+          <label class="depot">{{ icone('upload') }}<span>Joindre facture, bon de livraison…</span><input type="file" name="documents" multiple onchange="this.form.submit()"></label>
+        </form>
+      </div>
+    </section>
+  </div>
 </div>
-
-<div class="section-titre"><h2>Mac du lot <span class="compte">{{ macs|length }}</span></h2></div>
-{% if macs %}
-<div class="tableau-conteneur">
-<table>
-  <thead><tr><th>Mac</th><th>N° de série</th><th>Modèle</th><th>Étape</th><th>Diagnostic</th><th class="nombre">Pièces</th><th></th></tr></thead>
-  <tbody>
-  {% for m in macs %}
-    <tr>
-      <td><a class="code" href="{{ url_for('stock.mac', code=m.code) }}">{{ m.code }}</a></td>
-      <td class="code">{{ m.numero_serie or '—' }}</td>
-      <td>{{ m.modele or '—' }}</td>
-      <td>{{ badge(m.statut, STATUTS_MAC) }}</td>
-      <td>{{ badge(m.diagnostic, RESULTATS) }}</td>
-      <td class="nombre">{{ m.nb_pieces }}</td>
-      <td class="actions-ligne">
-        {% if m.statut == 'a_diagnostiquer' %}<a class="bouton petit" href="{{ url_for('stock.mac_diagnostic', code=m.code) }}">Diagnostiquer</a>
-        {% elif m.statut == 'diagnostique' %}<a class="bouton petit" href="{{ url_for('stock.mac_demontage', code=m.code) }}">Démonter</a>{% endif %}
-      </td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
-</div>
-{% else %}<div class="panneau">{{ vide("Aucun Mac enregistré dans ce lot", "Collez les numéros de série ci-dessus.", "mac") }}</div>{% endif %}
-
-<div class="section-titre"><h2>Historique du lot</h2></div>
-<div class="carte">{{ journal(historique) }}</div>
 {% endblock %}

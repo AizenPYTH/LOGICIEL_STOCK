@@ -1,55 +1,56 @@
 {% extends "base.html" %}
-{% from "macros.html" import tete, vide %}
-{% block titre %}Réception{% endblock %}
-{% block fil %}<span class="muet">Parcours</span><span class="muet">/</span><strong>Réception</strong>{% endblock %}
+{% from "macros.html" import tete, vide with context %}
+{% block titre %}Fournisseurs et lots{% endblock %}
 {% block contenu %}
-{{ tete("Réception des palettes", "Créez le lot à l'arrivée du camion. Collez la liste des numéros de série du fournisseur : un Mac est créé par numéro.", etape=1, surtitre="Réception") }}
+{% call tete("Fournisseurs et lots", "Chaque palette garde son fournisseur, son prix d'achat et ses documents ; chaque pièce remonte jusqu'à elle.") %}
+  <a class="bouton primaire" href="{{ url_for('stock.reception') }}">{{ icone('plus') }}Nouvelle palette</a>
+{% endcall %}
 
-<div class="grille-1-2">
-  <section class="panneau">
-    <div class="panneau-tete"><h2>{{ icone('plus') }}Nouveau lot</h2><span class="label">LOT-…</span></div>
-    <form method="post" enctype="multipart/form-data" class="panneau-corps">
-      <div class="ligne-form">
-        <div><label for="fournisseur">Fournisseur *</label><input id="fournisseur" type="text" name="fournisseur" required autofocus></div>
-        <div><label for="date_reception">Date de réception</label><input id="date_reception" type="date" name="date_reception" value="{{ aujourdhui }}"></div>
-      </div>
-      <div class="ligne-form">
-        <div><label for="quantite">Mac annoncés</label><input id="quantite" type="number" min="0" name="quantite" placeholder="ex. 20"></div>
-        <div><label for="reference">Référence</label><input id="reference" type="text" name="reference" placeholder="Bon de livraison, facture"></div>
-      </div>
-      <label for="numeros_serie">Numéros de série <span class="muet">(facultatif)</span></label>
-      <textarea id="numeros_serie" name="numeros_serie" class="code" placeholder="Un par ligne — copiez la colonne depuis Excel ou scannez-les ici"></textarea>
-      <div class="aide">Vous pourrez aussi les ajouter plus tard depuis la fiche du lot.</div>
-      <label for="modele">Modèle commun <span class="muet">(facultatif)</span></label>
-      <input id="modele" type="text" name="modele" placeholder="ex. MacBook Pro 13&quot; 2017 A1708">
-      <label for="documents">Documents du fournisseur</label>
-      <input id="documents" type="file" name="documents" multiple>
-      <label for="notes">Remarques</label>
-      <textarea id="notes" name="notes" style="min-height:3.2rem"></textarea>
-      <div class="actions"><button type="submit" class="grand">{{ icone('valider') }}Créer le lot</button></div>
-    </form>
-  </section>
-
-  <section class="panneau">
-    <div class="panneau-tete"><h2>{{ icone('palette') }}Lots reçus</h2><span class="label">{{ lots|length }} lot{{ 's' if lots|length != 1 }}</span></div>
+<div class="grille g-principal">
+  <section class="carte">
+    <div class="carte-tete"><h2>{{ icone('palette') }}Palettes</h2><span class="doux petit">{{ lots|length }} au total</span></div>
     {% if lots %}
-    <div class="tableau-conteneur">
-    <table>
-      <thead><tr><th>Lot</th><th>Fournisseur</th><th>Reçu le</th><th class="nombre">Mac</th><th class="nombre">À diag.</th></tr></thead>
+    <div class="tableau-conteneur"><table class="tableau">
+      <thead><tr><th>Palette</th><th>Fournisseur</th><th>Reçue le</th><th class="droite">Prix d'achat</th><th>Avancement</th><th class="droite">Pièces</th><th class="droite">Vendues</th></tr></thead>
       <tbody>
       {% for l in lots %}
+        {% set total = l.nb_macs or 0 %}
         <tr>
-          <td><a class="code" href="{{ url_for('stock.lot', code=l.code) }}">{{ l.code }}</a></td>
-          <td>{{ l.fournisseur }}{% if l.reference %}<span class="sous">{{ l.reference }}</span>{% endif %}</td>
-          <td class="nowrap">{{ l.date_reception|date_fr }}</td>
-          <td class="nombre">{{ l.nb_macs }}{% if l.quantite_annoncee %}<span class="muet"> / {{ l.quantite_annoncee }}</span>{% endif %}</td>
-          <td class="nombre">{% if l.nb_a_diag %}<span class="badge a_diagnostiquer">{{ l.nb_a_diag }}</span>{% else %}<span class="muet">0</span>{% endif %}</td>
+          <td><a class="code" href="{{ url_for('stock.lot', code=l.code) }}">{{ l.code }}</a>{% if l.reference %}<div class="sous">{{ l.reference }}</div>{% endif %}</td>
+          <td>{% if l.fournisseur_id %}<a href="{{ url_for('stock.fournisseur', fid=l.fournisseur_id) }}">{{ l.fournisseur }}</a>{% else %}{{ l.fournisseur }}{% endif %}</td>
+          <td>{{ l.date_reception|date_fr }}</td>
+          <td class="droite nombre">{{ l.prix_achat|euros if l.prix_achat else '—' }}</td>
+          <td style="min-width:200px">
+            <div class="progression"><i class="ok" style="width:{{ (l.nb_termines or 0)|pourcent(total) }}%"></i><i style="width:{{ (l.nb_a_demonter or 0)|pourcent(total) }}%"></i></div>
+            <div class="sous">{{ total }} Mac{% if l.quantite_annoncee and l.quantite_annoncee != total %} / {{ l.quantite_annoncee }} annoncés{% endif %} · {{ l.nb_termines or 0 }} démontés</div>
+          </td>
+          <td class="droite nombre">{{ l.nb_pieces or 0 }}</td>
+          <td class="droite nombre">{{ l.nb_vendues or 0 }}</td>
         </tr>
       {% endfor %}
       </tbody>
-    </table>
-    </div>
-    {% else %}{{ vide("Aucun lot pour l'instant", "Le premier camion arrive ? Créez son lot à gauche.", "camion") }}{% endif %}
+    </table></div>
+    {% else %}
+    <div class="carte-corps">{{ vide("Aucune palette", "Réceptionnez votre première palette pour commencer.", "palette") }}</div>
+    {% endif %}
+  </section>
+
+  <section class="carte">
+    <div class="carte-tete"><h2>{{ icone('fournisseur') }}Fournisseurs</h2></div>
+    {% if fournisseurs %}
+    <div class="tableau-conteneur"><table class="tableau compact">
+      <thead><tr><th>Nom</th><th class="droite">Lots</th><th class="droite">Mac</th><th class="droite">Achats</th></tr></thead>
+      <tbody>
+      {% for f in fournisseurs %}
+        <tr><td><a href="{{ url_for('stock.fournisseur', fid=f.id) }}">{{ f.nom }}</a><div class="sous">dernier lot {{ f.dernier_lot|date_fr or '—' }}</div></td>
+          <td class="droite nombre">{{ f.nb_lots }}</td><td class="droite nombre">{{ f.nb_macs }}</td>
+          <td class="droite nombre">{{ f.total_achats|euros if f.total_achats else '—' }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}
+    <div class="carte-corps">{{ vide("Aucun fournisseur", "Il est créé avec la première palette.", "fournisseur") }}</div>
+    {% endif %}
   </section>
 </div>
 {% endblock %}

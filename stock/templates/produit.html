@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete, vide, grade, origine, couleur, badge, journal, bouton_imprimer, photos as galerie with context %}
+{% block titre %}{{ pr.code }}{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.produits') }}">Produits récupérés</a><span class="sep">/</span><strong>{{ pr.code }}</strong>{% endblock %}
+{% block contenu %}
+{% call tete(pr.libelle, pr.categorie ~ " — " ~ pr.disponibles ~ " disponible(s)" ~ (", " ~ pr.reservees ~ " réservée(s)" if pr.reservees else ""), surtitre="Produit commercial", code=pr.code) %}
+  {% if pieces %}{{ bouton_imprimer(pieces|map(attribute='code')|list, "Réimprimer les " ~ pieces|length ~ " QR") }}{% endif %}
+  <a class="bouton primaire" href="{{ url_for('stock.produit_ebay', code=pr.code) }}">{{ icone('ebay') }}{{ 'Annonce eBay' if pr.annonce_statut else 'Mettre en vente' }}</a>
+{% endcall %}
+
+<div class="grille g-principal">
+  <div class="pile">
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('piece') }}Pièces physiques</h2>
+        <span class="doux petit">Chacune garde son QR code et son historique, même vendue dans une annonce à quantité.</span></div>
+      {% if pieces %}
+      <div class="tableau-conteneur"><table class="tableau">
+        <thead><tr><th>Pièce</th><th>Mac d'origine</th><th>Palette</th><th>Rangement</th><th>Statut</th><th class="centre">Photos</th><th></th></tr></thead>
+        <tbody>
+        {% for p in pieces %}
+          <tr>
+            <td><a class="code" href="{{ url_for('stock.piece', code=p.code) }}">{{ p.code }}</a>{% if p.dommage %} <span class="badge danger" title="{{ p.dommage_note }}">défaut</span>{% endif %}</td>
+            <td><a class="code" href="{{ url_for('stock.mac', code=p.mac_code) }}">{{ p.mac_code }}</a><div class="sous">{{ p.numero_serie or '' }}</div></td>
+            <td class="code">{{ p.lot_code }}</td>
+            <td>{% if p.bac_code %}<a class="code" href="{{ url_for('stock.bac', code=p.bac_code) }}">{{ p.bac_code }}</a><div class="sous">{{ p.emplacement or '' }}</div>{% else %}<span class="badge attention">à ranger</span>{% endif %}</td>
+            <td>{{ badge(p.statut, STATUTS_PIECE) }}</td>
+            <td class="centre">{{ p.nb_photos or '' }}</td>
+            <td class="droite">{% if p.nb_photos %}
+              <form method="post" class="en-ligne"><input type="hidden" name="action" value="photos_piece"><input type="hidden" name="piece" value="{{ p.code }}">
+                <button type="submit" class="discret petit" title="Utiliser les photos de cette pièce pour tout le produit">{{ icone('image') }}Pour tout le produit</button></form>{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      {% else %}
+      <div class="carte-corps">{{ vide("Plus aucune pièce disponible", "Toutes les pièces de ce produit sont vendues.", "boite") }}</div>
+      {% endif %}
+      {% if vendues %}
+      <div class="carte-pied doux petit">Déjà vendues : {% for p in vendues %}<a class="code" href="{{ url_for('stock.piece', code=p.code) }}">{{ p.code }}</a>{{ ', ' if not loop.last }}{% endfor %}</div>
+      {% endif %}
+    </section>
+
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('photo') }}Photos du produit</h2>
+        <div class="actions">
+          {% if photos_produit %}<form method="post" class="en-ligne"><input type="hidden" name="action" value="photothèque">
+            <button type="submit" class="discret petit" title="Réutiliser ces photos pour les futurs produits identiques">{{ icone('image') }}Ajouter à la photothèque</button></form>{% endif %}
+        </div></div>
+      <div class="carte-corps">
+        <p class="doux petit" style="margin-bottom:10px">Une photo du produit sert pour tout le groupe. Une pièce avec un défaut particulier forme son propre produit, avec ses propres photos.</p>
+        {{ galerie(photos_produit, url_for('stock.produit_photos', code=pr.code)) }}
+        {% if not photos_produit %}
+          {% if photos_annonce %}
+          <div class="encart info" style="margin-top:12px">{{ icone('info') }}<div>L'annonce utilisera {{ photos_annonce|length }} photo(s) de la <strong>{{ provenance }}</strong>.</div></div>
+          <div class="photos" style="margin-top:10px">{% for ph in photos_annonce %}<div class="photo"><img src="{{ url_for('stock.photo', photo_id=ph.id) }}" alt="" loading="lazy"></div>{% endfor %}</div>
+          {% else %}
+          <div class="encart attention" style="margin-top:12px">{{ icone('alerte') }}<div>Aucune photo : eBay exige au moins une photo pour publier.</div></div>
+          {% endif %}
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('historique') }}Historique des pièces</h2></div>
+      <div class="carte-corps serre">{{ journal(historique, avec_objet=True) }}</div>
+    </section>
+  </div>
+
+  <div class="pile">
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('ebay') }}Aperçu de l'annonce</h2>
+        <div class="actions">{% if pr.annonce_statut %}{{ badge(pr.annonce_statut, STATUTS_ANNONCE) }}{% endif %}</div></div>
+      <div class="carte-corps">
+        <div class="titre-annonce">{{ titre }}</div>
+        <div class="doux petit" style="margin-top:4px">{{ titre|length }}/80 caractères{% if pr.origine != 'apple' %} · sans « ORIGINAL » (origine non prouvée){% endif %}</div>
+        <dl class="fiche" style="margin-top:14px">
+          <dt>Quantité</dt><dd>{{ pr.disponibles }}</dd>
+          <dt>État eBay</dt><dd>{{ condition }}</dd>
+          <dt>Prix</dt><dd>{{ (pr.annonce_prix or pr.prix)|euros if (pr.annonce_prix or pr.prix) else '—' }}</dd>
+          <dt>SKU</dt><dd class="code">{{ pr.code }}</dd>
+        </dl>
+      </div>
+    </section>
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('liste') }}Caractéristiques</h2></div>
+      <div class="carte-corps">
+        <dl class="fiche">{% for nom, valeur in caracteristiques %}<dt>{{ nom }}</dt><dd>{{ valeur }}</dd>{% endfor %}</dl>
+        <p class="aide" style="margin-top:10px">Issues de la base Apple et de la fiche du Mac : rien n'est inventé. Une information inconnue n'apparaît pas.</p>
+      </div>
+    </section>
+    <form class="carte" method="post">
+      <input type="hidden" name="action" value="notes">
+      <div class="carte-tete"><h2>{{ icone('euro') }}Prix et notes</h2></div>
+      <div class="carte-corps formulaire">
+        <label class="champ"><span>Prix de vente conseillé (€)</span><input type="text" name="prix" value="{{ pr.prix or '' }}" inputmode="decimal"></label>
+        <label class="champ"><span>Notes</span><textarea name="notes" rows="2">{{ pr.notes or '' }}</textarea></label>
+      </div>
+      <div class="carte-pied"><button type="submit" class="secondaire">{{ icone('valider') }}Enregistrer</button></div>
+    </form>
+  </div>
+</div>
+{% endblock %}

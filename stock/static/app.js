@@ -2,13 +2,203 @@
 (function () {
   'use strict';
 
-  // Case « tout cocher » des tableaux.
+  // Case « tout cocher » des tableaux (data-tout-cocher="nom des cases", « codes » par défaut).
   document.querySelectorAll('[data-tout-cocher]').forEach(function (maitre) {
     maitre.addEventListener('change', function () {
       var form = maitre.closest('form');
-      form.querySelectorAll('input[type=checkbox][name=codes]').forEach(function (c) { c.checked = maitre.checked; });
+      var nom = maitre.getAttribute('data-tout-cocher') || 'codes';
+      form.querySelectorAll('input[type=checkbox][name="' + nom + '"]').forEach(function (c) {
+        if (!c.disabled) { c.checked = maitre.checked; }
+      });
     });
   });
+
+  // Revue eBay : compteur de caractères de chaque titre.
+  document.querySelectorAll('.revue-titre .champ-titre').forEach(function (champ) {
+    var compte = champ.parentNode.querySelector('.compte-titre');
+    champ.addEventListener('input', function () {
+      compte.textContent = champ.value.length;
+      compte.style.color = champ.value.length > 80 ? 'var(--danger)' : '';
+    });
+  });
+
+  // Nom des fichiers choisis dans une zone de dépôt.
+  document.querySelectorAll('input[type=file][data-nom-fichiers]').forEach(function (champ) {
+    champ.addEventListener('change', function () {
+      var zone = champ.closest('.depot');
+      var texte = zone && zone.querySelector('small');
+      if (texte && champ.files.length) {
+        texte.textContent = Array.prototype.map.call(champ.files, function (f) { return f.name; }).join(', ');
+        zone.classList.add('survol');
+      }
+    });
+  });
+
+  // Page qui se met à jour seule (file d'impression en cours).
+  var rafraichir = document.querySelector('[data-rafraichir]');
+  if (rafraichir && parseInt(rafraichir.getAttribute('data-rafraichir'), 10) > 0) {
+    setTimeout(function () {
+      if (!document.querySelector('input:focus, select:focus, textarea:focus')) { window.location.reload(); }
+    }, parseInt(rafraichir.getAttribute('data-rafraichir'), 10) * 1000);
+  }
+
+  // ---------- Identification d'un Mac : référence -> année -> couleurs / processeurs ----------
+  document.querySelectorAll('[data-identification]').forEach(function (bloc) {
+    var modeles = {};
+    try { modeles = JSON.parse(bloc.querySelector('[data-modeles]').textContent); } catch (e) { return; }
+    var champ = function (nom) { return bloc.querySelector('[data-champ="' + nom + '"]'); };
+    var ref = champ('reference'), selModele = champ('modele'), selCouleur = champ('couleur'), selProc = champ('processeur');
+    var ram = champ('ram'), ssd = champ('ssd');
+    var aide = bloc.querySelector('[data-aide-modele]');
+    function options(select, liste, vide, garder) {
+      var avant = garder ? select.value : '';
+      select.innerHTML = '';
+      var o = document.createElement('option'); o.value = ''; o.textContent = vide; select.appendChild(o);
+      liste.forEach(function (x) {
+        var opt = document.createElement('option');
+        opt.value = x.valeur; opt.textContent = x.texte;
+        if (String(x.valeur) === String(avant)) { opt.selected = true; }
+        select.appendChild(opt);
+      });
+    }
+    function datalist(id, valeurs) {
+      var d = document.getElementById(id);
+      if (!d) { return; }
+      d.innerHTML = valeurs.map(function (v) { return '<option value="' + v + '">'; }).join('');
+    }
+    function modeleChoisi() {
+      var liste = modeles[(ref.value || '').trim().toUpperCase()] || [];
+      var id = selModele.value;
+      return liste.filter(function (m) { return String(m.id) === id; })[0] || (liste.length === 1 ? liste[0] : null);
+    }
+    function majDetails() {
+      var liste = modeles[(ref.value || '').trim().toUpperCase()] || [];
+      var m = modeleChoisi();
+      var couleurs = m ? m.couleurs : liste.reduce(function (acc, x) {
+        x.couleurs.forEach(function (c) { if (acc.indexOf(c) < 0) { acc.push(c); } }); return acc;
+      }, []);
+      options(selCouleur, couleurs.map(function (c) { return { valeur: c, texte: c }; }), 'Non précisée', true);
+      options(selProc, (m ? m.processeurs : []).map(function (p) { return { valeur: p.id, texte: p.nom }; }),
+        m && m.processeurs.length ? 'Non renseigné' : '—', true);
+      datalist('liste-ram', m ? m.ram : []);
+      datalist('liste-ssd', m ? m.ssd : []);
+      if (ram) { ram.placeholder = m && m.ram.length ? m.ram.join(' / ') : 'inconnue'; }
+      if (ssd) { ssd.placeholder = m && m.ssd.length ? m.ssd.join(' / ') : 'inconnu'; }
+      if (aide) {
+        var r = (ref.value || '').trim().toUpperCase();
+        aide.innerHTML = '';
+        if (r.length === 5 && !liste.length) {
+          aide.innerHTML = '<span style="color:var(--danger)">Référence ' + r + ' inconnue de la base Apple.</span>';
+        } else if (m) {
+          aide.textContent = m.libelle + (m.ram_soudee ? ' · mémoire soudée' : '') + (m.ssd_soude ? ' · SSD soudé' : '');
+        } else if (liste.length > 1) {
+          aide.textContent = liste.length + ' années possibles : choisissez la bonne (voir « À propos de ce Mac » ou l\'étiquette).';
+        }
+      }
+    }
+    ref.addEventListener('input', function () {
+      var liste = modeles[(ref.value || '').trim().toUpperCase()] || [];
+      options(selModele, liste.map(function (m) { return { valeur: m.id, texte: m.libelle }; }), liste.length ? 'Choisir…' : '—', true);
+      if (liste.length === 1) { selModele.value = String(liste[0].id); }
+      majDetails();
+    });
+    selModele.addEventListener('change', majDetails);
+  });
+
+  // ---------- Diagnostic ----------
+  var formDiag = document.getElementById('form-diagnostic');
+  if (formDiag) {
+    var resumeDiag = formDiag.querySelector('[data-resume-diag]');
+    var majDiag = function () {
+      var n = { ok: 0, defectueux: 0, absent: 0, non_teste: 0 };
+      formDiag.querySelectorAll('[data-point]').forEach(function (ligne) {
+        var coche = ligne.querySelector('input[type=radio]:checked');
+        var etat = coche ? coche.value : 'non_teste';
+        n[etat] = (n[etat] || 0) + 1;
+        ligne.classList.remove('ok', 'defectueux', 'absent', 'non_teste');
+        ligne.classList.add(etat);
+      });
+      if (resumeDiag) {
+        resumeDiag.innerHTML = '<strong>' + n.ok + '</strong> fonctionnels · <strong style="color:var(--danger)">' + n.defectueux +
+          '</strong> défectueux · ' + n.absent + ' absents · ' + n.non_teste + ' non testés';
+      }
+    };
+    formDiag.addEventListener('change', majDiag);
+    formDiag.querySelectorAll('[data-tout-etat]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var etat = b.getAttribute('data-tout-etat');
+        formDiag.querySelectorAll('[data-point]').forEach(function (ligne) {
+          var coche = ligne.querySelector('input[type=radio]:checked');
+          if (etat === 'ok' && coche && coche.value !== 'non_teste') { return; } // ne touche pas aux points déjà notés
+          var r = ligne.querySelector('input[type=radio][value="' + etat + '"]');
+          if (r) { r.checked = true; }
+        });
+        majDiag();
+      });
+    });
+    majDiag();
+  }
+
+  // ---------- Démontage : décisions, ensembles, origine ----------
+  var formDem = document.querySelector('[data-demontage]');
+  if (formDem) {
+    var noeuds = Array.prototype.slice.call(formDem.querySelectorAll('[data-noeud]'));
+    var decision = function (n) { var c = n.querySelector('input[type=radio]:checked'); return c ? c.value : (n.querySelector('input[type=hidden][name^=decision_]') || {}).value; };
+    var choisir = function (n, v) { var r = n.querySelector('input[type=radio][value="' + v + '"]'); if (r) { r.checked = true; } };
+    var resumeDem = formDem.querySelector('[data-resume-demontage]');
+    var blocPreuve = document.querySelector('[data-bloc-preuve]');
+    var majDem = function (source) {
+      var parDecision = {};
+      noeuds.forEach(function (n) { parDecision[n.getAttribute('data-code')] = decision(n); });
+      noeuds.forEach(function (n) {
+        var parent = n.getAttribute('data-parent');
+        if (parent && source && source.getAttribute('data-code') === parent) {
+          var dp = parDecision[parent];
+          var d = decision(n);
+          if (dp !== 'vente' && dp !== 'interne' && d === 'ensemble') {
+            choisir(n, n.getAttribute('data-faible') === '1' ? 'non_recupere' : 'vente');
+          } else if ((dp === 'vente' || dp === 'interne') && d === 'vente' && !n.classList.contains('defaut-diag')) {
+            choisir(n, 'ensemble');
+          }
+          parDecision[n.getAttribute('data-code')] = decision(n);
+        }
+        var ens = n.querySelector('input[type=radio][value=ensemble]');
+        if (ens) {
+          var ok = parDecision[parent] === 'vente' || parDecision[parent] === 'interne';
+          ens.disabled = !ok;
+          ens.parentNode.style.opacity = ok ? '' : '.35';
+        }
+        var cree = ['vente', 'ensemble', 'interne'].indexOf(decision(n)) >= 0;
+        n.classList.toggle('inactif', !cree);
+      });
+      var vente = 0, ensemble = 0, interne = 0, apple = false;
+      noeuds.forEach(function (n) {
+        var d = decision(n);
+        var q = parseInt((n.querySelector('input[name^=quantite_]') || {}).value || '1', 10) || 1;
+        if (d === 'vente') { vente += q; } else if (d === 'ensemble') { ensemble += q; } else if (d === 'interne') { interne += q; }
+        var o = n.querySelector('[data-origine]');
+        if (o && o.value === 'apple' && ['vente', 'ensemble', 'interne'].indexOf(d) >= 0) { apple = true; }
+      });
+      if (resumeDem) {
+        resumeDem.innerHTML = '<strong>' + (vente + ensemble + interne) + '</strong> pièce(s) et QR code(s) : <strong>' + vente +
+          '</strong> à vendre, ' + ensemble + ' dans un ensemble, ' + interne + ' gardées';
+      }
+      if (blocPreuve) {
+        blocPreuve.classList.toggle('panneau-accent', apple);
+        var champ = blocPreuve.querySelector('input[name=preuve_origine]');
+        if (champ) { champ.required = apple; }
+      }
+    };
+    formDem.addEventListener('change', function (e) {
+      var n = e.target.closest('[data-noeud]');
+      if (e.target.matches('[data-dommage]')) {
+        var note = n.querySelector('.note-defaut');
+        if (note) { note.hidden = !e.target.checked; if (e.target.checked) { note.focus(); } }
+      }
+      majDem(e.target.type === 'radio' ? n : null);
+    });
+    majDem(null);
+  }
 
   // Lecteur USB (douchette) sur le PC : si rien n'a le focus, un scan rapide
   // suivi d'Entrée ouvre directement la fiche, depuis n'importe quelle page.
@@ -62,12 +252,18 @@
       var zone = champ.closest('[data-photos]');
       var etiquette = champ.closest('label');
       etiquette.classList.add('envoi');
-      var texte = etiquette.querySelector('span');
+      var texte = etiquette.querySelector('span:not([data-compte-photos])') || etiquette.querySelector('span');
+      var sansRechargement = zone.hasAttribute('data-sans-rechargement');
       window.StockPhotos.envoyer(zone.getAttribute('data-url'), champ.files, function (i, n) {
-        texte.textContent = 'Envoi ' + i + '/' + n + '…';
+        if (texte) { texte.textContent = i + '/' + n + '…'; }
       }).then(function (r) {
         if (!r.ok) { alert(r.message || 'Envoi impossible.'); }
-        window.location.reload();
+        if (!sansRechargement) { window.location.reload(); return; }
+        // Diagnostic : on reste sur la page pour ne pas perdre les choix en cours.
+        etiquette.classList.remove('envoi');
+        var compte = zone.querySelector('[data-compte-photos]');
+        if (compte && r.ok) { compte.textContent = (parseInt(compte.textContent || '0', 10) || 0) + champ.files.length; }
+        champ.value = '';
       });
     });
   });

@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete, onglets_parametres, badge, vide with context %}
+{% block titre %}File d'impression{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.parametres') }}">Paramètres</a><span class="sep">/</span><strong>File d'impression</strong>{% endblock %}
+{% block contenu %}
+{% call tete("Paramètres", "Imprimante d'étiquettes, téléphone Zebra, compte eBay et données.") %}{% endcall %}
+{{ onglets_parametres('file') }}
+
+<div class="encart {{ 'ok' if etat_imp.pret else 'attention' }}" style="margin-bottom:16px">{{ icone('coche' if etat_imp.pret else 'alerte') }}
+  <div><strong>{{ etat_imp.message }}</strong>
+    {% if not etat_imp.pret and mode != 'navigateur' %}<br>Les étiquettes attendent ici et partent automatiquement dès que l'imprimante est de nouveau disponible.{% endif %}</div>
+  <div class="actions">
+    <form method="post" class="en-ligne"><input type="hidden" name="action" value="traiter"><button type="submit" class="secondaire petit">{{ icone('actualiser') }}Envoyer maintenant</button></form>
+    {% if mode == 'navigateur' and compteurs.en_attente %}<form method="post" class="en-ligne"><input type="hidden" name="action" value="navigateur"><button type="submit" class="primaire petit">{{ icone('imprimante') }}Imprimer les {{ compteurs.en_attente }} en attente</button></form>{% endif %}
+  </div>
+</div>
+
+<div class="grille g4" style="margin-bottom:18px">
+  {% for k, ico in [('en_attente', 'historique'), ('envoyee', 'envoyer'), ('imprimee', 'coche'), ('erreur', 'alerte')] %}
+  <a class="carte kpi {{ 'accent' if vue == k }}" href="{{ url_for('stock.impressions', vue=k) }}">
+    <span class="kpi-titre">{{ icone(ico) }}{{ STATUTS_IMPRESSION[k] }}</span>
+    <span class="kpi-valeur" {% if k == 'erreur' and compteurs[k] %}style="color:var(--danger)"{% endif %}>{{ compteurs[k] }}</span>
+    <span class="kpi-sous">{{ {'en_attente': "pas encore envoyées", 'envoyee': "dans la file Windows", 'imprimee': "sorties de l'imprimante", 'erreur': "après 3 essais"}[k] }}</span>
+  </a>
+  {% endfor %}
+</div>
+
+<section class="carte">
+  <div class="carte-tete"><h2>{{ icone('liste') }}Étiquettes</h2>
+    <div class="actions">
+      <a class="puce-filtre {{ 'actif' if vue == 'actives' }}" href="{{ url_for('stock.impressions', vue='actives') }}">En cours</a>
+      <a class="puce-filtre {{ 'actif' if vue == 'toutes' }}" href="{{ url_for('stock.impressions', vue='toutes') }}">Toutes</a>
+      {% if compteurs.erreur %}<form method="post" class="en-ligne"><input type="hidden" name="action" value="relancer_erreurs"><button type="submit" class="secondaire petit">{{ icone('actualiser') }}Relancer les erreurs</button></form>{% endif %}
+    </div></div>
+  {% if lignes %}
+  <div class="tableau-conteneur"><table class="tableau compact" data-rafraichir="{{ 6 if compteurs.en_attente or compteurs.envoyee else 0 }}">
+    <thead><tr><th>Étiquette</th><th>Rouleau</th><th>Origine</th><th>Statut</th><th>Demandée</th><th>Imprimée</th><th>Détail</th><th></th></tr></thead>
+    <tbody>
+    {% for i in lignes %}
+      <tr class="{{ 'ligne-erreur' if i.statut == 'erreur' }}">
+        <td><a class="code" href="{{ url_for('stock.aller', code=i.code) }}">{{ i.code }}</a></td>
+        <td>{{ i.rouleau or '—' }}</td>
+        <td class="doux">{{ {'auto': 'automatique', 'manuel': 'à la demande', 'reimpression': 'réimpression', 'test': 'test'}.get(i.origine, i.origine) }}</td>
+        <td>{{ badge(i.statut, STATUTS_IMPRESSION) }}{% if i.tentatives %} <span class="doux petit">{{ i.tentatives }} essai{{ 's' if i.tentatives > 1 }}</span>{% endif %}</td>
+        <td class="doux">{{ i.cree_le|date_fr }}{{ ' · ' ~ i.operateur if i.operateur }}</td>
+        <td class="doux">{{ i.imprime_le|date_fr }}</td>
+        <td class="sous">{{ i.erreur or (i.imprimante or '') }}{{ ' · travail ' ~ i.travail_windows if i.travail_windows }}</td>
+        <td class="droite" style="white-space:nowrap">
+          {% if i.statut in ('erreur', 'annulee') %}<form method="post" class="en-ligne"><input type="hidden" name="action" value="relancer"><input type="hidden" name="id" value="{{ i.id }}"><button type="submit" class="discret petit">Relancer</button></form>{% endif %}
+          {% if i.statut in ('en_attente', 'erreur') %}<form method="post" class="en-ligne"><input type="hidden" name="action" value="annuler"><input type="hidden" name="id" value="{{ i.id }}"><button type="submit" class="discret petit">Annuler</button></form>{% endif %}
+          {% if i.statut in ('imprimee', 'envoyee') %}<form method="post" action="{{ url_for('stock.etiquettes_imprimer') }}" class="en-ligne"><input type="hidden" name="codes" value="{{ i.code }}"><input type="hidden" name="reimpression" value="1"><input type="hidden" name="retour" value="{{ request.full_path }}"><button type="submit" class="discret petit">Réimprimer</button></form>{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+  <div class="carte-corps">{{ vide("File vide", "Toutes les étiquettes sont imprimées.", "coche") }}</div>
+  {% endif %}
+</section>
+{% endblock %}

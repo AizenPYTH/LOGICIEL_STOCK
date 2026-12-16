@@ -1,67 +1,65 @@
 {% extends "base.html" %}
-{% from "macros.html" import tete %}
+{% from "macros.html" import tete, badge with context %}
 {% block titre %}Diagnostic {{ mac.code }}{% endblock %}
-{% block fil %}<a class="muet" href="{{ url_for('stock.diagnostic_liste') }}">Diagnostic</a><span class="muet">/</span><strong class="code">{{ mac.code }}</strong>{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.diagnostic_liste') }}">Diagnostics</a><span class="sep">/</span><a href="{{ url_for('stock.mac', code=mac.code) }}">{{ mac.code }}</a><span class="sep">/</span><strong>Diagnostic</strong>{% endblock %}
 {% block contenu %}
-{% call tete("Diagnostic", "Lot " ~ mac.lot_code ~ " · " ~ mac.fournisseur ~ ". Pour chaque élément : OK, défectueux ou non testé.", etape=2, surtitre="Diagnostic", code=mac.code) %}
-  <button type="button" class="secondaire" data-tout="ok">{{ icone('valider') }}Tout OK</button>
-  <button type="button" class="secondaire" data-tout="non_teste">Tout « non testé »</button>
+{% call tete(mac.modele or mac.reference or "MacBook à identifier", "Palette " ~ mac.lot_code ~ (" — S/N " ~ mac.numero_serie if mac.numero_serie else ""), surtitre="Diagnostic", code=mac.code) %}
+  {% if suivant %}<a class="bouton discret" href="{{ url_for('stock.mac_diagnostic', code=suivant) }}">Passer au suivant ({{ suivant }}) {{ icone('fleche') }}</a>{% endif %}
 {% endcall %}
 
 <form method="post" id="form-diagnostic">
-  <div class="panneau">
-    <div class="panneau-corps ligne-form">
-      <div><label for="numero_serie">N° de série</label><input id="numero_serie" type="text" name="numero_serie" value="{{ mac.numero_serie or '' }}" class="code" autocomplete="off"></div>
-      <div style="flex:2 1 300px"><label for="modele">Modèle</label><input id="modele" type="text" name="modele" value="{{ mac.modele or '' }}" placeholder="ex. MacBook Air 13&quot; M1 2020 A2337"></div>
-    </div>
-  </div>
-
-  <div class="tests">
-    {% for c in categories %}
-      {% set actuel = tests[c.id].resultat if c.id in tests else 'non_teste' %}
-      <div class="test">
-        <div class="test-tete">
-          <strong>{{ c.nom }}</strong>
-          <div class="choix" role="radiogroup" aria-label="{{ c.nom }}">
-            {% for valeur, libelle in RESULTATS.items() %}
-              <input type="radio" id="t{{ c.id }}_{{ valeur }}" name="test_{{ c.id }}" value="{{ valeur }}" {{ 'checked' if actuel == valeur }}>
-              <label for="t{{ c.id }}_{{ valeur }}" class="c-{{ valeur }}">{{ libelle }}</label>
-            {% endfor %}
-          </div>
+<div class="grille g-principal">
+  <section class="carte">
+    <div class="carte-tete"><h2>{{ icone('diagnostic') }}Points de contrôle</h2>
+      <div class="actions">
+        <button type="button" class="secondaire petit" data-tout-etat="ok">{{ icone('coche') }}Tout fonctionnel</button>
+        <button type="button" class="discret petit" data-tout-etat="non_teste">Réinitialiser</button>
+      </div></div>
+    <div class="points">
+      {% for pt in points %}
+      <div class="point-ligne {{ pt.etat }}" data-point>
+        <div class="point-nom"><strong>{{ pt.nom }}</strong>
+          {% set n = (photos_par_point.get(pt.id) or [])|length %}
+          <label class="lien-photo" title="Photo du défaut" data-photos data-url="{{ url_for('stock.mac_photos', code=mac.code, point=pt.id) }}" data-sans-rechargement>
+            {{ icone('photo') }}<span data-compte-photos>{{ n if n else '' }}</span>
+            <input type="file" accept="image/*" capture="environment" multiple data-envoi-photos hidden></label>
         </div>
-        <input type="text" name="commentaire_{{ c.id }}" value="{{ tests[c.id].commentaire if c.id in tests and tests[c.id].commentaire else '' }}"
-               placeholder="Commentaire (facultatif)" aria-label="Commentaire {{ c.nom }}">
+        <div class="segmente" role="radiogroup" aria-label="{{ pt.nom }}">
+          {% for k, v in ETATS.items() %}
+            <label><input type="radio" name="etat_{{ pt.id }}" value="{{ k }}" {{ 'checked' if pt.etat == k }}><span class="s-{{ k }}">{{ v }}</span></label>
+          {% endfor %}
+        </div>
+        <input type="text" name="commentaire_{{ pt.id }}" value="{{ pt.commentaire or '' }}" placeholder="Commentaire (rayure, pixel mort, touche…)" class="point-commentaire">
       </div>
-    {% endfor %}
-  </div>
+      {% endfor %}
+    </div>
+  </section>
 
-  <div class="panneau" style="margin-top:16px">
-    <div class="panneau-corps">
-    <div class="ligne-form">
-      <div>
-        <label for="global" style="margin-top:0">Résultat global</label>
-        <select id="global" name="global">
-          <option value="">Automatique (défectueux si un élément est défectueux)</option>
-          {% for valeur, libelle in RESULTATS.items() %}<option value="{{ valeur }}">{{ libelle }}</option>{% endfor %}
-        </select>
+  <div class="pile">
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('portable') }}Ce Mac</h2></div>
+      <div class="carte-corps formulaire">
+        {% include "_identification.html" %}
+        <label class="champ"><span>Notes</span><textarea name="notes" rows="2">{{ mac.notes or '' }}</textarea></label>
       </div>
-      <div style="flex:2 1 300px"><label for="notes" style="margin-top:0">Remarques</label><input id="notes" type="text" name="notes" value="{{ mac.notes or '' }}"></div>
-    </div>
-    <div class="actions">
-      <button type="submit" name="suite" value="suivant" class="grand">{{ icone('fleche') }}Enregistrer et Mac suivant</button>
-      <button type="submit" name="suite" value="fiche" class="grand secondaire">Enregistrer</button>
-    </div>
-    </div>
+    </section>
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('info') }}Résultat global</h2></div>
+      <div class="carte-corps formulaire">
+        <label class="champ"><span>Calculé à partir des points (un défaut = Mac défectueux)</span>
+          <select name="global"><option value="">Automatique</option>
+            {% for k in ('ok', 'defectueux', 'non_teste') %}<option value="{{ k }}">Forcer : {{ RESULTATS[k] }}</option>{% endfor %}</select></label>
+        <p class="aide">Les pièces liées à un point défectueux ou absent ne seront jamais proposées à la vente au démontage.</p>
+      </div>
+    </section>
   </div>
+</div>
+
+<div class="barre-collante">
+  <span class="resume" data-resume-diag></span>
+  <button type="submit" name="suite" value="fiche" class="secondaire">{{ icone('valider') }}Enregistrer</button>
+  <button type="submit" name="suite" value="demonter" class="secondaire">{{ icone('cle') }}Enregistrer et démonter</button>
+  <button type="submit" name="suite" value="suivant" class="primaire">{{ icone('fleche') }}Enregistrer et Mac suivant</button>
+</div>
 </form>
-{% endblock %}
-{% block scripts %}
-<script>
-document.querySelectorAll('[data-tout]').forEach(function (b) {
-  b.addEventListener('click', function () {
-    var v = b.getAttribute('data-tout');
-    document.querySelectorAll('#form-diagnostic input[type=radio][value="' + v + '"]').forEach(function (r) { r.checked = true; });
-  });
-});
-</script>
 {% endblock %}

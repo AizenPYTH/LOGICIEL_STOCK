@@ -9,7 +9,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-RESULTATS = {"ok": "OK", "defectueux": "Défectueux", "non_teste": "Non testé"}
+RESULTATS = {"ok": "Fonctionnel", "defectueux": "Défectueux", "absent": "Absent", "non_teste": "Non testé"}
 
 STATUTS_MAC = {
     "a_diagnostiquer": "À diagnostiquer",
@@ -19,7 +19,16 @@ STATUTS_MAC = {
     "recycle": "Recyclé",
 }
 
-STATUTS_PIECE = {"en_stock": "En stock", "vendue": "Vendue", "rebut": "Rebut"}
+STATUTS_PIECE = {
+    "en_stock": "Disponible",
+    "integree": "Dans un ensemble",
+    "interne": "Usage interne",
+    "reservee": "Réservée (vente)",
+    "vendue": "Vendue",
+    "rebut": "Rebut",
+}
+# Statuts où la pièce est physiquement dans l'atelier
+STATUTS_PRESENTS = ("en_stock", "integree", "interne", "reservee")
 
 
 class ErreurMetier(Exception):
@@ -111,20 +120,94 @@ def modifier_categorie(conn, categorie_id: int, nom: str, actif: bool) -> None:
 # Étape 1 — Réception de la palette
 # --------------------------------------------------------------------------
 
-def creer_lot(conn, operateur, fournisseur, date_reception, quantite=None, reference=None, notes=None) -> str:
-    fournisseur = _texte(fournisseur)
-    if not fournisseur:
+def _prix(valeur) -> float | None:
+    valeur = _texte(valeur)
+    if valeur is None:
+        return None
+    try:
+        return round(float(valeur.replace(" ", "").replace("€", "").replace(",", ".")), 2)
+    except ValueError:
+        raise ErreurMetier("Le prix doit être un nombre (ex. 2450 ou 2450,50).") from None
+
+
+def fournisseur_id(conn, nom: str) -> int:
+    """Trouve le fournisseur par son nom, ou le crée."""
+    nom = _texte(nom)
+    if not nom:
         raise ErreurMetier("Le fournisseur est obligatoire.")
+    ligne = conn.execute("SELECT id FROM fournisseurs WHERE nom = ? COLLATE NOCASE", (nom,)).fetchone()
+    if ligne:
+        return ligne["id"]
+    return conn.execute("INSERT INTO fournisseurs (nom, cree_le) VALUES (?, ?)", (nom, maintenant())).lastrowid
+
+
+def fournisseurs(conn) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT f.*, (SELECT COUNT(*) FROM lots l WHERE l.fournisseur_id = f.id) AS nb_lots,"
+        " (SELECT COUNT(*) FROM macs m JOIN lots l ON l.id = m.lot_id WHERE l.fournisseur_id = f.id) AS nb_macs,"
+        " (SELECT SUM(l.prix_achat) FROM lots l WHERE l.fournisseur_id = f.id) AS total_achats,"
+        " (SELECT MAX(l.date_reception) FROM lots l WHERE l.fournisseur_id = f.id) AS dernier_lot"
+        " FROM fournisseurs f ORDER BY f.nom").fetchall()
+
+
+def fournisseur(conn, fid):
+    return conn.execute("SELECT * FROM fournisseurs WHERE id = ?", (fid,)).fetchone()
+
+
+def modifier_fournisseur(conn, operateur, fid, nom, contact=None, telephone=None, email=None, notes=None) -> None:
+    nom = _texte(nom)
+    if not nom:
+        raise ErreurMetier("Le nom du fournisseur est obligatoire.")
+    autre = conn.execute("SELECT id FROM fournisseurs WHERE nom = ? COLLATE NOCASE AND id != ?", (nom, fid)).fetchone()
+    if autre:
+        raise ErreurMetier(f"Un autre fournisseur s'appelle déjà « {nom} ».")
+    conn.execute("UPDATE fournisseurs SET nom = ?, contact = ?, telephone = ?, email = ?, notes = ? WHERE id = ?",
+                 (nom, _texte(contact), _texte(telephone), _texte(email), _texte(notes), fid))
+    conn.execute("UPDATE lots SET fournisseur = ? WHERE fournisseur_id = ?", (nom, fid))
+    journaliser(conn, operateur, f"FOURNISSEUR-{fid}", "Fournisseur modifié", nom)
+
+
+def creer_lot(conn, operateur, fournisseur, date_reception, quantite=None, reference=None, notes=None,
+              prix_achat=None, devise="EUR") -> str:
+    fid = fournisseur_id(conn, fournisseur)
+    nom = conn.execute("SELECT nom FROM fournisseurs WHERE id = ?", (fid,)).fetchone()[0]
     date_reception = _texte(date_reception) or datetime.now().strftime("%Y-%m-%d")
     quantite = _entier(quantite, "Le nombre de Mac annoncé doit être un nombre.")
     code = f"LOT-{prochain_numero(conn, 'LOT'):03d}"
     conn.execute(
-        "INSERT INTO lots (code, fournisseur, date_reception, quantite_annoncee, reference, notes, cree_le, cree_par)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        (code, fournisseur, date_reception, quantite, _texte(reference), _texte(notes), maintenant(), operateur),
+        "INSERT INTO lots (code, fournisseur, fournisseur_id, date_reception, quantite_annoncee, reference, notes,"
+        " prix_achat, devise, cree_le, cree_par) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (code, nom, fid, date_reception, quantite, _texte(reference), _texte(notes), _prix(prix_achat),
+         _texte(devise) or "EUR", maintenant(), operateur),
     )
-    journaliser(conn, operateur, code, "Lot créé", f"{fournisseur} — {quantite or '?'} Mac annoncés")
+    journaliser(conn, operateur, code, "Lot créé", f"{nom} — {quantite or '?'} Mac annoncés"
+                + (f" — {_prix(prix_achat):.2f} € d'achat" if _prix(prix_achat) else ""))
     return code
+
+
+def modifier_lot(conn, operateur, lot, fournisseur, date_reception, quantite=None, reference=None, notes=None,
+                 prix_achat=None) -> None:
+    fid = fournisseur_id(conn, fournisseur)
+    nom = conn.execute("SELECT nom FROM fournisseurs WHERE id = ?", (fid,)).fetchone()[0]
+    conn.execute(
+        "UPDATE lots SET fournisseur = ?, fournisseur_id = ?, date_reception = ?, quantite_annoncee = ?, reference = ?,"
+        " notes = ?, prix_achat = ? WHERE id = ?",
+        (nom, fid, _texte(date_reception) or lot["date_reception"], _entier(quantite, "Quantité : un nombre."),
+         _texte(reference), _texte(notes), _prix(prix_achat), lot["id"]))
+    journaliser(conn, operateur, lot["code"], "Lot modifié", None)
+
+
+def lots(conn) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT l.*, COUNT(m.id) AS nb_macs,"
+        " SUM(CASE WHEN m.statut = 'a_diagnostiquer' THEN 1 ELSE 0 END) AS nb_a_diagnostiquer,"
+        " SUM(CASE WHEN m.statut = 'diagnostique' THEN 1 ELSE 0 END) AS nb_a_demonter,"
+        " SUM(CASE WHEN m.statut NOT IN ('a_diagnostiquer', 'diagnostique') THEN 1 ELSE 0 END) AS nb_termines,"
+        " (SELECT COUNT(*) FROM pieces p JOIN macs m2 ON m2.id = p.mac_id WHERE m2.lot_id = l.id"
+        "  AND p.statut IN ('en_stock', 'reservee', 'vendue')) AS nb_pieces,"
+        " (SELECT COUNT(*) FROM pieces p JOIN macs m2 ON m2.id = p.mac_id WHERE m2.lot_id = l.id"
+        "  AND p.statut = 'vendue') AS nb_vendues"
+        " FROM lots l LEFT JOIN macs m ON m.lot_id = l.id GROUP BY l.id ORDER BY l.id DESC").fetchall()
 
 
 def lot_par_code(conn, code):
@@ -149,13 +232,18 @@ def lire_numeros_serie(texte: str) -> list[str]:
     return numeros
 
 
-def creer_mac(conn, operateur, lot, numero_serie=None, modele=None) -> str:
+def creer_mac(conn, operateur, lot, numero_serie=None, modele=None, reference=None, couleur=None, modele_id=None) -> str:
     code = f"MAC-{prochain_numero(conn, 'MAC'):03d}"
     conn.execute(
-        "INSERT INTO macs (code, lot_id, numero_serie, modele, cree_le) VALUES (?, ?, ?, ?, ?)",
-        (code, lot["id"], (_texte(numero_serie) or "").upper() or None, _texte(modele), maintenant()),
+        "INSERT INTO macs (code, lot_id, numero_serie, modele, reference, couleur, modele_id, cree_le)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (code, lot["id"], (_texte(numero_serie) or "").upper() or None, _texte(modele) or _texte(reference),
+         (_texte(reference) or "").upper() or None, _texte(couleur), modele_id, maintenant()),
     )
-    journaliser(conn, operateur, code, "Mac enregistré", f"Lot {lot['code']} — n° série {numero_serie or 'non renseigné'}")
+    details = " ".join(x for x in [_texte(reference), _texte(couleur)] if x)
+    journaliser(conn, operateur, code, "Mac enregistré",
+                f"Lot {lot['code']}" + (f" — {details}" if details else "")
+                + f" — n° série {numero_serie or 'non renseigné'}")
     return code
 
 
@@ -181,59 +269,6 @@ def mac_par_code(conn, code):
     ).fetchone()
 
 
-def tests_du_mac(conn, mac_id) -> dict[int, sqlite3.Row]:
-    return {
-        r["categorie_id"]: r
-        for r in conn.execute("SELECT * FROM tests WHERE mac_id = ?", (mac_id,))
-    }
-
-
-def enregistrer_diagnostic(conn, operateur, mac, resultats: dict, modele=None, numero_serie=None, notes=None,
-                           global_force=None) -> str:
-    """resultats : {categorie_id: (resultat, commentaire)}. Renvoie le résultat global.
-
-    Le résultat global est déduit des tests (un seul défaut suffit pour
-    « défectueux ») sauf si le technicien le choisit lui-même (global_force).
-    """
-    for categorie_id, (resultat, commentaire) in resultats.items():
-        if resultat not in RESULTATS:
-            raise ErreurMetier("Résultat de test inconnu.")
-        conn.execute(
-            "INSERT INTO tests (mac_id, categorie_id, resultat, commentaire) VALUES (?, ?, ?, ?) "
-            "ON CONFLICT(mac_id, categorie_id) DO UPDATE SET resultat = excluded.resultat, commentaire = excluded.commentaire",
-            (mac["id"], categorie_id, resultat, _texte(commentaire)),
-        )
-    valeurs = [r for r, _ in resultats.values()]
-    if global_force in RESULTATS:
-        global_ = global_force
-    elif "defectueux" in valeurs:
-        global_ = "defectueux"
-    elif "ok" in valeurs:
-        global_ = "ok"  # OK sur tout ce qui a pu être testé
-    else:
-        global_ = "non_teste"
-
-    statut = mac["statut"] if mac["statut"] != "a_diagnostiquer" else "diagnostique"
-    numero_serie = (_texte(numero_serie) or "").upper() or mac["numero_serie"]
-    if numero_serie and numero_serie != mac["numero_serie"]:
-        doublon = conn.execute(
-            "SELECT code FROM macs WHERE numero_serie = ? AND id != ?", (numero_serie, mac["id"])
-        ).fetchone()
-        if doublon:
-            raise ErreurMetier(f"Le numéro de série {numero_serie} est déjà celui de {doublon['code']}.")
-    conn.execute(
-        "UPDATE macs SET diagnostic = ?, diagnostic_le = ?, diagnostic_par = ?, statut = ?,"
-        " modele = COALESCE(?, modele), numero_serie = ?, notes = COALESCE(?, notes) WHERE id = ?",
-        (global_, maintenant(), operateur, statut, _texte(modele), numero_serie, _texte(notes), mac["id"]),
-    )
-    nb_defauts = valeurs.count("defectueux")
-    journaliser(
-        conn, operateur, mac["code"], "Diagnostic enregistré",
-        f"Résultat : {RESULTATS[global_]}" + (f" — {nb_defauts} élément(s) défectueux" if nb_defauts else ""),
-    )
-    return global_
-
-
 def changer_statut_mac(conn, operateur, mac, statut: str) -> None:
     if statut not in STATUTS_MAC:
         raise ErreurMetier("Statut inconnu.")
@@ -245,54 +280,26 @@ def changer_statut_mac(conn, operateur, mac, statut: str) -> None:
 # Étapes 3 et 4 — Démontage et création des pièces (à étiqueter)
 # --------------------------------------------------------------------------
 
-def demonter(conn, operateur, mac, pieces: list[dict]) -> list[str]:
-    """pieces : [{categorie_id, quantite, description, dommage, dommage_note}].
-
-    Crée une fiche (et donc un QR code) par pièce conservée, liée au Mac et
-    donc au lot. Le résultat du test fait avant démontage est recopié.
-    """
-    if not pieces:
-        raise ErreurMetier("Cochez au moins une pièce conservée.")
-    tests = tests_du_mac(conn, mac["id"])
-    codes = []
-    for p in pieces:
-        quantite = max(1, min(_entier(p.get("quantite"), "La quantité doit être un nombre.") or 1, 50))
-        test = tests.get(int(p["categorie_id"]))
-        resultat = test["resultat"] if test else "non_teste"
-        for _ in range(quantite):
-            code = f"P-{prochain_numero(conn, 'PIECE'):06d}"
-            conn.execute(
-                "INSERT INTO pieces (code, mac_id, categorie_id, description, test_avant_demontage, dommage,"
-                " dommage_note, cree_le, cree_par) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    code, mac["id"], int(p["categorie_id"]), _texte(p.get("description")), resultat,
-                    1 if p.get("dommage") else 0, _texte(p.get("dommage_note")), maintenant(), operateur,
-                ),
-            )
-            journaliser(conn, operateur, code, "Pièce créée", f"Démontée de {mac['code']} (lot {mac['lot_code']})")
-            codes.append(code)
-    conn.execute(
-        "UPDATE macs SET statut = 'demonte', demonte_le = COALESCE(demonte_le, ?), demonte_par = COALESCE(demonte_par, ?)"
-        " WHERE id = ?",
-        (maintenant(), operateur, mac["id"]),
-    )
-    journaliser(conn, operateur, mac["code"], "Démontage", f"{len(codes)} pièce(s) conservée(s)")
-    return codes
-
-
 SQL_PIECE = """
-    SELECT p.*, c.nom AS categorie, c.code AS categorie_code,
-           m.code AS mac_code, m.numero_serie, m.modele, m.diagnostic AS mac_diagnostic,
+    SELECT p.*, c.nom AS categorie, c.code AS categorie_code, c.parent_code AS categorie_parent, c.role AS categorie_role,
+           m.code AS mac_code, m.numero_serie, m.modele, m.reference AS mac_reference, m.couleur AS mac_couleur,
+           m.diagnostic AS mac_diagnostic, m.modele_id,
            l.code AS lot_code, l.fournisseur, l.date_reception,
-           b.code AS bac_code, b.emplacement,
-           a.statut AS annonce_statut, a.annonce_id AS ebay_annonce_id,
+           b.code AS bac_code, b.emplacement, b.zone,
+           par.code AS parent_code_piece,
+           g.libelle AS groupe_libelle, pr.code AS produit_code, pr.id AS produit_id,
+           COALESCE(a.statut, ap.statut) AS annonce_statut, COALESCE(a.annonce_id, ap.annonce_id) AS ebay_annonce_id,
            (SELECT COUNT(*) FROM photos ph WHERE ph.piece_id = p.id) AS nb_photos
     FROM pieces p
     JOIN categories c ON c.id = p.categorie_id
     JOIN macs m ON m.id = p.mac_id
     JOIN lots l ON l.id = m.lot_id
     LEFT JOIN bacs b ON b.id = p.bac_id
+    LEFT JOIN pieces par ON par.id = p.parent_id
+    LEFT JOIN groupes g ON g.id = p.groupe_id
+    LEFT JOIN produits pr ON pr.groupe_id = p.groupe_id
     LEFT JOIN annonces a ON a.piece_id = p.id
+    LEFT JOIN annonces ap ON ap.produit_id = pr.id
 """
 
 
@@ -308,25 +315,22 @@ def pieces_par_codes(conn, codes: list[str]) -> list[sqlite3.Row]:
     return [lignes[c] for c in codes if c in lignes]
 
 
-def modifier_piece(conn, operateur, piece, description, dommage, dommage_note) -> None:
-    conn.execute(
-        "UPDATE pieces SET description = ?, dommage = ?, dommage_note = ? WHERE id = ?",
-        (_texte(description), 1 if dommage else 0, _texte(dommage_note), piece["id"]),
-    )
-    journaliser(conn, operateur, piece["code"], "Fiche modifiée", "Dommage signalé" if dommage else None)
+def composants(conn, piece_id) -> list[sqlite3.Row]:
+    """Pièces restées à l'intérieur d'un ensemble (clavier dans le top case…)."""
+    return conn.execute(SQL_PIECE + " WHERE p.parent_id = ? AND p.statut != 'rebut' ORDER BY c.ordre", (piece_id,)).fetchall()
 
 
 # --------------------------------------------------------------------------
 # Étape 5 — Bacs et stock
 # --------------------------------------------------------------------------
 
-def creer_bac(conn, operateur, categorie_id, emplacement=None, notes=None) -> str:
+def creer_bac(conn, operateur, categorie_id, emplacement=None, notes=None, zone=None) -> str:
     categorie = conn.execute("SELECT * FROM categories WHERE id = ?", (categorie_id,)).fetchone() if categorie_id else None
     prefixe = f"BAC-{categorie['code']}" if categorie else "BAC-MIX"
     code = f"{prefixe}-{prochain_numero(conn, prefixe):02d}"
     conn.execute(
-        "INSERT INTO bacs (code, categorie_id, emplacement, notes, cree_le) VALUES (?, ?, ?, ?, ?)",
-        (code, categorie["id"] if categorie else None, _texte(emplacement), _texte(notes), maintenant()),
+        "INSERT INTO bacs (code, categorie_id, emplacement, notes, zone, cree_le) VALUES (?, ?, ?, ?, ?, ?)",
+        (code, categorie["id"] if categorie else None, _texte(emplacement), _texte(notes), _texte(zone), maintenant()),
     )
     journaliser(conn, operateur, code, "Bac créé", f"Emplacement : {_texte(emplacement) or 'non défini'}")
     return code
@@ -348,7 +352,9 @@ def ranger(conn, operateur, code_piece: str, code_bac: str) -> dict:
         raise ErreurMetier(f"Pièce {code_piece} introuvable.")
     if not bac:
         raise ErreurMetier(f"Bac {code_bac} introuvable.")
-    if piece["statut"] != "en_stock":
+    if piece["statut"] not in ("en_stock", "interne", "reservee"):
+        if piece["statut"] == "integree":
+            raise ErreurMetier(f"{piece['code']} est dans l'ensemble {piece['parent_code_piece']} : rangez l'ensemble.")
         raise ErreurMetier(f"{piece['code']} est marquée « {STATUTS_PIECE[piece['statut']]} » : remettez-la en stock d'abord.")
     if bac["categorie_id"] and bac["categorie_id"] != piece["categorie_id"]:
         raise ErreurMetier(
@@ -362,7 +368,7 @@ def ranger(conn, operateur, code_piece: str, code_bac: str) -> dict:
     return {"deja": False, "piece": piece["code"], "bac": bac["code"]}
 
 
-def deplacer_bac(conn, operateur, code_bac: str, emplacement: str) -> int:
+def deplacer_bac(conn, operateur, code_bac: str, emplacement: str, zone=None) -> int:
     """Change l'emplacement du bac ; les pièces liées suivent. Renvoie le nombre de pièces."""
     bac = bac_par_code(conn, code_bac)
     if not bac:
@@ -370,7 +376,7 @@ def deplacer_bac(conn, operateur, code_bac: str, emplacement: str) -> int:
     emplacement = _texte(emplacement)
     if not emplacement:
         raise ErreurMetier("Indiquez le nouvel emplacement.")
-    conn.execute("UPDATE bacs SET emplacement = ? WHERE id = ?", (emplacement, bac["id"]))
+    conn.execute("UPDATE bacs SET emplacement = ?, zone = COALESCE(?, zone) WHERE id = ?", (emplacement, _texte(zone), bac["id"]))
     journaliser(
         conn, operateur, bac["code"], "Bac déplacé",
         f"{bac['emplacement'] or 'non défini'} → {emplacement} ({bac['nb_pieces']} pièce(s) suivent)",
@@ -379,12 +385,16 @@ def deplacer_bac(conn, operateur, code_bac: str, emplacement: str) -> int:
 
 
 def sortir_piece(conn, operateur, code_piece: str, statut: str = "vendue", note=None) -> None:
+    """Vendue ou mise au rebut. Les composants restés dans un ensemble partent avec lui."""
     if statut not in ("vendue", "rebut"):
         raise ErreurMetier("Sortie inconnue.")
     piece = piece_par_code(conn, code_piece)
     if not piece:
         raise ErreurMetier(f"Pièce {code_piece} introuvable.")
-    if piece["statut"] != "en_stock":
+    if piece["statut"] not in ("en_stock", "reservee", "interne"):
+        if piece["statut"] == "integree":
+            raise ErreurMetier(f"{piece['code']} est dans l'ensemble {piece['parent_code_piece']} :"
+                               " séparez-la d'abord (fiche de la pièce) ou sortez l'ensemble entier.")
         raise ErreurMetier(f"{piece['code']} est déjà sortie du stock ({STATUTS_PIECE[piece['statut']]}).")
     conn.execute(
         "UPDATE pieces SET statut = ?, sortie_le = ?, bac_id = NULL WHERE id = ?",
@@ -392,6 +402,9 @@ def sortir_piece(conn, operateur, code_piece: str, statut: str = "vendue", note=
     )
     detail = f"Retirée du bac {piece['bac_code']}" if piece["bac_code"] else "N'était dans aucun bac"
     journaliser(conn, operateur, piece["code"], STATUTS_PIECE[statut], detail + (f" — {note}" if _texte(note) else ""))
+    for enfant in conn.execute("SELECT id, code FROM pieces WHERE parent_id = ? AND statut = 'integree'", (piece["id"],)).fetchall():
+        conn.execute("UPDATE pieces SET statut = ?, sortie_le = ? WHERE id = ?", (statut, maintenant(), enfant["id"]))
+        journaliser(conn, operateur, enfant["code"], STATUTS_PIECE[statut], f"Partie avec son ensemble {piece['code']}")
 
 
 def remettre_en_stock(conn, operateur, code_piece: str) -> None:
@@ -399,7 +412,12 @@ def remettre_en_stock(conn, operateur, code_piece: str) -> None:
     if not piece:
         raise ErreurMetier(f"Pièce {code_piece} introuvable.")
     conn.execute("UPDATE pieces SET statut = 'en_stock', sortie_le = NULL WHERE id = ?", (piece["id"],))
+    for enfant in conn.execute("SELECT id, code FROM pieces WHERE parent_id = ? AND statut IN ('vendue', 'rebut')",
+                               (piece["id"],)).fetchall():
+        conn.execute("UPDATE pieces SET statut = 'integree', sortie_le = NULL WHERE id = ?", (enfant["id"],))
     journaliser(conn, operateur, piece["code"], "Remise en stock", "À ranger dans un bac")
+    from . import produits
+    produits.regrouper(conn, piece["id"])
 
 
 def emplacements_connus(conn) -> list[str]:
@@ -426,6 +444,9 @@ def _chercher_code(conn, code: str) -> dict | None:
     if code.startswith("P-"):
         ligne = conn.execute("SELECT code FROM pieces WHERE code = ?", (code,)).fetchone()
         return {"type": "piece", "code": ligne["code"]} if ligne else None
+    if code.startswith("PR-"):
+        ligne = conn.execute("SELECT code FROM produits WHERE code = ?", (code,)).fetchone()
+        return {"type": "produit", "code": ligne["code"]} if ligne else None
     if code.startswith("BAC-"):
         ligne = conn.execute("SELECT code FROM bacs WHERE code = ?", (code,)).fetchone()
         return {"type": "bac", "code": ligne["code"]} if ligne else None
@@ -469,21 +490,36 @@ def date_fr(valeur: str | None) -> str:
 
 
 def trace_piece(piece) -> list[dict]:
-    """Chaîne lot -> Mac -> pièce -> bac pour l'affichage (schéma 2)."""
-    return [
-        {"code": piece["lot_code"], "titre": "PALETTE", "texte": f"{piece['fournisseur']} — reçue le {date_fr(piece['date_reception'])}"},
-        {"code": piece["mac_code"], "titre": "ORDINATEUR",
-         "texte": f"{piece['modele'] or 'Modèle non renseigné'} — n° série {piece['numero_serie'] or '?'}"},
-        {"code": piece["code"], "titre": piece["categorie"].upper(),
-         "texte": f"Test avant démontage : {RESULTATS[piece['test_avant_demontage']]}"
-                  + (" — dommage signalé" if piece["dommage"] else "")},
-        {"code": piece["bac_code"] or "À RANGER", "titre": "RANGEMENT",
-         "texte": f"Emplacement actuel : {piece['emplacement'] or 'non défini'}" if piece["bac_code"]
-                  else "Pas encore dans un bac"}
-        if piece["statut"] == "en_stock" else
-        {"code": STATUTS_PIECE[piece["statut"]].upper(), "titre": "SORTIE DU STOCK",
-         "texte": f"Le {date_fr(piece['sortie_le'])}" if piece["sortie_le"] else "Sortie du stock"},
+    """Chaîne PALETTE -> MAC -> PIÈCE -> PRODUIT -> ANNONCE / RANGEMENT pour l'affichage."""
+    chaine = [
+        {"code": piece["lot_code"], "titre": "PALETTE", "texte": f"{piece['fournisseur']} — reçue le {date_fr(piece['date_reception'])}",
+         "lien": ("lot", piece["lot_code"])},
+        {"code": piece["mac_code"], "titre": "MACBOOK",
+         "texte": f"{piece['modele'] or piece['mac_reference'] or 'Modèle non renseigné'} — n° série {piece['numero_serie'] or '?'}",
+         "lien": ("mac", piece["mac_code"])},
+        {"code": piece["code"], "titre": "PIÈCE PHYSIQUE",
+         "texte": f"{piece['categorie']} — diagnostic : {RESULTATS.get(piece['test_avant_demontage'], '?')}"
+                  + (" — défaut signalé" if piece["dommage"] else ""), "lien": ("piece", piece["code"])},
     ]
+    if piece["parent_code_piece"]:
+        chaine.append({"code": piece["parent_code_piece"], "titre": "DANS L'ENSEMBLE",
+                       "texte": "Reste montée dans cet ensemble", "lien": ("piece", piece["parent_code_piece"])})
+    if piece["produit_code"]:
+        chaine.append({"code": piece["produit_code"], "titre": "PRODUIT COMMERCIAL",
+                       "texte": piece["groupe_libelle"] or "", "lien": ("produit", piece["produit_code"])})
+    if piece["ebay_annonce_id"]:
+        chaine.append({"code": piece["ebay_annonce_id"], "titre": "ANNONCE EBAY",
+                       "texte": "En ligne" if piece["annonce_statut"] == "publiee" else (piece["annonce_statut"] or ""),
+                       "lien": None})
+    if piece["statut"] in ("en_stock", "interne", "reservee"):
+        chaine.append({"code": piece["bac_code"] or "À RANGER", "titre": "RANGEMENT",
+                       "texte": (f"{piece['emplacement'] or 'emplacement non défini'}" + (f" — zone {piece['zone']}" if piece["zone"] else ""))
+                       if piece["bac_code"] else "Pas encore dans un bac",
+                       "lien": ("bac", piece["bac_code"]) if piece["bac_code"] else None})
+    elif piece["statut"] in ("vendue", "rebut"):
+        chaine.append({"code": STATUTS_PIECE[piece["statut"]].upper(), "titre": "SORTIE DU STOCK",
+                       "texte": f"Le {date_fr(piece['sortie_le'])}" if piece["sortie_le"] else "Sortie du stock", "lien": None})
+    return chaine
 
 
 def historique(conn, objet=None, limite=200) -> list[sqlite3.Row]:
@@ -495,13 +531,20 @@ def historique(conn, objet=None, limite=200) -> list[sqlite3.Row]:
 
 
 def statistiques(conn) -> dict:
-    un = lambda sql: conn.execute(sql).fetchone()[0]  # noqa: E731
+    un = lambda sql: conn.execute(sql).fetchone()[0] or 0  # noqa: E731
     return {
         "lots": un("SELECT COUNT(*) FROM lots"),
+        "macs": un("SELECT COUNT(*) FROM macs"),
         "a_diagnostiquer": un("SELECT COUNT(*) FROM macs WHERE statut = 'a_diagnostiquer'"),
         "a_demonter": un("SELECT COUNT(*) FROM macs WHERE statut = 'diagnostique'"),
+        "demontes": un("SELECT COUNT(*) FROM macs WHERE statut = 'demonte'"),
         "en_stock": un("SELECT COUNT(*) FROM pieces WHERE statut = 'en_stock'"),
-        "a_ranger": un("SELECT COUNT(*) FROM pieces WHERE statut = 'en_stock' AND bac_id IS NULL"),
+        "a_ranger": un("SELECT COUNT(*) FROM pieces WHERE statut IN ('en_stock', 'interne') AND bac_id IS NULL"),
+        "reservees": un("SELECT COUNT(*) FROM pieces WHERE statut = 'reservee'"),
+        "integrees": un("SELECT COUNT(*) FROM pieces WHERE statut = 'integree'"),
+        "vendues": un("SELECT COUNT(*) FROM pieces WHERE statut = 'vendue'"),
+        "produits": un("SELECT COUNT(*) FROM groupes g WHERE EXISTS (SELECT 1 FROM pieces p WHERE p.groupe_id = g.id"
+                       " AND p.statut = 'en_stock')"),
         "bacs": un("SELECT COUNT(*) FROM bacs"),
         "ebay_en_ligne": un("SELECT COUNT(*) FROM ebay_annonces WHERE statut = 'en_ligne'") + un(
             "SELECT COUNT(*) FROM annonces a WHERE a.statut = 'publiee'"
@@ -509,9 +552,12 @@ def statistiques(conn) -> dict:
         "ventes_a_expedier": un("SELECT COUNT(*) FROM ebay_ventes WHERE statut_envoi = 'a_expedier' AND annulee = 0"),
         "ebay_brouillons": un("SELECT COUNT(*) FROM annonces WHERE statut IN ('brouillon', 'erreur')"),
         "ebay_a_vendre": un(
-            "SELECT COUNT(*) FROM pieces p LEFT JOIN annonces a ON a.piece_id = p.id"
-            " WHERE p.statut = 'en_stock' AND (a.id IS NULL OR a.statut <> 'publiee')"
-        ),
+            "SELECT COUNT(*) FROM groupes g LEFT JOIN produits pr ON pr.groupe_id = g.id"
+            " LEFT JOIN annonces a ON a.produit_id = pr.id"
+            " WHERE EXISTS (SELECT 1 FROM pieces p WHERE p.groupe_id = g.id AND p.statut = 'en_stock')"
+            " AND (a.id IS NULL OR a.statut NOT IN ('publiee'))"),
+        "impressions_attente": un("SELECT COUNT(*) FROM impressions WHERE statut = 'en_attente'"),
+        "impressions_erreur": un("SELECT COUNT(*) FROM impressions WHERE statut = 'erreur'"),
     }
 
 
@@ -524,11 +570,16 @@ def rechercher(conn, q: str) -> dict:
         ).fetchall(),
         "macs": conn.execute(
             "SELECT m.*, l.code AS lot_code FROM macs m JOIN lots l ON l.id = m.lot_id"
-            " WHERE m.code LIKE ? OR m.numero_serie LIKE ? OR m.modele LIKE ? ORDER BY m.id DESC LIMIT 50",
-            (motif, motif, motif),
+            " WHERE m.code LIKE ? OR m.numero_serie LIKE ? OR m.modele LIKE ? OR m.reference LIKE ? ORDER BY m.id DESC LIMIT 50",
+            (motif, motif, motif, motif),
         ).fetchall(),
         "pieces": conn.execute(
-            SQL_PIECE + " WHERE p.code LIKE ? OR p.description LIKE ? OR m.modele LIKE ? ORDER BY p.id DESC LIMIT 100",
-            (motif, motif, motif),
+            SQL_PIECE + " WHERE p.code LIKE ? OR p.description LIKE ? OR m.modele LIKE ? OR m.reference LIKE ?"
+            " OR g.libelle LIKE ? ORDER BY p.id DESC LIMIT 100",
+            (motif, motif, motif, motif, motif),
         ).fetchall(),
+        "produits": conn.execute(
+            "SELECT pr.code, g.libelle, (SELECT COUNT(*) FROM pieces p WHERE p.groupe_id = g.id AND p.statut = 'en_stock') AS nb"
+            " FROM produits pr JOIN groupes g ON g.id = pr.groupe_id WHERE pr.code LIKE ? OR g.libelle LIKE ?"
+            " ORDER BY pr.id DESC LIMIT 50", (motif, motif)).fetchall(),
     }

@@ -9,6 +9,7 @@ Deux sorties pour la même étiquette :
 
 from __future__ import annotations
 
+import io
 import math
 from dataclasses import dataclass, field
 
@@ -66,37 +67,81 @@ def _court(texte, n=40):
     return texte if len(texte) <= n else texte[:n].rstrip()
 
 
+def _ligne_modele(attrs: dict, avec_annee: bool = True) -> str:
+    morceaux = [attrs.get("famille"), f'{attrs["pouces"]:g}"' if attrs.get("pouces") else None, attrs.get("reference")]
+    if avec_annee and attrs.get("annee"):
+        morceaux.append(str(attrs["annee"]))
+    return " ".join(str(m) for m in morceaux if m)
+
+
 def etiquette_pour(conn, code: str) -> Etiquette | None:
+    """Le code imprimé ne contient que l'identifiant ; le texte autour aide à la lecture humaine."""
+    if code.upper().startswith("TEST"):
+        return etiquette_test(code.upper())
     trouve = services.resoudre(conn, code)
     if not trouve:
         return None
     code = trouve["code"]
     if trouve["type"] == "piece":
+        from . import produits
         p = services.piece_par_code(conn, code)
-        test = {"ok": "Testé OK", "defectueux": "DÉFECTUEUX", "non_teste": "Non testé"}[p["test_avant_demontage"]]
+        attrs = produits.lire_attributs(p)
+        lignes = []
+        modele = _ligne_modele(attrs, avec_annee=p["categorie_code"] in ("CM", "SSD", "RAM")) or (p["modele"] or "")
+        if modele:
+            lignes.append(_court(modele, 44))
+        details = []
+        if p["categorie_code"] == "CM":
+            details += [attrs.get("processeur"), f"{attrs['ram']} Go" if attrs.get("ram") and attrs.get("ram_soudee") else None,
+                        f"{attrs['ssd']} Go" if attrs.get("ssd") and attrs.get("ssd_soude") else None]
+        elif p["categorie_code"] == "SSD" and attrs.get("ssd"):
+            details.append(f"{attrs['ssd']} Go")
+        elif p["categorie_code"] == "RAM" and attrs.get("ram"):
+            details.append(f"{attrs['ram']} Go")
+        if attrs.get("couleur") and p["categorie_code"] in ("ECR", "TC", "COQ", "TRK", "CHA"):
+            details.append(attrs["couleur"])
+        if attrs.get("clavier") and p["categorie_code"] in ("CLA", "TC"):
+            details.append(attrs["clavier"].split(" ")[0])
+        if details:
+            lignes.append(_court(" · ".join(d for d in details if d), 44))
+        etat = f"Grade {p['grade']}" if p["grade"] and p["grade"] != "HS" else ("HS pour pièces" if p["grade"] == "HS" else "")
+        if p["origine"] == "apple":
+            etat += " · ORIGINAL"
         if p["dommage"]:
-            test += " + abîmé"
-        lignes = [f"{p['mac_code']} • {p['lot_code']}", test]
-        if p["modele"] or p["description"]:
-            lignes.append(_court(p["description"] or p["modele"]))
+            etat += " · défaut"
+        if p["statut"] == "integree" and p["parent_code_piece"]:
+            etat += f" · dans {p['parent_code_piece']}"
+        if etat.strip(" ·"):
+            lignes.append(etat.strip(" ·"))
+        lignes.append(f"{p['mac_code']} · {p['lot_code']}")
         return Etiquette(code, p["categorie"], lignes)
+    if trouve["type"] == "produit":
+        from . import produits
+        pr = produits.produit_par_code(conn, code)
+        return Etiquette(code, pr["categorie"], [_court(pr["libelle"], 60)])
     if trouve["type"] == "bac":
         b = services.bac_par_code(conn, code)
-        return Etiquette(code, b["categorie"] or "Toutes catégories", ["Bac de rangement"])
+        lignes = ["Bac de rangement"]
+        if b["emplacement"]:
+            lignes.append(_court(b["emplacement"]) + (f" · zone {b['zone']}" if b["zone"] else ""))
+        return Etiquette(code, b["categorie"] or "Toutes pièces", lignes)
     if trouve["type"] == "mac":
         m = services.mac_par_code(conn, code)
-        lignes = [f"S/N {m['numero_serie']}" if m["numero_serie"] else "S/N non renseigné", f"Lot {m['lot_code']}"]
-        if m["modele"]:
-            lignes.append(_court(m["modele"]))
-        return Etiquette(code, "MAC", lignes)
+        lignes = [_court(m["modele"] or m["reference"] or "Modèle à préciser", 44)]
+        if m["couleur"]:
+            lignes.append(m["couleur"])
+        lignes.append(f"S/N {m['numero_serie']}" if m["numero_serie"] else "S/N non renseigné")
+        lignes.append(f"Lot {m['lot_code']}")
+        return Etiquette(code, "MacBook", lignes)
     if trouve["type"] == "lot":
-        l = services.lot_par_code(conn, code)
-        return Etiquette(code, "PALETTE", [_court(l["fournisseur"]), f"Reçu le {services.date_fr(l['date_reception'])}"])
+        lot = services.lot_par_code(conn, code)
+        return Etiquette(code, "PALETTE", [_court(lot["fournisseur"]), f"Reçu le {services.date_fr(lot['date_reception'])}"])
     return None
 
 
-def etiquette_test() -> Etiquette:
-    return Etiquette("P-000125", "Écran", ["MAC-045 • LOT-001", "Testé OK", "Étiquette de test"])
+def etiquette_test(code: str = "TEST") -> Etiquette:
+    rouleau = {"TEST-GAUCHE": "Rouleau gauche", "TEST-DROIT": "Rouleau droit"}.get(code, "Étiquette de test")
+    return Etiquette("P-000245", "Écran complet", ["MacBook Air 13\" A1466", "Argent · Grade A", f"TEST — {rouleau}"])
 
 
 # --------------------------------------------------------------------------
@@ -282,3 +327,154 @@ def plan_mm(e: Etiquette, f: Format) -> dict:
         textes.append({"x": mm(x), "y": mm(y), "h": mm(h), "l": mm(lz), "t": t, "gras": False, "centre": centre})
     sortie["textes"] = textes
     return sortie
+
+
+# --------------------------------------------------------------------------
+# Image (imprimantes à pilote Windows : DYMO LabelWriter…)
+# --------------------------------------------------------------------------
+
+def _police(nom: str, taille: int):
+    from PIL import ImageFont
+    from .config import dossier_ressources
+    for chemin in (dossier_ressources() / "static" / "polices" / nom,):
+        try:
+            return ImageFont.truetype(str(chemin), max(6, taille))
+        except OSError:
+            pass
+    for secours in ("arialbd.ttf" if "Bold" in nom else "arial.ttf", "DejaVuSans.ttf"):
+        try:
+            return ImageFont.truetype(secours, max(6, taille))
+        except OSError:
+            continue
+    return ImageFont.load_default()
+
+
+def _ajuster(draw, texte: str, police_nom: str, taille: int, largeur: int, mini: int = 8):
+    """Plus grande police (≤ taille, ≥ mini) pour que le texte tienne dans la largeur."""
+    while taille > mini:
+        police = _police(police_nom, taille)
+        if draw.textlength(texte, font=police) <= largeur:
+            return police
+        taille -= 2
+    return _police(police_nom, mini)
+
+
+def _couper_px(draw, texte: str, police, largeur: int) -> str:
+    if draw.textlength(texte, font=police) <= largeur:
+        return texte
+    while texte and draw.textlength(texte + "…", font=police) > largeur:
+        texte = texte[:-1]
+    return texte.rstrip() + "…"
+
+
+def _dessiner_qr(draw, code: str, x: int, y: int, cote: int) -> int:
+    """QR à modules entiers (net, sans flou) ; renvoie le côté réellement dessiné."""
+    qr = segno.make(code, error="m", micro=False)
+    matrice = [list(r) for r in qr.matrix]
+    n = len(matrice)
+    module = max(1, cote // n)
+    reel = module * n
+    x += (cote - reel) // 2
+    y += (cote - reel) // 2
+    for i, rang in enumerate(matrice):
+        for j, v in enumerate(rang):
+            if v:
+                draw.rectangle([x + j * module, y + i * module, x + (j + 1) * module - 1, y + (i + 1) * module - 1], fill=0)
+    return reel
+
+
+def _dessiner_code128(draw, code: str, x: int, y: int, largeur: int, hauteur: int, module_min: int) -> bool:
+    modules = barcode.get("code128", code).build()[0]
+    n = len(modules)
+    module = largeur // (n + 12)
+    if module < module_min:
+        return False
+    x += (largeur - module * n) // 2
+    for i, v in enumerate(modules):
+        if v == "1":
+            draw.rectangle([x + i * module, y, x + (i + 1) * module - 1, y + hauteur - 1], fill=0)
+    return True
+
+
+def image(e: Etiquette, largeur_px: int, hauteur_px: int, dpi: int = 300, mode: str = "qr", avec_nom: bool = True):
+    """Étiquette en noir et blanc pur, à la taille exacte de la page de l'imprimante.
+
+    Mode qr : QR à gauche, identifiant en clair dessous, nom de la pièce à droite.
+    Mode code128 : code-barres sur toute la largeur, identifiant dessous.
+    Mode qr_code128 : QR + identifiant à gauche, nom et code-barres à droite.
+    """
+    from PIL import Image, ImageDraw
+
+    paysage = largeur_px >= hauteur_px
+    L, H = (largeur_px, hauteur_px) if paysage else (hauteur_px, largeur_px)
+    img = Image.new("1", (L, H), 1)
+    d = ImageDraw.Draw(img)
+    mm = dpi / 25.4
+    m = max(4, round(1.2 * mm))
+    module_min = max(2, round(0.25 * mm))  # barres d'au moins 0,25 mm pour le lecteur du Zebra
+    gros = "JetBrainsMono-ExtraBold.ttf"
+    lignes = [e.titre] + list(e.lignes) if avec_nom else []
+
+    if mode == "code128":
+        y = m
+        if lignes:
+            police = _ajuster(d, lignes[0], "DejaVuSans-Bold.ttf", int(H * 0.13), L - 2 * m)
+            d.text((L // 2, y), _couper_px(d, lignes[0], police, L - 2 * m), font=police, fill=0, anchor="ma")
+            y += int(H * 0.15)
+        h_id = int(H * 0.17)
+        reste_bas = int(H * 0.12) if len(lignes) > 1 else 0
+        h_barres = H - y - h_id - reste_bas - 2 * m
+        if not _dessiner_code128(d, e.code, m, y, L - 2 * m, max(10, h_barres), module_min):
+            mode = "qr"
+            img = Image.new("1", (L, H), 1)
+            d = ImageDraw.Draw(img)
+        else:
+            y += h_barres + m // 2
+            police = _ajuster(d, e.code, gros, h_id, L - 2 * m)
+            d.text((L // 2, y), e.code, font=police, fill=0, anchor="ma")
+            y += h_id
+            if len(lignes) > 1:
+                police = _ajuster(d, lignes[1], "DejaVuSans.ttf", int(H * 0.1), L - 2 * m)
+                d.text((L // 2, y), _couper_px(d, lignes[1], police, L - 2 * m), font=police, fill=0, anchor="ma")
+            return img if paysage else img.rotate(90, expand=True)
+
+    # QR + identifiant en clair dessous
+    h_id = max(int(H * 0.15), round(2.6 * mm))
+    cote = H - 2 * m - h_id
+    seul = not lignes
+    colonne = min(cote, int(L * 0.36)) if not seul else L - 2 * m
+    cote = min(cote, colonne)
+    x_qr = m + (colonne - cote) // 2 if not seul else (L - cote) // 2
+    y_qr = max(m, (H - cote - h_id - max(2, m // 3)) // 2)  # bloc QR + identifiant centré en hauteur
+    reel = _dessiner_qr(d, e.code, x_qr, y_qr, cote)
+    police = _ajuster(d, e.code, gros, h_id, (colonne if not seul else L - 2 * m))
+    centre_x = (m + colonne // 2) if not seul else L // 2
+    d.text((centre_x, y_qr + (cote + reel) // 2 + max(2, m // 3)), e.code, font=police, fill=0, anchor="ma")
+    if seul:
+        return img if paysage else img.rotate(90, expand=True)
+
+    x = m + colonne + round(1.5 * mm)
+    largeur = L - x - m
+    y = m
+    bas = H - m
+    if mode == "qr_code128":
+        h_barres = int(H * 0.26)
+        if _dessiner_code128(d, e.code, x, bas - h_barres, largeur, h_barres, module_min):
+            bas -= h_barres + m // 2
+    tailles = [int(H * 0.13)] + [int(H * 0.095)] * (len(lignes) - 1)
+    for i, (texte, taille) in enumerate(zip(lignes, tailles)):
+        nom_police = "DejaVuSans-Bold.ttf" if i == 0 else "DejaVuSans.ttf"
+        if y + taille > bas:
+            break
+        police = _ajuster(d, texte, nom_police, taille, largeur, mini=max(8, int(taille * 0.72)))
+        d.text((x, y), _couper_px(d, texte, police, largeur), font=police, fill=0)
+        y += int(taille * 1.25)
+    return img if paysage else img.rotate(90, expand=True)
+
+
+def png(e: Etiquette, largeur_mm: float, hauteur_mm: float, mode: str, avec_nom: bool = True, dpi: int = 300) -> bytes:
+    """Aperçu : exactement l'image envoyée à l'imprimante."""
+    img = image(e, round(largeur_mm / 25.4 * dpi), round(hauteur_mm / 25.4 * dpi), dpi, mode, avec_nom)
+    sortie = io.BytesIO()
+    img.save(sortie, format="PNG", dpi=(dpi, dpi))
+    return sortie.getvalue()

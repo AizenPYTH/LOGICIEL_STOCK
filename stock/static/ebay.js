@@ -3,7 +3,9 @@
   'use strict';
   var form = document.getElementById('form-annonce');
   if (!form) { return; }
-  var piece = form.getAttribute('data-piece');
+  // Éditeur d'une pièce (data-piece) ou d'un produit vendu en quantité (data-produit).
+  var cible = form.hasAttribute('data-produit') ? 'produit=' + encodeURIComponent(form.getAttribute('data-produit'))
+    : 'piece=' + encodeURIComponent(form.getAttribute('data-piece'));
   var urlAspects = form.getAttribute('data-url-aspects');
   var urlCategories = form.getAttribute('data-url-categories');
   var champCat = document.getElementById('categorie_id');
@@ -68,7 +70,7 @@
     var cat = champCat.value;
     etatAspects.textContent = 'Chargement…';
     zone.innerHTML = '<span class="chargement">Lecture des caractéristiques de la catégorie…</span>';
-    fetch(urlAspects + '?piece=' + encodeURIComponent(piece) + '&categorie=' + encodeURIComponent(cat), { credentials: 'same-origin' })
+    fetch(urlAspects + '?' + cible + '&categorie=' + encodeURIComponent(cat), { credentials: 'same-origin' })
       .then(function (r) { return r.json(); })
       .then(function (d) {
         var principales = d.aspects.filter(function (a) { return a.obligatoire || a.recommande || a.valeur; });

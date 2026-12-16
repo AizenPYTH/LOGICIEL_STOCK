@@ -209,9 +209,10 @@ def _v2_tables(conn) -> None:
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             code TEXT NOT NULL,                  -- identifiant imprimé (P-000245, BAC-…)
             rouleau TEXT,                        -- gauche | droit (DYMO Twin Turbo)
-            statut TEXT NOT NULL DEFAULT 'en_attente',  -- en_attente | imprimee | erreur | annulee
+            statut TEXT NOT NULL DEFAULT 'en_attente',  -- en_attente | envoyee | imprimee | erreur | annulee
             origine TEXT NOT NULL DEFAULT 'auto',       -- auto | manuel | reimpression | test
             tentatives INTEGER NOT NULL DEFAULT 0, erreur TEXT, imprimante TEXT,
+            travail_windows INTEGER,             -- n° du travail dans la file Windows (suivi jusqu'à la sortie)
             operateur TEXT, cree_le TEXT NOT NULL, imprime_le TEXT)""",
         "CREATE INDEX IF NOT EXISTS idx_impressions_statut ON impressions(statut, id)",
         # Jamais deux impressions en attente du même code (double clic, double validation…)
@@ -247,6 +248,7 @@ def _v2_tables(conn) -> None:
         _ajouter(conn, "pieces", colonne, definition)
     _ajouter(conn, "bacs", "zone", "TEXT")
     _ajouter(conn, "ebay_ventes", "produit_id", "INTEGER REFERENCES produits(id) ON DELETE SET NULL")
+    _ajouter(conn, "ebay_annonces", "produit_id", "INTEGER REFERENCES produits(id) ON DELETE SET NULL")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_pieces_groupe ON pieces(groupe_id)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_pieces_parent ON pieces(parent_id)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_macs_reference ON macs(reference)")
@@ -265,11 +267,14 @@ def _v2_nomenclature(conn) -> None:
             conn.execute(
                 "INSERT INTO categories (code, nom, ordre, actif, parent_code, role, attributs, nom_titre)"
                 " VALUES (?, ?, ?, 1, ?, ?, ?, ?)", (code, nom, i, parent, role, attributs, titre))
+    # L'imprimante de l'atelier est une DYMO LabelWriter : elle devient le mode par défaut
+    # si l'impression n'avait jamais été réglée (mode « navigateur » d'origine).
+    conn.execute("UPDATE parametres SET valeur = 'dymo' WHERE cle = 'imprimante_mode' AND valeur = 'navigateur'")
     for i, (code, nom, pieces) in enumerate(POINTS_DIAGNOSTIC):
         conn.execute("INSERT OR IGNORE INTO points_diagnostic (code, nom, pieces, ordre) VALUES (?, ?, ?, ?)",
                      (code, nom, pieces, i))
     for cle, valeur in {
-        "impression_auto": "1", "impression_integrees": "1", "impression_nom": "1",
+        "impression_auto": "1", "impression_integrees": "0", "impression_nom": "1",
         "dymo_imprimante": "", "dymo_rouleau_pieces": "gauche", "dymo_rouleau_autres": "droit",
         "dymo_gauche_format": "", "dymo_gauche_largeur_mm": "57", "dymo_gauche_hauteur_mm": "32",
         "dymo_gauche_code": "qr",

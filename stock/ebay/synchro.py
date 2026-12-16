@@ -18,7 +18,7 @@ from xml.etree import ElementTree as ET
 
 from .. import db, services
 from ..services import ErreurMetier, journaliser, maintenant
-from . import client, compte
+from . import client, compte, produits_ebay
 from .client import ErreurEbay
 
 journal = logging.getLogger(__name__)
@@ -166,9 +166,44 @@ def _noter_annonce_de_la_piece(conn, piece_id: int, a: dict) -> None:
                      " WHERE piece_id = ? AND statut <> 'vendue'", (a["item_id"], maintenant(), piece_id))
 
 
-def enregistrer_annonce(conn, a: dict, source: str = "importee", piece_id: int | None = None) -> bool:
+def _noter_annonce_du_produit(conn, produit_id: int, a: dict) -> None:
+    """Annonce d'un produit (SKU PR-…) vue chez eBay : l'annonce du produit apparaît « En ligne »."""
+    existante = conn.execute("SELECT * FROM annonces WHERE produit_id = ?", (produit_id,)).fetchone()
+    if existante is None:
+        conn.execute(
+            "INSERT INTO annonces (produit_id, titre, prix, annonce_id, quantite, statut, cree_le, maj_le, publie_le)"
+            " VALUES (?, ?, ?, ?, ?, 'publiee', ?, ?, ?)",
+            (produit_id, a["titre"], a.get("prix"), a["item_id"], max(0, (a.get("quantite") or 1) - (a.get("quantite_vendue") or 0)),
+             maintenant(), maintenant(), a.get("mise_en_ligne_le") or maintenant()))
+    elif not existante["annonce_id"] or existante["annonce_id"] == a["item_id"]:
+        conn.execute("UPDATE annonces SET annonce_id = ?, statut = 'publiee', maj_le = ? WHERE produit_id = ?"
+                     " AND statut IN ('publiee', 'terminee', 'brouillon', 'erreur')", (a["item_id"], maintenant(), produit_id))
+
+
+def enregistrer_annonce(conn, a: dict, source: str = "importee", piece_id: int | None = None,
+                        produit_id: int | None = None) -> bool:
     """Ajoute ou met à jour une annonce relue chez eBay. Renvoie True si elle est nouvelle."""
-    avant = conn.execute("SELECT piece_id FROM ebay_annonces WHERE item_id = ?", (a["item_id"],)).fetchone()
+    avant = conn.execute("SELECT piece_id, produit_id FROM ebay_annonces WHERE item_id = ?", (a["item_id"],)).fetchone()
+    if produit_id is None and not (avant and avant["produit_id"]):
+        pr = produits_ebay.produit_pour(conn, a.get("sku"), a["item_id"])
+        produit_id = pr["id"] if pr else None
+        if pr:
+            source = "logiciel"
+    if produit_id or (avant and avant["produit_id"]):
+        conn.execute(
+            "INSERT INTO ebay_annonces (item_id, sku, titre, prix, devise, quantite, quantite_vendue, photo, url, statut,"
+            " produit_id, source, mise_en_ligne_le, vu_le, maj_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'en_ligne', ?, ?, ?, ?, ?)"
+            " ON CONFLICT(item_id) DO UPDATE SET sku = excluded.sku, titre = excluded.titre, prix = excluded.prix,"
+            " quantite = excluded.quantite, quantite_vendue = excluded.quantite_vendue,"
+            " photo = COALESCE(excluded.photo, ebay_annonces.photo), url = COALESCE(excluded.url, ebay_annonces.url),"
+            " statut = 'en_ligne', produit_id = COALESCE(ebay_annonces.produit_id, excluded.produit_id),"
+            " mise_en_ligne_le = COALESCE(ebay_annonces.mise_en_ligne_le, excluded.mise_en_ligne_le),"
+            " vu_le = excluded.vu_le, maj_le = excluded.maj_le",
+            (a["item_id"], a.get("sku"), a["titre"], a.get("prix"), a.get("devise") or "EUR", a.get("quantite", 1),
+             a.get("quantite_vendue", 0), a.get("photo"), a.get("url"), produit_id, source, a.get("mise_en_ligne_le"),
+             maintenant(), maintenant()))
+        _noter_annonce_du_produit(conn, produit_id or avant["produit_id"], a)
+        return avant is None
     if piece_id is None and not (avant and avant["piece_id"]):
         p = piece_pour(conn, a.get("sku"), a["item_id"])
         piece_id = p["id"] if p else None
@@ -320,11 +355,22 @@ def traiter_commande(conn, commande: dict) -> dict:
             )
             if annulee and not avant["annulee"]:
                 resultat["annulees"] += 1
+                produits_ebay.liberer_vente(conn, commande_id, ligne_id)
                 code = conn.execute("SELECT code FROM pieces WHERE id = ?", (avant["piece_id"],)).fetchone() \
                     if avant["piece_id"] else None
                 if code:
                     journaliser(conn, OPERATEUR, code["code"], "Vente eBay annulée",
                                 f"commande {commande_id} : à remettre en stock si la pièce n'est pas partie")
+        pr = produits_ebay.produit_pour(conn, sku, item_id)
+        if pr:
+            # Annonce d'un produit (quantité) : on réserve des pièces identiques, confirmées au Zebra.
+            conn.execute("UPDATE ebay_ventes SET produit_id = ? WHERE commande_id = ? AND ligne_id = ?",
+                         (pr["id"], commande_id, ligne_id))
+            if not annulee and envoi == "a_expedier":
+                vente["acheteur"] = acheteur
+                resultat["sorties"] += len(produits_ebay.reserver_pour_vente(
+                    conn, pr, vente, li.get("quantity") or 1, signaler=avant is None))
+            continue
         p = None
         deja = conn.execute("SELECT piece_id, sortie_auto FROM ebay_ventes WHERE commande_id = ? AND ligne_id = ?",
                             (commande_id, ligne_id)).fetchone()
@@ -489,6 +535,10 @@ def synchroniser(chemin_db, annonces: bool = True, ventes: bool = True) -> dict:
             return {"ok": False, "message": "Compte eBay non connecté."}
         if ventes:
             resultat["ventes"] = synchroniser_ventes(conn)
+            # Le stock fait foi : quantités des annonces de produits recalées sur les pièces disponibles.
+            _en_cours["quoi"] = "quantités"
+            resultat["quantites"] = produits_ebay.corriger_quantites(conn)
+            conn.commit()
         if annonces:
             _en_cours["quoi"] = "annonces"
             resultat["annonces"] = importer_annonces(conn)
