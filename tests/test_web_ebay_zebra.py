@@ -91,8 +91,8 @@ def test_photos_depuis_le_zebra(client, conn, piece, app):
     p = services.piece_par_code(conn, piece)
     liste = annonces.photos(conn, p["id"])
     assert [ph["ordre"] for ph in liste] == [1, 2]
-    r = client.get(f"/photos/{liste[0]['id']}")
-    assert r.status_code == 200 and r.mimetype == "image/jpeg" and r.data == JPEG
+    with client.get(f"/photos/{liste[0]['id']}") as r:
+        assert r.status_code == 200 and r.mimetype == "image/jpeg" and r.data == JPEG
 
     archive = zipfile.ZipFile(io.BytesIO(client.get("/sauvegarde").data))
     assert sum(n.startswith("photos/") for n in archive.namelist()) == 2

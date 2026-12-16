@@ -79,7 +79,12 @@ def photo_supprimer(photo_id):
     c.execute("DELETE FROM photos WHERE id = ?", (photo_id,))
     services.journaliser(c, operateur(), ph["code"], "Photo retirée")
     c.commit()
-    (dossier_photos() / ph["fichier"]).unlink(missing_ok=True)
+    try:
+        (dossier_photos() / ph["fichier"]).unlink(missing_ok=True)
+    except OSError:
+        # Windows : fichier encore ouvert (affichage en cours, antivirus...). La photo est déjà
+        # retirée de la fiche ; le fichier orphelin est sans conséquence.
+        pass
     flash("Photo retirée.", "ok")
     return redirect(request.referrer or url_for("stock.piece", code=ph["code"]))
 
