@@ -328,7 +328,7 @@ td { padding: 10px 14px; border-bottom: 1px solid var(--filet); vertical-align: 
 tbody tr { transition: background .16s var(--courbe); }
 tbody tr:hover { background: var(--surface-2); }
 tbody tr:last-child td { border-bottom: 0; }
-td.nombre, th.nombre { text-align: right; font-family: var(--mono); }
+td.nombre, th.nombre { text-align: right; font-family: var(--mono); white-space: nowrap; }
 td.vide, tr.vide td { text-align: center; color: var(--texte-3); padding: 34px 14px; }
 td .sous { display: block; color: var(--texte-3); font-size: 12px; margin-top: 1px; }
 td.coche, th.coche { width: 36px; padding-right: 0; }

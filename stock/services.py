@@ -479,7 +479,10 @@ def trace_piece(piece) -> list[dict]:
                   + (" — dommage signalé" if piece["dommage"] else "")},
         {"code": piece["bac_code"] or "À RANGER", "titre": "RANGEMENT",
          "texte": f"Emplacement actuel : {piece['emplacement'] or 'non défini'}" if piece["bac_code"]
-                  else ("Pas encore dans un bac" if piece["statut"] == "en_stock" else STATUTS_PIECE[piece["statut"]])},
+                  else "Pas encore dans un bac"}
+        if piece["statut"] == "en_stock" else
+        {"code": STATUTS_PIECE[piece["statut"]].upper(), "titre": "SORTIE DU STOCK",
+         "texte": f"Le {date_fr(piece['sortie_le'])}" if piece["sortie_le"] else "Sortie du stock"},
     ]
 
 
