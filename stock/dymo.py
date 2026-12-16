@@ -164,7 +164,7 @@ def _choisir_bac(noms: list[str], codes: list[int], rouleau: str | None) -> int 
 
 
 def imprimer(nom: str, pages: list, rouleau: str | None = None, format_papier: str | None = None,
-             titre: str = "Etiquettes Stock Mac") -> dict:
+             titre: str = "Etiquettes Stock Mac", fichier_sortie: str | None = None) -> dict:
     """Envoie des étiquettes, une par page, dans un seul travail Windows.
 
     pages : fonctions dessiner(largeur_px, hauteur_px, dpi) -> image PIL, appelées une fois la taille
@@ -215,7 +215,7 @@ def imprimer(nom: str, pages: list, rouleau: str | None = None, format_papier: s
         dpi_x, dpi_y = dc.GetDeviceCaps(_LOGPIXELSX) or 300, dc.GetDeviceCaps(_LOGPIXELSY) or 300
         if largeur < 50 or hauteur < 50:
             raise ErreurDymo("Le pilote annonce une étiquette trop petite : vérifiez le format choisi.")
-        travail = dc.StartDoc(titre)
+        travail = dc.StartDoc(titre, fichier_sortie) if fichier_sortie else dc.StartDoc(titre)
         try:
             for dessiner in pages:
                 # Dessin à résolution carrée puis mise à l'échelle exacte (pilotes 300 × 600 dpi).
@@ -281,3 +281,43 @@ def supprimer_travail(nom: str, travail: int) -> None:
             continue
         finally:
             win32print.ClosePrinter(h)
+
+
+def verifier_exe(rapport: str) -> int:
+    """Contrôle de fabrication de l'exe : impression réelle par le pilote Windows, sans aucune fenêtre.
+
+    Imprime deux étiquettes de test (QR + code-barres) avec exactement le même code que pour la DYMO,
+    vers « Microsoft Print to PDF » (présente sur tout Windows) dans un fichier, et vérifie le résultat.
+    """
+    import json
+    from pathlib import Path
+
+    from . import etiquettes
+    resultat: dict = {"ok": False}
+    try:
+        liste = imprimantes()
+        resultat["imprimantes"] = [p["nom"] for p in liste]
+        cible = next((p["nom"] for p in liste if "pdf" in p["nom"].lower() and "microsoft" in p["nom"].lower()), None)
+        resultat["imprimante"] = cible
+        if not cible:
+            raise ErreurDymo("Imprimante « Microsoft Print to PDF » absente.")
+        resultat["etat"] = etat(cible)
+        sortie = str(Path(rapport).with_suffix(".pdf"))
+        e = etiquettes.etiquette_test("TEST-GAUCHE")
+        pages = [lambda L, H, dpi, m=m: etiquettes.image(e, L, H, dpi, m, True) for m in ("qr", "qr_code128")]
+        r = imprimer(cible, pages, rouleau="gauche", titre="Contrôle Stock Mac", fichier_sortie=sortie)
+        resultat.update(r)
+        import time
+        taille = 0
+        for _ in range(60):  # le spouleur Windows écrit le fichier après la fin du travail
+            taille = Path(sortie).stat().st_size if Path(sortie).exists() else 0
+            if taille > 1000 and not suivre(cible, [r["travail"]]).get(r["travail"], {}).get("etat") == "en_cours":
+                break
+            time.sleep(1)
+        resultat["file_windows"] = suivre(cible, [r["travail"]])
+        resultat["octets"] = taille
+        resultat["ok"] = bool(r.get("travail")) and taille > 1000 and Path(sortie).read_bytes()[:5] == b"%PDF-"
+    except Exception as exc:  # noqa: BLE001
+        resultat["erreur"] = repr(exc)
+    Path(rapport).write_text(json.dumps(resultat, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+    return 0 if resultat["ok"] else 1

@@ -12,6 +12,7 @@ import urllib.parse
 
 import pytest
 
+import outils  # noqa: E402
 from stock import services
 from stock.ebay import annonces, api, client, compte
 from stock.ebay.client import ErreurEbay
@@ -84,9 +85,9 @@ def piece_ecran(conn, resultat="ok", modele="MacBook Pro 13 2017 A1708", numero=
     crees, _ = services.ajouter_macs(conn, "Ali", lot, [numero], modele)
     mac = services.mac_par_code(conn, crees[0])
     ecran = conn.execute("SELECT id FROM categories WHERE code = 'ECR'").fetchone()["id"]
-    services.enregistrer_diagnostic(conn, "Ali", mac, {ecran: (resultat, None)})
+    outils.diagnostiquer(conn, "Ali", mac, {ecran: (resultat, None)})
     mac = services.mac_par_code(conn, crees[0])
-    code = services.demonter(conn, "Ali", mac, [{"categorie_id": ecran, "description": "Retina 13 pouces"}])[0]
+    code = outils.demonter(conn, "Ali", mac, [{"categorie_id": ecran, "description": "Retina 13 pouces"}])[0]
     conn.commit()
     return services.piece_par_code(conn, code)
 

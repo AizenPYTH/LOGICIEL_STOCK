@@ -83,6 +83,16 @@ def _valeur(nom: str, v) -> str:
     return str(v)
 
 
+def a_completer(categorie, piece, attrs: dict) -> list[str]:
+    """Ce qui manque pour ranger la pièce avec ses semblables (pièces reprises de l'ancienne version…)."""
+    manque = []
+    if "reference" in _attributs_utiles(categorie, attrs) and not attrs.get("reference"):
+        manque.append("référence du Mac (A1466…)")
+    if not piece["grade"]:
+        manque.append("grade")
+    return manque
+
+
 def cle_groupe(categorie, piece, attrs: dict) -> str:
     if piece["dommage"]:
         return f"UNIQUE|{piece['code']}"
@@ -146,6 +156,11 @@ def regrouper(conn, piece_id: int) -> int | None:
         return piece["groupe_id"]  # une pièce vendue garde le produit sous lequel elle est partie
     categorie = conn.execute("SELECT * FROM categories WHERE id = ?", (piece["categorie_id"],)).fetchone()
     attrs = lire_attributs(piece)
+    if a_completer(categorie, piece, attrs):
+        # Référence du Mac ou grade inconnus : jamais mélangée à d'autres pièces sous une même annonce.
+        if piece["groupe_id"]:
+            conn.execute("UPDATE pieces SET groupe_id = NULL WHERE id = ?", (piece_id,))
+        return None
     cle = cle_groupe(categorie, piece, attrs)
     groupe = conn.execute("SELECT id FROM groupes WHERE cle = ?", (cle,)).fetchone()
     if groupe:

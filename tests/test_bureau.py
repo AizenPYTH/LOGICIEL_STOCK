@@ -1,5 +1,7 @@
 """Fenêtre du logiciel : reconnaissance du retour eBay (comme EBAY MANAGER) et mode « bureau »."""
 
+from pathlib import Path
+
 import pytest
 
 from stock import bureau
@@ -69,3 +71,12 @@ def test_fenetre_seulement_sous_windows(tmp_path, monkeypatch):
     monkeypatch.setattr(bureau.sys, "platform", "linux")
     with pytest.raises(bureau.FenetreImpossible):
         bureau.ouvrir_fenetre("http://127.0.0.1:8765", tmp_path)
+
+
+def test_repere_de_l_accueil_pour_les_controles_de_l_exe(client):
+    """La fabrication de l'exe (fenêtre et serveur) cherche ce texte sur l'accueil."""
+    from stock import bureau
+    html = client.get("/").get_data(as_text=True)
+    assert bureau.MARQUEUR_ACCUEIL in html.replace("&#39;", "'")
+    workflow = (Path(__file__).resolve().parent.parent / ".github" / "workflows" / "exe-windows.yml").read_text(encoding="utf-8")
+    assert '-match "De la palette"' in workflow and "stock/data;stock/data" in workflow

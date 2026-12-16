@@ -10,6 +10,7 @@ import pytest
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from test_ebay import FauxEbay, configurer, ebay, piece_ecran  # noqa: F401 (fixture)
 
+import outils  # noqa: E402
 from stock import services
 from stock.ebay import compte, ebay_manager, synchro
 from stock.ebay.client import ErreurEbay

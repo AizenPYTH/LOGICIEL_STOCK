@@ -58,7 +58,12 @@ def main() -> int:
     parser.add_argument("--serveur", "--sans-navigateur", dest="serveur", action="store_true",
                         help="serveur seul, sans fenêtre (téléphone Zebra et synchronisation eBay)")
     parser.add_argument("--verifier-fenetre", metavar="FICHIER", help=argparse.SUPPRESS)
+    parser.add_argument("--verifier-impression", metavar="FICHIER", help=argparse.SUPPRESS)
     args = parser.parse_args()
+
+    if args.verifier_impression:  # contrôle de fabrication : impression Windows réelle, sans fenêtre
+        from stock import dymo
+        return dymo.verifier_exe(args.verifier_impression)
 
     dossier = dossier_donnees()
     bureau.preparer_journal(dossier)

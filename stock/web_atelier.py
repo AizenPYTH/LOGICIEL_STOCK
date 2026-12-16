@@ -785,6 +785,8 @@ def piece(code):
         historique=services.historique(c, p["code"], 50), photos_piece=photos.de_piece(c, p["id"]),
         diagnostic=_diagnostic_piece(c, p), composants=services.composants(c, p["id"]),
         produit=produits.produit_de_piece(c, p),
+        a_completer=produits.a_completer(c.execute("SELECT * FROM categories WHERE id = ?", (p["categorie_id"],)).fetchone(),
+                                         p, produits.lire_attributs(p)) if p["statut"] == "en_stock" else [],
         vente=c.execute("SELECT * FROM ebay_ventes WHERE piece_id = ? ORDER BY vendue_le DESC LIMIT 1", (p["id"],)).fetchone(),
         annonce=ebay_annonces.annonce_de(c, p["id"]),
         bacs=c.execute("SELECT * FROM bacs WHERE categorie_id IS NULL OR categorie_id = ? ORDER BY code",

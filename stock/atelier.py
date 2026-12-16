@@ -51,6 +51,9 @@ def mettre_a_jour_mac(conn, operateur, mac, infos: dict) -> None:
         modele, modele_id = None, None
     if modele is None and reference:
         possibles = apple.modeles(conn, reference=reference)
+        annee = re.search(r"(?<!\d)(20[0-3]\d)(?!\d)", mac["modele"] or "")
+        if len(possibles) > 1 and annee:  # année déjà notée sur la fiche (ancienne version, saisie libre)
+            possibles = [m for m in possibles if m["annee"] == int(annee.group(1))] or possibles
         if len(possibles) == 1:
             modele, modele_id = possibles[0], possibles[0]["id"]
     couleur = _texte(infos.get("couleur")) if "couleur" in infos else mac["couleur"]
@@ -80,9 +83,17 @@ def mettre_a_jour_mac(conn, operateur, mac, infos: dict) -> None:
     conn.execute(
         "UPDATE macs SET reference = ?, modele_id = ?, modele = ?, couleur = ?, processeur_id = ?, ram_go = ?, ssd_go = ?,"
         " clavier = ?, numero_serie = ?, cycles_batterie = ?, notes = ? WHERE id = ?",
-        (reference, modele_id, apple.libelle_modele(modele) if modele else (reference or mac["modele"]), couleur,
+        (reference, modele_id, apple.libelle_modele(modele) if modele else _description_libre(mac["modele"], reference), couleur,
          processeur_id, ram, ssd, clavier, numero, cycles, notes, mac["id"]))
     _rafraichir_pieces(conn, mac["id"])
+
+
+def _description_libre(ancienne: str | None, reference: str | None) -> str | None:
+    """Modèle pas encore identifié : on garde la description saisie, sauf si elle cite une autre référence."""
+    autre = re.search(r"A\d{4}", ancienne or "")
+    if ancienne and (not autre or autre.group(0) == reference):
+        return ancienne
+    return reference or ancienne
 
 
 def _rafraichir_pieces(conn, mac_id: int) -> None:

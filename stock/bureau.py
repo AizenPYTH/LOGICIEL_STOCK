@@ -286,6 +286,10 @@ def _taille(webview) -> tuple[int, int, bool]:
     return 1440, 900, False
 
 
+# Texte de l'accueil cherché par les contrôles de l'exe (ici et dans la fabrication sur GitHub).
+MARQUEUR_ACCUEIL = "De la palette à l'annonce eBay"
+
+
 def _verifier(fenetre, fichier: str) -> None:
     """Contrôle automatique (fabrication de l'exe) : la fenêtre s'ouvre, la page et le pont sont là."""
     rapport: dict = {"ok": False}
@@ -303,7 +307,7 @@ def _verifier(fenetre, fichier: str) -> None:
             titre=fenetre.evaluate_js("document.title"),
             adresse=str(fenetre.get_current_url()),
             mode_bureau=bool(fenetre.evaluate_js("document.body.hasAttribute('data-bureau')")),
-            accueil=bool(fenetre.evaluate_js("document.body.innerText.indexOf('Du camion au stock') >= 0")),
+            accueil=bool(fenetre.evaluate_js(f"document.body.innerText.indexOf({json.dumps(MARQUEUR_ACCUEIL)}) >= 0")),
         )
         rapport["ok"] = bool(rapport["chargee"] and pont and rapport["mode_bureau"] and rapport["accueil"])
     except Exception as exc:  # noqa: BLE001

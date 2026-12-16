@@ -1,6 +1,7 @@
 """Accès à la base SQLite."""
 
 import sqlite3
+from datetime import datetime
 from pathlib import Path
 
 from . import migrations
@@ -37,6 +38,7 @@ def initialiser(chemin_db: Path) -> None:
     """Crée les tables si besoin et ajoute les valeurs par défaut."""
     conn = connecter(chemin_db)
     try:
+        copie_avant_migration(conn, chemin_db)
         schema = (dossier_ressources() / "schema.sql").read_text(encoding="utf-8")
         conn.executescript(schema)
         conn.executemany(
@@ -48,3 +50,18 @@ def initialiser(chemin_db: Path) -> None:
         migrations.appliquer(conn)
     finally:
         conn.close()
+
+
+def copie_avant_migration(conn: sqlite3.Connection, chemin_db: Path) -> Path | None:
+    """Base d'une ancienne version : copie complète à côté d'elle avant toute modification."""
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    existante = conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pieces'").fetchone()
+    if not existante or version >= migrations.VERSION:
+        return None
+    copie = Path(chemin_db).with_name(f"stock-avant-v{migrations.VERSION}-{datetime.now():%Y%m%d-%H%M%S}.db")
+    destination = sqlite3.connect(copie)
+    try:
+        conn.backup(destination)
+    finally:
+        destination.close()
+    return copie

@@ -7,7 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from stock import services, zebra
+import outils  # noqa: E402
+from stock import atelier, services, zebra
 from stock.ebay import annonces, compte
 
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64 + b"\xff\xd9"
@@ -25,10 +26,11 @@ def zebra_vierge():
 def piece(conn):
     lot = services.lot_par_code(conn, services.creer_lot(conn, "Ali", "Fournisseur A", "2026-12-01", 10))
     crees, _ = services.ajouter_macs(conn, "Ali", lot, ["C02XK1ABJG5H"], "MacBook Pro 13 2017 A1708")
+    atelier.mettre_a_jour_mac(conn, "Ali", services.mac_par_code(conn, crees[0]), {"reference": "A1708"})
     mac = services.mac_par_code(conn, crees[0])
     ecran = conn.execute("SELECT id FROM categories WHERE code = 'ECR'").fetchone()["id"]
-    services.enregistrer_diagnostic(conn, "Ali", mac, {ecran: ("ok", None)})
-    code = services.demonter(conn, "Ali", services.mac_par_code(conn, crees[0]), [{"categorie_id": ecran}])[0]
+    outils.diagnostiquer(conn, "Ali", mac, {ecran: ("ok", None)})
+    code = outils.demonter(conn, "Ali", services.mac_par_code(conn, crees[0]), [{"categorie_id": ecran}])[0]
     conn.commit()
     return code
 
@@ -139,8 +141,9 @@ def test_connexion_sans_identifiants(client):
 
 
 def test_hub_et_editeur_d_annonce(client, conn, piece):
+    produit = services.piece_par_code(conn, piece)["produit_code"]
     html = client.get("/ebay").get_data(as_text=True)
-    assert piece in html and "À mettre en vente" in html
+    assert produit in html and "À mettre en vente" in html     # une annonce par produit (quantité)
 
     html = client.get(f"/pieces/{piece}/ebay").get_data(as_text=True)
     assert "Apple MacBook Pro" in html and "31569" in html
@@ -174,5 +177,6 @@ def test_titre_trop_long_refuse(client, conn, piece):
     assert annonces.annonce_de(conn, services.piece_par_code(conn, piece)["id"]) is None
 
 
-def test_colonne_ebay_dans_la_liste_des_pieces(client, piece):
-    assert "Vendre" in client.get("/pieces").get_data(as_text=True)
+def test_colonne_ebay_dans_la_liste_des_pieces(client, conn, piece):
+    html = client.get("/pieces").get_data(as_text=True)
+    assert piece in html and services.piece_par_code(conn, piece)["produit_code"] in html

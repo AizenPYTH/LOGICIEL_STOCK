@@ -36,7 +36,7 @@
           {% if piece.dommage %}<dt>Défaut</dt><dd style="color:var(--danger)">{{ piece.dommage_note or 'signalé' }}</dd>{% endif %}
           <dt>Fournisseur</dt><dd>{{ piece.fournisseur }}</dd>
           <dt>Mac d'origine</dt><dd><a class="code" href="{{ url_for('stock.mac', code=piece.mac_code) }}">{{ piece.mac_code }}</a>{{ ' · S/N ' ~ piece.numero_serie if piece.numero_serie }}</dd>
-          <dt>Produit</dt><dd>{% if piece.produit_code %}<a class="code" href="{{ url_for('stock.produit', code=piece.produit_code) }}">{{ piece.produit_code }}</a>{% else %}<span class="tres-doux">—</span>{% endif %}</dd>
+          <dt>Produit</dt><dd>{% if piece.produit_code %}<a class="code" href="{{ url_for('stock.produit', code=piece.produit_code) }}">{{ piece.produit_code }}</a>{% elif a_completer %}<span class="badge attention">à compléter</span><div class="sous">Pour la regrouper avec les pièces identiques, indiquez : {{ a_completer|join(', ') }}{% if 'grade' not in a_completer %} (fiche du <a href="{{ url_for('stock.mac', code=piece.mac_code) }}">{{ piece.mac_code }}</a>){% endif %}.</div>{% else %}<span class="tres-doux">—</span>{% endif %}</dd>
           <dt>Emplacement</dt><dd>{% if piece.bac_code %}<a class="code" href="{{ url_for('stock.bac', code=piece.bac_code) }}">{{ piece.bac_code }}</a> · {{ piece.emplacement or 'emplacement non défini' }}{{ ' · zone ' ~ piece.zone if piece.zone }}{% elif piece.statut in ('en_stock', 'interne', 'reservee') %}<span class="badge attention">à ranger</span>{% else %}<span class="tres-doux">—</span>{% endif %}</dd>
         </dl>
       </div>

@@ -30,7 +30,13 @@ jobs:
           --add-data "stock/templates;stock/templates"
           --add-data "stock/static;stock/static"
           --add-data "stock/schema.sql;stock"
+          --add-data "stock/data;stock/data"
           --hidden-import win32print
+          --hidden-import win32ui
+          --hidden-import win32gui
+          --hidden-import PIL.ImageWin
+          --hidden-import openpyxl
+          --hidden-import pypdf
           --hidden-import win32crypt
           --hidden-import clr
           --collect-all pythonnet
@@ -47,8 +53,8 @@ jobs:
             Start-Sleep -Seconds 2
             try {
               $r = Invoke-WebRequest -Uri http://localhost:8765/ -UseBasicParsing -TimeoutSec 5
-              if ($r.StatusCode -eq 200 -and $r.Content -match "Du camion au stock") {
-                foreach ($page in "/scan", "/ebay", "/ebay?onglet=sur_ebay", "/ventes", "/parametres/ebay", "/parametres/zebra", "/api/logiciel", "/static/polices/instrument-sans-latin.woff2") {
+              if ($r.StatusCode -eq 200 -and $r.Content -match "De la palette") {
+                foreach ($page in "/scan", "/reception", "/lots", "/macs", "/diagnostic", "/demontage", "/produits", "/bacs", "/ebay", "/ebay?onglet=sur_ebay", "/ebay/revue", "/ventes", "/apple", "/apple/modeles/1", "/impressions", "/parametres", "/parametres/ebay", "/parametres/zebra", "/api/logiciel", "/etiquettes/image/TEST-GAUCHE.png", "/static/polices/instrument-sans-latin.woff2") {
                   $q = Invoke-WebRequest -Uri ("http://localhost:8765" + $page) -UseBasicParsing -TimeoutSec 5
                   if ($q.StatusCode -ne 200) { throw "Page $page en erreur" }
                 }
@@ -61,6 +67,19 @@ jobs:
           Start-Sleep -Seconds 2
           if (-not $ok) { Get-Content dist\donnees\journal.txt -ErrorAction SilentlyContinue; Write-Error "Le logiciel n'a pas répondu"; exit 1 }
           Remove-Item -Recurse -Force dist\donnees -ErrorAction SilentlyContinue
+
+      # Impression réelle depuis l'exe : même code que pour la DYMO (pilote Windows, sans fenêtre),
+      # vers « Microsoft Print to PDF » (le serveur de fabrication n'a pas de DYMO branchée).
+      - name: Vérifier l'impression Windows depuis l'exe
+        shell: pwsh
+        run: |
+          Get-Printer | Format-Table Name, DriverName, PortName -AutoSize
+          $rapport = Join-Path $env:RUNNER_TEMP "impression.json"
+          $p = Start-Process -FilePath dist\LogicielStock.exe -ArgumentList "--verifier-impression", $rapport -PassThru
+          if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; Write-Error "Impression bloquée (fenêtre ouverte ?)"; exit 1 }
+          Get-Content $rapport
+          $r = Get-Content $rapport -Raw | ConvertFrom-Json
+          if (-not $r.ok) { Write-Error "Impression Windows en échec"; exit 1 }
 
       - name: Préparer le dossier à télécharger
         shell: pwsh

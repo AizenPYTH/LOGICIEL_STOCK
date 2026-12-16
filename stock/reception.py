@@ -31,11 +31,12 @@ _ENTETES = {
 _RE_REFERENCE = re.compile(r"(?<![A-Z0-9])A\s?(\d{4})(?![0-9])", re.I)
 _RE_SERIE = re.compile(r"(?<![A-Z0-9])[A-Z0-9]{10,12}(?![A-Z0-9])")
 _RE_ANNEE = re.compile(r"(?<!\d)(20[0-3]\d)(?!\d)")
+_RE_TAILLE = re.compile(r"(?<![\d.,])1[1-7](?:[.,]\d)?\s*(?:\"|''|”|pouces?\b|po\b|inch(?:es)?\b|in\b)", re.I)  # 13", 15 pouces
 _RE_QTE = [
     re.compile(r"(?<![A-Za-z0-9.,])(\d{1,4})\s*[x×*](?![a-wyz])", re.I),                   # 15 × A1707, 15x
     re.compile(r"(?<![A-Za-z0-9])[x×*]\s*(\d{1,4})(?![\d])", re.I),                        # A1707 x 15
     re.compile(r"\b(?:q(?:te|té|ty|t)|quantit[eé]|quantity|nb|nombre)\.?\s*:?\s*(\d{1,4})\b", re.I),  # Qté 25
-    re.compile(r"^\s*(\d{1,3})\s+(?=\S)"),                                                 # 25 A1466 …
+    re.compile(r"^\s*(\d{1,3})(?=\s|$)"),                                                # 25 A1466 …, 2 A1466
     re.compile(r"\b(\d{1,3})\s*(?:pcs|pc|pièces|pieces|unités|unites|units|u)\b", re.I),   # 25 pcs
 ]
 
@@ -63,6 +64,7 @@ def lire_ligne(conn, texte: str, n: int) -> dict | None:
     series = [t for t in _RE_SERIE.findall(source.upper()) if _serie_plausible(t, reference)]
     for s in series:
         reste = re.sub(re.escape(s), " ", reste, flags=re.I)
+    reste = _RE_TAILLE.sub(" ", reste)  # « 13 pouces » est une taille d'écran, pas une quantité
     quantite = None
     for motif in _RE_QTE:
         q = motif.search(reste)

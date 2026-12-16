@@ -1,0 +1,244 @@
+"""Version 2 : réception assistée, diagnostic, démontage intelligent et en masse, regroupement en produits."""
+
+import io
+
+import pytest
+
+import outils  # noqa: E402
+from stock import atelier, produits, reception, services
+from stock.services import ErreurMetier
+
+
+def lot_vide(conn, fournisseur="Fournisseur Test"):
+    code = services.creer_lot(conn, "Ali", fournisseur, "2026-12-01", prix_achat="1500")
+    return services.lot_par_code(conn, code)
+
+
+def recevoir(conn, texte, lot=None):
+    lot = lot or lot_vide(conn)
+    imp = reception.creer_import(conn, lot, "saisie", reception.lire_texte(conn, texte))
+    _, lignes = reception.lire_import(conn, imp)
+    return lot, imp, lignes
+
+
+# --------------------------------------------------------------------------
+# Réception
+# --------------------------------------------------------------------------
+
+def test_lecture_des_saisies_libres(conn):
+    lignes = reception.lire_texte(conn, "15 × A1707 Silver\nA1708 x 3 gris sidéral\nC02XK0AAJ1WK A1502\nQté 4 A1466\n\n")
+    assert [(x["quantite"], x["reference"], x["couleur"], x["numero_serie"]) for x in lignes] == [
+        (15, "A1707", "Argent", None),
+        (3, "A1708", "Gris sidéral", None),
+        (1, "A1502", None, "C02XK0AAJ1WK"),
+        (4, "A1466", None, None),
+    ]
+
+
+def test_import_detecte_les_erreurs_avant_creation(conn):
+    lot, imp, lignes = recevoir(conn, "2 A9999\nA1466 gris sidéral\nC02XK0AAJ1WK A1502\nC02XK0AAJ1WK A1502")
+    assert "inconnue de la base Apple" in lignes[0]["erreurs"][0]
+    # Une couleur qui n'existe pas pour ce modèle n'est jamais acceptée.
+    assert "n'existe pas pour A1466" in lignes[1]["erreurs"][0]
+    assert any("en double" in e for e in lignes[3]["erreurs"])
+    with pytest.raises(ErreurMetier, match="erreur"):
+        reception.valider_import(conn, "Ali", lot, imp, lignes)
+    assert conn.execute("SELECT COUNT(*) FROM macs").fetchone()[0] == 0  # rien n'a été créé
+
+    # Corrections de l'utilisateur, puis validation.
+    lignes[0]["reference"] = "A1707"
+    lignes[1]["couleur"] = "Argent"
+    lignes[3]["ignoree"] = True
+    codes = reception.valider_import(conn, "Ali", lot, imp, lignes)
+    assert len(codes) == 4
+    macs = conn.execute("SELECT reference, couleur, numero_serie FROM macs ORDER BY id").fetchall()
+    assert [tuple(m) for m in macs][2:] == [("A1466", "Argent", None), ("A1502", "Argent", "C02XK0AAJ1WK")]
+    # La seule couleur existante d'un modèle est proposée d'office, sans être inventée pour les autres.
+    _, _, l2 = recevoir(conn, "A1466")
+    assert l2[0]["couleur"] == "Argent" and "seule couleur" in l2[0]["infos"][0]
+    with pytest.raises(ErreurMetier, match="déjà été validé"):
+        reception.valider_import(conn, "Ali", lot, imp, lignes)
+
+
+def test_numero_de_serie_deja_en_stock(conn):
+    lot, imp, lignes = recevoir(conn, "C02XK0AAJ1WK A1502")
+    reception.valider_import(conn, "Ali", lot, imp, lignes)
+    _, _, lignes = recevoir(conn, "C02XK0AAJ1WK A1502")
+    assert "déjà enregistré (MAC-001)" in lignes[0]["erreurs"][0]
+
+
+def test_import_csv_et_excel(conn):
+    csv_ = "Modèle;Couleur;Qté;N° de série\nA1708;Space Gray;2;\nA1502;;1;C02XK0AAJ1WK\n".encode("utf-8")
+    lignes = reception.lire_fichier(conn, "liste.csv", csv_)
+    assert [(x["reference"], x["couleur"], x["quantite"], x["numero_serie"]) for x in lignes] == [
+        ("A1708", "Gris sidéral", 2, None), ("A1502", None, 1, "C02XK0AAJ1WK")]
+
+    openpyxl = pytest.importorskip("openpyxl")
+    classeur = openpyxl.Workbook()
+    feuille = classeur.active
+    feuille.append(["Reference", "Color", "Quantity"])
+    feuille.append(["A1466", "Silver", 5])
+    tampon = io.BytesIO()
+    classeur.save(tampon)
+    lignes = reception.lire_fichier(conn, "palette.xlsx", tampon.getvalue())
+    assert [(x["reference"], x["couleur"], x["quantite"]) for x in lignes] == [("A1466", "Argent", 5)]
+
+
+# --------------------------------------------------------------------------
+# Diagnostic et démontage
+# --------------------------------------------------------------------------
+
+def macs_recus(conn, texte="3 A1466"):
+    lot, imp, lignes = recevoir(conn, texte)
+    for x in lignes:
+        if not x.get("modele_id") and x.get("modeles_possibles"):
+            x["modele_id"] = x["modeles_possibles"][-1]["id"]
+    return [services.mac_par_code(conn, c) for c in reception.valider_import(conn, "Ali", lot, imp, lignes)]
+
+
+def categorie(conn, code):
+    return conn.execute("SELECT * FROM categories WHERE code = ?", (code,)).fetchone()
+
+
+def test_plan_suit_le_diagnostic(conn):
+    mac = macs_recus(conn, "A1466")[0]
+    outils.diagnostiquer(conn, "Ali", mac, {categorie(conn, "ECR")["id"]: ("defectueux", "lignes verticales")})
+    mac = services.mac_par_code(conn, mac["code"])
+    plan = {ligne["code"]: ligne for ligne in atelier.plan_demontage(conn, mac)}
+    # La nomenclature du modèle : un A1466 n'a pas de Touch Bar.
+    assert "TB" not in plan and {"ECR", "TC", "CM", "BAT"} <= set(plan)
+    # Une pièce défectueuse au diagnostic n'est jamais proposée à la vente.
+    assert plan["ECR"]["etat"] == "defectueux" and plan["ECR"]["decision"] == "non_recupere"
+    assert plan["ECR"]["grade"] == "HS"
+    # Composants d'un ensemble gardé entier : « reste dans l'ensemble » ; pièces de faible valeur non récupérées.
+    assert plan["CLA"]["decision"] == "ensemble"
+    assert plan["CHA"]["decision"] == "non_recupere"
+
+
+def test_ensemble_et_dependances(conn):
+    mac = macs_recus(conn, "A1466")[0]
+    tc, cla, trk = (categorie(conn, c)["id"] for c in ("TC", "CLA", "TRK"))
+    # Un composant ne peut pas rester dans un ensemble vendu en pièces détachées.
+    with pytest.raises(ErreurMetier, match="ensemble qui n'est pas gardé entier"):
+        atelier.appliquer_demontage(conn, "Ali", mac, {tc: {"decision": "inutilisable"}, cla: {"decision": "ensemble"}},
+                                    imprimer=False)
+    r = atelier.appliquer_demontage(conn, "Ali", mac, {
+        tc: {"decision": "vente", "grade": "A"}, cla: {"decision": "ensemble"}, trk: {"decision": "ensemble"}},
+        imprimer=False)
+    top, clavier, trackpad = (services.piece_par_code(conn, c) for c in r["crees"])
+    assert top["statut"] == "en_stock" and clavier["statut"] == "integree" and trackpad["statut"] == "integree"
+    assert clavier["parent_id"] == top["id"]
+    # Une pièce intégrée n'est jamais vendable à part : pas de produit, pas d'annonce possible.
+    assert clavier["groupe_id"] is None and top["groupe_id"]
+    assert produits.lire_attributs(top)["contenu"] == ["CLA", "TRK"] or set(produits.lire_attributs(top)["contenu"]) == {"CLA", "TRK"}
+    # Relancer le démontage met à jour sans dupliquer ; vendre le clavier séparément le sort de l'ensemble.
+    r2 = atelier.appliquer_demontage(conn, "Ali", mac, {
+        tc: {"decision": "vente", "grade": "A"}, cla: {"decision": "vente", "grade": "B"}, trk: {"decision": "ensemble"}},
+        imprimer=False)
+    assert r2["crees"] == []
+    clavier = services.piece_par_code(conn, clavier["code"])
+    assert clavier["statut"] == "en_stock" and clavier["parent_id"] is None and clavier["groupe_id"]
+    assert conn.execute("SELECT COUNT(*) FROM pieces").fetchone()[0] == 3
+
+
+def test_original_apple_exige_une_preuve(conn):
+    mac = macs_recus(conn, "A1466")[0]
+    ecr = categorie(conn, "ECR")["id"]
+    with pytest.raises(ErreurMetier, match="demande une preuve"):
+        atelier.appliquer_demontage(conn, "Ali", mac, {ecr: {"decision": "vente", "origine": "apple"}}, imprimer=False)
+    r = atelier.appliquer_demontage(conn, "Ali", mac, {ecr: {"decision": "vente", "origine": "apple", "grade": "A"}},
+                                    preuve_origine="Mac jamais ouvert, vis d'origine", imprimer=False)
+    p = services.piece_par_code(conn, r["crees"][0])
+    assert p["origine"] == "apple" and "jamais ouvert" in p["preuve_origine"] and "Ali" in p["preuve_origine"]
+    pr = produits.produit_de_piece(conn, p)
+    assert produits.titre_ebay(conn, pr).startswith("ORIGINAL Apple MacBook Air A1466")
+
+
+def test_titre_sans_original_sans_preuve(conn):
+    mac = macs_recus(conn, "A1466")[0]
+    r = outils.demonter(conn, "Ali", mac, [{"categorie_id": categorie(conn, "ECR")["id"], "grade": "A"}])
+    pr = produits.produit_de_piece(conn, services.piece_par_code(conn, r[0]))
+    assert "ORIGINAL" not in produits.titre_ebay(conn, pr).upper().split()
+
+
+def test_demontage_en_masse_respecte_chaque_diagnostic(conn):
+    macs = macs_recus(conn, "4 A1466")
+    ecr, tc, cm = (categorie(conn, c)["id"] for c in ("ECR", "TC", "CM"))
+    # Le 3e Mac a un écran défectueux.
+    outils.diagnostiquer(conn, "Ali", macs[2], {ecr: ("defectueux", "fissure")})
+    source = macs[0]
+    atelier.appliquer_demontage(conn, "Ali", source, {
+        ecr: {"decision": "vente", "grade": "A"}, tc: {"decision": "vente", "grade": "B"},
+        cm: {"decision": "vente", "grade": "B", "origine": "apple"}},
+        preuve_origine="Carte jamais réparée", imprimer=False)
+    cibles = atelier.macs_cibles(conn, services.mac_par_code(conn, source["code"]), "modele")
+    assert [m["code"] for m in cibles] == [m["code"] for m in macs[1:]]
+    modele = {d["categorie"]["code"]: {"decision": d["decision"], "grade": d["grade"], "origine": d["origine"] or "inconnue",
+                                       "quantite": 1} for d in atelier.plan_demontage(conn, services.mac_par_code(conn, source["code"]))}
+    resultats = atelier.appliquer_en_masse(conn, "Ali", modele, cibles)
+    assert all(r["ok"] for r in resultats)
+    defectueux = next(r for r in resultats if r["mac"] == macs[2]["code"])
+    assert any("défectueux au diagnostic" in texte for _, texte in defectueux["exceptions"])
+    ecran_mac3 = conn.execute("SELECT * FROM pieces p JOIN macs m ON m.id = p.mac_id WHERE m.code = ? AND p.categorie_id = ?",
+                              (macs[2]["code"], ecr)).fetchone()
+    assert ecran_mac3 is None  # jamais sélectionné automatiquement
+    # « Original Apple » n'est pas recopié sans confirmation explicite de l'utilisateur.
+    cartes = conn.execute("SELECT p.origine FROM pieces p WHERE p.categorie_id = ? ORDER BY p.id", (cm,)).fetchall()
+    assert [c["origine"] for c in cartes] == ["apple", "inconnue", "inconnue", "inconnue"]
+    # Les 4 écrans / 3 écrans identiques sont regroupés en un seul produit (chaque pièce garde son code).
+    ecrans = conn.execute("SELECT code, groupe_id FROM pieces WHERE categorie_id = ? AND statut = 'en_stock'", (ecr,)).fetchall()
+    assert len(ecrans) == 3 and len({e["groupe_id"] for e in ecrans}) == 1
+    assert len({e["code"] for e in ecrans}) == 3
+
+
+def test_regroupement_par_grade_et_dommage(conn):
+    macs = macs_recus(conn, "3 A1466")
+    ecr = categorie(conn, "ECR")["id"]
+    a = outils.demonter(conn, "Ali", macs[0], [{"categorie_id": ecr, "grade": "A"}])[0]
+    b = outils.demonter(conn, "Ali", macs[1], [{"categorie_id": ecr, "grade": "A"}])[0]
+    c = outils.demonter(conn, "Ali", macs[2], [{"categorie_id": ecr, "grade": "B"}])[0]
+    pa, pb, pc = (services.piece_par_code(conn, x) for x in (a, b, c))
+    assert pa["groupe_id"] == pb["groupe_id"] != pc["groupe_id"]
+    pr = produits.produit_de_piece(conn, pa)
+    assert pr["disponibles"] == 2
+    # Un défaut individuel (rayure) sépare la pièce de ses jumelles : jamais vendue comme parfaite.
+    atelier.modifier_piece(conn, "Ali", pb, dommage=True, dommage_note="rayure coin gauche")
+    pb = services.piece_par_code(conn, b)
+    assert pb["groupe_id"] != pa["groupe_id"]
+    assert produits.produit_par_code(conn, pr["code"])["disponibles"] == 1
+    historique = [h["action"] for h in services.historique(conn, b)]
+    assert "Pièce créée" in historique
+
+
+def pdf_texte(lignes: list[str]) -> bytes:
+    """Petit PDF avec du texte (comme une facture fournisseur), fabriqué sans bibliothèque."""
+    flux = "BT /F1 11 Tf 50 780 Td 14 TL " + " ".join(f"({x}) Tj T*" for x in lignes) + " ET"
+    objets = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+        f"<< /Length {len(flux)} >>\nstream\n{flux}\nendstream",
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    sortie = b"%PDF-1.4\n"
+    positions = []
+    for i, o in enumerate(objets, start=1):
+        positions.append(len(sortie))
+        sortie += f"{i} 0 obj\n{o}\nendobj\n".encode("latin-1")
+    xref = len(sortie)
+    sortie += f"xref\n0 {len(objets) + 1}\n0000000000 65535 f \n".encode()
+    sortie += "".join(f"{p:010d} 00000 n \n" for p in positions).encode()
+    sortie += f"trailer\n<< /Size {len(objets) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    return sortie
+
+
+def test_import_facture_pdf(conn):
+    pytest.importorskip("pypdf")
+    contenu = pdf_texte(["FACTURE 2026-118  Recyclage Nord", "Qte 4 MacBook Air A1466 Silver",
+                         "2 x MacBook Pro A1708 Space Gray", "Total HT 1500 EUR"])
+    lignes = reception.verifier(conn, reception.lire_fichier(conn, "facture.pdf", contenu))
+    actives = [(x["quantite"], x["reference"], x["couleur"]) for x in lignes if not x.get("ignoree")]
+    assert actives == [(4, "A1466", "Argent"), (2, "A1708", "Gris sidéral")]
+    assert reception.resume(lignes)["macs"] == 6
+    with pytest.raises(ErreurMetier, match="illisible"):
+        reception.lire_fichier(conn, "abime.pdf", b"%PDF-1.4 rien")

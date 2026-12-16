@@ -4,7 +4,8 @@ import io
 
 import pytest
 
-from stock import services
+import outils  # noqa: E402
+from stock import atelier, services
 from stock.services import ErreurMetier
 
 
@@ -16,6 +17,7 @@ def preparer_mac(conn, numero="C02XK1ABJG5H"):
     lot_code = services.creer_lot(conn, "Ali", "Fournisseur A", "2026-12-01", 10)
     lot = services.lot_par_code(conn, lot_code)
     crees, _ = services.ajouter_macs(conn, "Ali", lot, [numero], "MacBook Pro 13 2017")
+    atelier.mettre_a_jour_mac(conn, "Ali", services.mac_par_code(conn, crees[0]), {"reference": "A1708"})
     conn.commit()
     return services.mac_par_code(conn, crees[0])
 
@@ -24,7 +26,7 @@ def test_identifiants_au_format_du_schema(conn):
     mac = preparer_mac(conn)
     assert mac["lot_code"] == "LOT-001"
     assert mac["code"] == "MAC-001"
-    codes = services.demonter(conn, "Ali", mac, [{"categorie_id": cat(conn, "ECR")["id"]}])
+    codes = outils.demonter(conn, "Ali", mac, [{"categorie_id": cat(conn, "ECR")["id"]}])
     assert codes == ["P-000001"]
     assert services.creer_bac(conn, "Ali", cat(conn, "ECR")["id"], "Étagère A2") == "BAC-ECR-01"
     assert services.creer_bac(conn, "Ali", cat(conn, "ECR")["id"]) == "BAC-ECR-02"
@@ -34,7 +36,7 @@ def test_identifiants_au_format_du_schema(conn):
 def test_tracabilite_ecran_jusqu_au_lot(conn):
     mac = preparer_mac(conn)
     ecran, batterie = cat(conn, "ECR"), cat(conn, "BAT")
-    services.enregistrer_diagnostic(conn, "Ali", mac, {
+    outils.diagnostiquer(conn, "Ali", mac, {
         ecran["id"]: ("ok", None),
         batterie["id"]: ("defectueux", "ne charge plus"),
     })
@@ -42,7 +44,7 @@ def test_tracabilite_ecran_jusqu_au_lot(conn):
     assert mac["statut"] == "diagnostique"
     assert mac["diagnostic"] == "defectueux"
 
-    codes = services.demonter(conn, "Sam", mac, [
+    codes = outils.demonter(conn, "Sam", mac, [
         {"categorie_id": ecran["id"]},
         {"categorie_id": batterie["id"], "dommage": True, "dommage_note": "gonflée"},
     ])
@@ -56,7 +58,9 @@ def test_tracabilite_ecran_jusqu_au_lot(conn):
     assert piece["lot_code"] == "LOT-001"
     assert piece["emplacement"] == "Étagère A2"
     trace = services.trace_piece(piece)
-    assert [m["code"] for m in trace] == ["LOT-001", "MAC-001", codes[0], bac]
+    produit = piece["produit_code"]
+    assert produit and produit.startswith("PR-")                 # regroupée dans un produit commercial
+    assert [m["code"] for m in trace] == ["LOT-001", "MAC-001", codes[0], produit, bac]
 
     autre = services.piece_par_code(conn, codes[1])
     assert autre["test_avant_demontage"] == "defectueux"
@@ -67,7 +71,7 @@ def test_tracabilite_ecran_jusqu_au_lot(conn):
 def test_deplacer_un_bac_deplace_ses_pieces(conn):
     mac = preparer_mac(conn)
     ram = cat(conn, "RAM")
-    codes = services.demonter(conn, "Ali", mac, [{"categorie_id": ram["id"], "quantite": 2}])
+    codes = outils.demonter(conn, "Ali", mac, [{"categorie_id": ram["id"], "quantite": 2}])
     assert len(codes) == 2  # une étiquette par barrette
     bac = services.creer_bac(conn, "Ali", ram["id"], "Étagère A2")
     for c in codes:
@@ -79,7 +83,7 @@ def test_deplacer_un_bac_deplace_ses_pieces(conn):
 
 def test_bac_refuse_une_autre_categorie(conn):
     mac = preparer_mac(conn)
-    codes = services.demonter(conn, "Ali", mac, [{"categorie_id": cat(conn, "SSD")["id"]}])
+    codes = outils.demonter(conn, "Ali", mac, [{"categorie_id": cat(conn, "SSD")["id"]}])
     bac_ecran = services.creer_bac(conn, "Ali", cat(conn, "ECR")["id"])
     with pytest.raises(ErreurMetier, match="réservé"):
         services.ranger(conn, "Ali", codes[0], bac_ecran)
@@ -90,7 +94,7 @@ def test_bac_refuse_une_autre_categorie(conn):
 
 def test_sortie_et_remise_en_stock(conn):
     mac = preparer_mac(conn)
-    code = services.demonter(conn, "Ali", mac, [{"categorie_id": cat(conn, "CLA")["id"]}])[0]
+    code = outils.demonter(conn, "Ali", mac, [{"categorie_id": cat(conn, "CLA")["id"]}])[0]
     bac = services.creer_bac(conn, "Ali", cat(conn, "CLA")["id"])
     services.ranger(conn, "Ali", code, bac)
     services.sortir_piece(conn, "Ali", code, "vendue", "commande 123")
@@ -106,7 +110,7 @@ def test_sortie_et_remise_en_stock(conn):
 
 def test_resolution_des_scans(conn):
     mac = preparer_mac(conn, "C02XK1ABJG5H")
-    code = services.demonter(conn, "Ali", mac, [{"categorie_id": cat(conn, "ECR")["id"]}])[0]
+    code = outils.demonter(conn, "Ali", mac, [{"categorie_id": cat(conn, "ECR")["id"]}])[0]
     conn.commit()
     assert services.resoudre(conn, " p-000001 ") == {"type": "piece", "code": "P-000001"}
     assert services.resoudre(conn, "C02XK1ABJG5H")["code"] == mac["code"]
@@ -129,7 +133,7 @@ def test_numeros_de_serie_colles_depuis_excel(conn):
 
 def test_historique_garde_qui_a_fait_quoi(conn):
     mac = preparer_mac(conn)
-    services.demonter(conn, "Karim", mac, [{"categorie_id": cat(conn, "ECR")["id"]}])
+    outils.demonter(conn, "Karim", mac, [{"categorie_id": cat(conn, "ECR")["id"]}])
     lignes = services.historique(conn, "P-000001")
     assert lignes[0]["operateur"] == "Karim"
     assert "MAC-001" in lignes[0]["details"]
@@ -139,21 +143,32 @@ def test_historique_garde_qui_a_fait_quoi(conn):
 # Par l'interface web
 # --------------------------------------------------------------------------
 
+def recevoir(client, texte="C02XK0AAJ1WK A1466\nC02XK0BBJ1WK A1466", fournisseur="Recycleur Nord", **autres):
+    """Réception d'une palette par la page (liste collée), puis validation de l'import."""
+    r = client.post("/reception", data={"fournisseur": fournisseur, "date_reception": "2026-12-15", "texte": texte, **autres},
+                    content_type="multipart/form-data")
+    assert r.status_code == 302 and "/reception/import/" in r.headers["Location"], r.get_data(as_text=True)[:500]
+    r = client.post(r.headers["Location"], data={"action": "valider"})
+    assert r.status_code == 302 and "/lots/LOT-" in r.headers["Location"]
+    return r
+
+
+def points(conn):
+    return {p["code"]: p["id"] for p in conn.execute("SELECT id, code FROM points_diagnostic")}
+
+
 def test_parcours_complet_par_les_pages(client, conn):
-    r = client.post("/lots", data={
-        "fournisseur": "Recycleur Nord", "date_reception": "2026-12-15", "quantite": "2",
-        "numeros_serie": "C02AAA111\nC02BBB222", "modele": "MacBook Air 2017",
-        "documents": (io.BytesIO(b"liste"), "liste fournisseur.pdf"),
-    }, content_type="multipart/form-data")
-    assert r.status_code == 302 and r.headers["Location"].endswith("/lots/LOT-001")
+    recevoir(client, documents=(io.BytesIO(b"liste"), "liste fournisseur.pdf"))
     page = client.get("/lots/LOT-001").get_data(as_text=True)
     assert "MAC-001" in page and "MAC-002" in page and "liste fournisseur.pdf" in page
 
-    ecran = cat(conn, "ECR")["id"]
-    r = client.post("/macs/MAC-001/diagnostic", data={f"test_{ecran}": "ok", "suite": "suivant"})
+    pt = points(conn)
+    r = client.post("/macs/MAC-001/diagnostic", data={f"etat_{pt['ECRAN']}": "ok", "suite": "suivant"})
     assert r.headers["Location"].endswith("/macs/MAC-002/diagnostic")
 
-    r = client.post("/macs/MAC-001/demontage", data={f"garder_{ecran}": "1", f"quantite_{ecran}": "1"})
+    ecran = cat(conn, "ECR")["id"]
+    r = client.post("/macs/MAC-001/demontage", data={f"decision_{ecran}": "vente", f"quantite_{ecran}": "1",
+                                                      f"grade_{ecran}": "A", "suite": "fiche"})
     assert r.status_code == 302
     page = client.get("/macs/MAC-001").get_data(as_text=True)
     assert "P-000001" in page
@@ -164,22 +179,27 @@ def test_parcours_complet_par_les_pages(client, conn):
     assert "LOT-001" in page and "MAC-001" in page and "BAC-ECR-01" in page and "Étagère A2" in page
 
     assert client.get("/aller?code=P-000001").headers["Location"].endswith("/pieces/P-000001")
-    assert client.get("/aller?code=C02AAA111").headers["Location"].endswith("/macs/MAC-001")
-    for url in ["/", "/lots", "/diagnostic", "/demontage", "/pieces", "/pieces?etat=a_ranger", "/bacs",
-                "/bacs/BAC-ECR-01", "/scan", "/historique", "/parametres", "/recherche?q=MAC",
-                "/etiquettes/apercu?codes=P-000001,BAC-ECR-01,MAC-001,LOT-001", "/etiquettes/apercu?test=1"]:
+    assert client.get("/aller?code=C02XK0AAJ1WK").headers["Location"].endswith("/macs/MAC-001")
+    assert client.get("/aller?code=PR-00001").headers["Location"].endswith("/produits/PR-00001")
+    for url in ["/", "/reception", "/lots", "/macs", "/diagnostic", "/demontage", "/produits", "/produits/PR-00001",
+                "/produits/PR-00001/ebay", "/pieces", "/pieces?etat=a_ranger", "/bacs", "/bacs/BAC-ECR-01", "/scan",
+                "/historique", "/parametres", "/parametres/donnees", "/impressions", "/apple", "/ebay", "/ebay/revue",
+                "/ventes", "/recherche?q=MAC", "/etiquettes/apercu?codes=P-000001,BAC-ECR-01,MAC-001,LOT-001",
+                "/etiquettes/apercu?test=1", "/etiquettes/image/P-000001.png"]:
         assert client.get(url).status_code == 200, url
     assert client.get("/pieces/P-999999").status_code == 404
 
 
 def test_api_du_telephone(client, conn):
-    client.post("/lots", data={"fournisseur": "F", "numeros_serie": "SN1"})
+    recevoir(client, "C02XK0AAJ1WK A1466")
     ssd = cat(conn, "SSD")["id"]
-    client.post("/macs/MAC-001/demontage", data={f"garder_{ssd}": "1", f"quantite_{ssd}": "2"})
+    client.post("/macs/MAC-001/demontage", data={f"decision_{ssd}": "vente", f"quantite_{ssd}": "2"})
     client.post("/bacs", data={"categorie_id": str(ssd), "emplacement": "Étagère A1"})
 
     r = client.post("/api/scan", json={"code": "P-000001", "mode": "rechercher"}).get_json()
-    assert r["ok"] and r["carte"]["type"] == "piece" and len(r["carte"]["trace"]) == 4
+    assert r["ok"] and r["carte"]["type"] == "piece"
+    assert [e["titre"] for e in r["carte"]["trace"]][:4] == ["PALETTE", "MACBOOK", "PIÈCE PHYSIQUE", "PRODUIT COMMERCIAL"]
+    assert r["carte"]["emplacement"]["bac"] is None
 
     r = client.post("/api/scan", json={"code": "P-000001", "mode": "ranger"}).get_json()
     assert not r["ok"] and "BAC" in r["message"]
@@ -187,10 +207,11 @@ def test_api_du_telephone(client, conn):
     assert r["ok"] and r["action"] == "bac_actif"
     r = client.post("/api/scan", json={"code": "P-000001", "mode": "ranger", "bac": "BAC-SSD-01"}).get_json()
     assert r["ok"] and r["action"] == "rangee"
+    assert r["carte"]["emplacement"]["bac"] == "BAC-SSD-01" and r["carte"]["emplacement"]["lieu"] == "Étagère A1"
 
     r = client.post("/api/scan", json={"code": "P-000001", "mode": "deplacer"}).get_json()
     assert not r["ok"]
-    r = client.post("/api/bac/deplacer", json={"bac": "BAC-SSD-01", "emplacement": "Étagère Z9"}).get_json()
+    r = client.post("/api/bac/deplacer", json={"bac": "BAC-SSD-01", "emplacement": "Étagère Z9", "zone": "Réserve"}).get_json()
     assert r["ok"]
     assert services.piece_par_code(conn, "P-000001")["emplacement"] == "Étagère Z9"
 
@@ -202,17 +223,21 @@ def test_api_du_telephone(client, conn):
     r = client.post("/api/scan", json={"code": "INCONNU", "mode": "rechercher"})
     assert r.status_code == 404 and not r.get_json()["ok"]
 
-    r = client.post("/api/imprimer", json={"codes": ["P-000001"]}).get_json()
-    assert r["ok"] and "/etiquettes/apercu" in r["url"]
+    # Réimpression du QR depuis le téléphone : mise en file d'impression, sans doublon
+    r = client.post("/api/piece/action", json={"code": "P-000001", "action": "reimprimer"}).get_json()
+    assert r["ok"]
+    assert conn.execute("SELECT COUNT(*) FROM impressions WHERE code = 'P-000001' AND statut = 'en_attente'").fetchone()[0] == 1
 
     hist = services.historique(conn, "P-000001")
     assert any(h["operateur"] == "Test" for h in hist)
 
 
 def test_impression_zebra_reseau(client, conn):
-    """Le ZPL part bien vers l'imprimante réseau (fausse imprimante locale)."""
+    """Le ZPL part bien vers l'imprimante réseau (fausse imprimante locale), via la file d'impression."""
     import socket
     import threading
+
+    from stock import impression
 
     serveur = socket.socket()
     serveur.bind(("127.0.0.1", 0))
@@ -236,11 +261,14 @@ def test_impression_zebra_reseau(client, conn):
         "imprimante_mode": "zebra_reseau", "imprimante_ip": "127.0.0.1",
         "imprimante_port": str(serveur.getsockname()[1]),
     })
-    client.post("/lots", data={"fournisseur": "F"})
+    recevoir(client, "C02XK0AAJ1WK A1466")
     r = client.post("/etiquettes/imprimer", data={"codes": "LOT-001", "retour": "/lots/LOT-001"})
     assert r.headers["Location"].endswith("/lots/LOT-001")
+    bilan = impression.traiter_file(conn)
+    conn.commit()
     t.join(5)
     serveur.close()
+    assert bilan["erreurs"] == 0
     zpl = recu[0].decode("utf-8")
     assert zpl.startswith("^XA") and "LOT-001" in zpl and zpl.strip().endswith("^XZ")
 
@@ -255,24 +283,23 @@ def test_retour_ne_sort_pas_du_logiciel(client):
 def test_sauvegarde_zip(client):
     import zipfile
 
-    client.post("/lots", data={"fournisseur": "F", "documents": (io.BytesIO(b"x"), "doc.txt")},
-                content_type="multipart/form-data")
+    recevoir(client, "C02XK0AAJ1WK A1466", documents=(io.BytesIO(b"x"), "doc.txt"))
     r = client.get("/sauvegarde")
     noms = zipfile.ZipFile(io.BytesIO(r.data)).namelist()
     assert "stock.db" in noms and any(n.startswith("documents/") for n in noms)
 
 
 def test_envoi_depuis_un_autre_site_refuse(client):
-    r = client.post("/lots", data={"fournisseur": "Pirate"}, headers={"Origin": "https://exemple.com"})
+    r = client.post("/reception", data={"fournisseur": "Pirate"}, headers={"Origin": "https://exemple.com"})
     assert r.status_code == 403
-    r = client.post("/lots", data={"fournisseur": "OK"}, headers={"Origin": "http://localhost"})
+    r = client.post("/reception", data={"fournisseur": "OK"}, headers={"Origin": "http://localhost"})
     assert r.status_code == 302
 
 
 def test_saisies_non_numeriques(client, conn):
-    r = client.post("/lots", data={"fournisseur": "F", "quantite": "beaucoup"})
-    assert r.status_code == 200 and "nombre" in r.get_data(as_text=True)
-    client.post("/lots", data={"fournisseur": "F", "numeros_serie": "SN1"})
+    r = client.post("/reception", data={"fournisseur": "F", "quantite": "beaucoup"}, follow_redirects=True)
+    assert "nombre" in r.get_data(as_text=True)
+    recevoir(client, "C02XK0AAJ1WK A1466")
     ecran = cat(conn, "ECR")["id"]
-    r = client.post("/macs/MAC-001/demontage", data={f"garder_{ecran}": "1", f"quantite_{ecran}": "x"})
+    r = client.post("/macs/MAC-001/demontage", data={f"decision_{ecran}": "vente", f"quantite_{ecran}": "x"})
     assert r.status_code == 200 and "quantité" in r.get_data(as_text=True)

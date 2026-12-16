@@ -52,7 +52,7 @@
       <select name="gabarit" style="width:auto">{% for g in gabarits %}<option value="{{ g.id }}">{{ g.nom }}{{ ' (' ~ g.reference ~ ')' if g.reference }}</option>{% endfor %}</select>
       <button type="submit" class="secondaire petit" formaction="{{ url_for('stock.demontage_masse') }}" formmethod="get">{{ icone('couches') }}Démonter avec ce gabarit</button>
       {% else %}
-      <span class="tres-doux petit">Démontez un premier Mac puis « Appliquer à d'autres Mac » pour démonter en masse.</span>
+      <span class="tres-doux petit">Démontez un premier Mac puis « Valider et appliquer à d'autres Mac » pour démonter en masse.</span>
       {% endif %}
     </div>
   </form>
