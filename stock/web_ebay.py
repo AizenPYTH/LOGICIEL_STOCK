@@ -387,6 +387,22 @@ def ebay_revue():
         retour = url_for("stock.ebay_revue", codes=request.args.get("codes", ""))
         if erreur:
             return redirect(retour)
+        if action == "groupe":
+            choix = f.get("groupe_action", "")
+            params = {k[len("g_"):]: v for k, v in f.items() if k.startswith("g_")}
+            if not coches:
+                flash("Cochez les annonces à modifier.", "erreur")
+            elif choix not in produits_ebay.ACTIONS_GROUPEES:
+                flash("Choisissez la modification à appliquer.", "erreur")
+            else:
+                resultat, _ = ecrire(lambda cx: produits_ebay.modifier_en_groupe(cx, operateur(), coches, choix, params))
+                if resultat:
+                    flash(f"{produits_ebay.ACTIONS_GROUPEES[choix]} : {len(resultat['faits'])} annonce(s) modifiée(s)"
+                          + (f", {len(resultat['refus'])} refusée(s)." if resultat["refus"] else "."),
+                          "ok" if resultat["faits"] else "attention")
+                    for message in resultat["refus"][:8]:
+                        flash(message, "erreur")
+            return redirect(retour + ("&" if "?" in retour else "?") + "coches=" + ",".join(coches))
         if action == "supprimer":
             def supprimer(cx):
                 n = 0
@@ -423,12 +439,25 @@ def ebay_revue():
         a = produits_ebay.brouillon(c, pr)
         liste, provenance = photos_mod.pour_produit(c, pr)
         revue.append({"pr": pr, "a": a, "photo": liste[0]["id"] if liste else None, "nb_photos": len(liste),
-                      "provenance": provenance, "problemes": produits_ebay.problemes(a, pr, len(liste))})
+                      "provenance": provenance})
+    produits_ebay.controle(c, revue)
+    # Groupes pour cocher d'un clic : type de pièce, référence du Mac, grade, prêtes / à corriger.
+    groupes: dict = {}
+    for x in revue:
+        pr = x["pr"]
+        for cle, nom in ((f"type-{pr['categorie_code']}", pr["categorie"]), (f"ref-{pr['reference'] or 'aucune'}",
+                         pr["reference"] or "sans référence"), (f"grade-{pr['grade'] or 'aucun'}", f"Grade {pr['grade'] or '?'}")):
+            g = groupes.setdefault(cle, {"cle": cle, "nom": nom, "n": 0, "famille": cle.split("-")[0]})
+            g["n"] += 1
     r = compte.reglages(c)
     publication = produits_ebay.etat_publication()
+    coches = set(x for x in request.args.get("coches", "").split(",") if x)
     return render_template("ebay_revue.html", revue=revue, filtre=filtre, ETATS=compte.ETATS, etat_ebay=compte.etat(c),
                            manque=annonces.reglages_manquants(r), publication=publication,
-                           env=r["ebay_environnement"], url_annonce=annonces.url_annonce)
+                           env=r["ebay_environnement"], url_annonce=annonces.url_annonce,
+                           groupes=sorted(groupes.values(), key=lambda g: (g["famille"], -g["n"])), coches=coches,
+                           actions=produits_ebay.ACTIONS_GROUPEES,
+                           pretes=sum(1 for x in revue if not x["problemes"]))
 
 
 @bp.route("/api/ebay/publication")

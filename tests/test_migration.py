@@ -100,3 +100,18 @@ def test_migration_sans_perte(ancienne):
     # Redémarrer ne refait pas la migration ni une nouvelle copie.
     create_app(ancienne, port=8765)
     assert len([x for x in sauvegardes.lister(ancienne) if x["type"] == "avant-maj"]) == 1
+
+
+def test_v3_pied_de_description(conn):
+    """1.0 → 1.1 : l'ancien pied livré (« Pièce d'origine » pour tout) est corrigé, un texte personnalisé est gardé."""
+    ancien = "Pièce d'origine démontée dans notre atelier, contrôlée et emballée avec soin. Expédition rapide et suivie."
+    conn.execute("INSERT OR REPLACE INTO parametres (cle, valeur) VALUES ('ebay_pied_description', ?)", (ancien,))
+    conn.commit()
+    migrations._v3(conn)
+    assert conn.execute("SELECT valeur FROM parametres WHERE cle = 'ebay_pied_description'").fetchone()[0] \
+        .startswith("Pièce démontée dans notre atelier")
+    perso = "Pièce d'origine Apple, testée par nos soins."
+    conn.execute("UPDATE parametres SET valeur = ? WHERE cle = 'ebay_pied_description'", (perso,))
+    conn.commit()
+    migrations._v3(conn)  # rejouer la migration ne change rien
+    assert conn.execute("SELECT valeur FROM parametres WHERE cle = 'ebay_pied_description'").fetchone()[0] == perso

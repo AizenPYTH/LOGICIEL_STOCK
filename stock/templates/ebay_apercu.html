@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete, grade, origine with context %}
+{% block titre %}Aperçu {{ pr.code }}{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.ebay_revue') }}">Atelier d'annonces</a><span class="sep">/</span><strong>Aperçu {{ pr.code }}</strong>{% endblock %}
+{% block contenu %}
+{% call tete("Aperçu de l'annonce", "Ce que l'acheteur verra sur eBay. Rien n'est envoyé depuis cette page.", surtitre=pr.code) %}
+  <a class="bouton secondaire" href="{{ url_for('stock.ebay_revue') }}">{{ icone('retour') }}Atelier</a>
+  <a class="bouton primaire" href="{{ url_for('stock.produit_ebay', code=pr.code) }}">Modifier l'annonce</a>
+{% endcall %}
+{% if controle.problemes or controle.avertissements %}
+<div class="encart {{ 'danger' if controle.problemes else 'attention' }}" style="margin-bottom:16px">{{ icone('alerte') }}<div>
+  {% if controle.problemes %}<strong>Pas encore publiable :</strong> {{ controle.problemes|join(' · ') }}.{% endif %}
+  {% if controle.avertissements %}<div>À vérifier : {{ controle.avertissements|join(' · ') }}.</div>{% endif %}</div></div>
+{% else %}
+<div class="encart info" style="margin-bottom:16px">{{ icone('coche') }}<div>Contrôle avant publication : rien ne manque.</div></div>
+{% endif %}
+<section class="carte apercu-ebay">
+  <div class="apercu-haut">
+    <div class="apercu-galerie">
+      {% if photos %}
+        <img class="apercu-principale" src="{{ url_for('stock.photo', photo_id=photos[0].id) }}" alt="Photo principale">
+        <div class="apercu-miniatures">{% for ph in photos[:12] %}<img src="{{ url_for('stock.photo', photo_id=ph.id) }}" alt="" loading="lazy">{% endfor %}</div>
+        <p class="petit doux">{{ photos|length }} photo{{ 's' if photos|length > 1 }} — {{ provenance }}</p>
+      {% else %}
+        <div class="apercu-sans-photo">{{ icone('image') }}<span>Aucune photo : la publication est bloquée</span></div>
+      {% endif %}
+    </div>
+    <div class="apercu-infos">
+      <h1 class="apercu-titre-annonce">{{ a.titre or 'Sans titre' }}</h1>
+      <div class="apercu-etat"><span class="doux">État :</span> <strong>{{ etat_texte }}</strong></div>
+      <div class="apercu-prix">{{ (a.prix|euros) if a.prix else 'Prix à saisir' }}</div>
+      <div class="apercu-ligne"><span class="doux">Quantité :</span> {{ controle.quantite_publiee }} disponible{{ 's' if controle.quantite_publiee > 1 }}{% if controle.quantite_publiee != pr.disponibles %} <span class="tres-doux">({{ pr.disponibles }} en stock)</span>{% endif %}</div>
+      <div class="apercu-ligne"><span class="doux">Catégorie :</span> <span class="mono">{{ a.categorie_id or '—' }}</span> {{ a.categorie_nom or '' }}</div>
+      <div class="apercu-ligne"><span class="doux">Référence vendeur (SKU) :</span> <span class="mono">{{ pr.code }}</span></div>
+      <div class="apercu-ligne">{{ grade(pr.grade) }} {{ origine(pr.origine) }}</div>
+    </div>
+  </div>
+  {% if caracteristiques %}
+  <div class="apercu-section"><h2>Caractéristiques de l'objet</h2>
+    <dl class="apercu-specs">{% for nom, val in caracteristiques %}<div><dt>{{ nom }}</dt><dd>{{ val|join(', ') if val is not string else val }}</dd></div>{% endfor %}</dl>
+    <p class="petit doux">Les caractéristiques obligatoires manquantes sont complétées à la publication avec les données enregistrées, sinon l'annonce est refusée avec le nom du champ.</p>
+  </div>
+  {% endif %}
+  <div class="apercu-section"><h2>Description</h2>
+    <iframe class="apercu-description grande" sandbox srcdoc="{{ a.description }}" title="Description de l'annonce"></iframe>
+  </div>
+</section>
+{% endblock %}

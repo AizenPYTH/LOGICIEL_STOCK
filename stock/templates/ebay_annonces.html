@@ -10,7 +10,7 @@
     <button type="submit" class="secondaire" {{ 'disabled' if synchro.en_cours }}>{{ icone('actualiser') }}{{ 'Synchronisation…' if synchro.en_cours else 'Synchroniser avec eBay' }}</button>
   </form>
   {% else %}<a class="bouton primaire" href="{{ url_for('stock.parametres_ebay') }}">{{ icone('lien') }}Connecter eBay</a>{% endif %}
-  <a class="bouton {{ 'primaire' if comptes.brouillons or comptes.erreurs else 'secondaire' }}" href="{{ url_for('stock.ebay_revue') }}">{{ icone('liste') }}Relire et publier{% if comptes.brouillons + comptes.erreurs %} ({{ comptes.brouillons + comptes.erreurs }}){% endif %}</a>
+  <a class="bouton {{ 'primaire' if comptes.brouillons or comptes.erreurs else 'secondaire' }}" href="{{ url_for('stock.ebay_revue') }}">{{ icone('liste') }}Atelier d'annonces{% if comptes.brouillons + comptes.erreurs %} ({{ comptes.brouillons + comptes.erreurs }}){% endif %}</a>
 {% endcall %}
 
 {% if not etat_ebay.connecte %}

@@ -22,6 +22,64 @@
     });
   });
 
+  // Atelier d'annonces : cocher un groupe d'un clic (prêtes, toutes, aucune, un type, une référence, un grade).
+  // Un groupe déjà entièrement coché se décoche au second clic. Les lignes masquées par le filtre restent intactes.
+  var atelier = document.getElementById('atelier-annonces');
+  if (atelier) {
+    var cases = function () { return Array.prototype.slice.call(atelier.querySelectorAll('input[type=checkbox][name=publier]')); };
+    var compteur = atelier.querySelector('[data-compte-coches]');
+    var compter = function () {
+      if (!compteur) { return; }
+      var n = cases().filter(function (c) { return c.checked; }).length;
+      compteur.textContent = n ? n + ' cochée' + (n > 1 ? 's' : '') : 'aucune cochée';
+    };
+    atelier.querySelectorAll('[data-cocher-groupe]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var g = b.getAttribute('data-cocher-groupe');
+        var visibles = cases().filter(function (c) { return c.closest('tr').style.display !== 'none'; });
+        if (g === 'toutes' || g === 'aucune') {
+          visibles.forEach(function (c) { c.checked = g === 'toutes'; });
+        } else {
+          var dans = visibles.filter(function (c) {
+            return (' ' + (c.closest('tr').getAttribute('data-groupes') || '') + ' ').indexOf(' ' + g + ' ') >= 0;
+          });
+          var tous = dans.length && dans.every(function (c) { return c.checked; });
+          if (g === 'pretes') { visibles.forEach(function (c) { c.checked = false; }); }
+          dans.forEach(function (c) { c.checked = !tous; });
+        }
+        atelier.querySelectorAll('[data-cocher-groupe]').forEach(function (x) { x.classList.toggle('actif', x === b && g !== 'aucune'); });
+        compter();
+      });
+    });
+    atelier.addEventListener('change', function (e) { if (e.target.name === 'publier' || e.target.hasAttribute('data-tout-cocher')) { compter(); } });
+    compter();
+  }
+
+  // Modification groupée : n'afficher que les réglages de la modification choisie.
+  document.querySelectorAll('[data-choix-groupe]').forEach(function (choix) {
+    var zone = choix.closest('.panneau-groupe') || document;
+    var montrer = function () {
+      zone.querySelectorAll('.parametres-groupe').forEach(function (p) {
+        p.hidden = p.getAttribute('data-pour') !== choix.value;
+      });
+    };
+    choix.addEventListener('change', montrer);
+    montrer();
+  });
+
+  // Fiche commerciale : insérer un champ {…} à l'endroit du curseur de la description.
+  document.querySelectorAll('[data-inserer]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var zone = document.querySelector('.editeur-fiche');
+      if (!zone) { return; }
+      var t = b.getAttribute('data-inserer');
+      var debut = zone.selectionStart || 0, fin = zone.selectionEnd || 0;
+      zone.value = zone.value.slice(0, debut) + t + zone.value.slice(fin);
+      zone.focus();
+      zone.selectionStart = zone.selectionEnd = debut + t.length;
+    });
+  });
+
   // Nom des fichiers choisis dans une zone de dépôt.
   document.querySelectorAll('input[type=file][data-nom-fichiers]').forEach(function (champ) {
     champ.addEventListener('change', function () {

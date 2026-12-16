@@ -42,7 +42,7 @@ REGLAGES_PAR_DEFAUT = {
     "ebay_etat_ok": "USED_EXCELLENT",
     "ebay_etat_defectueux": "FOR_PARTS_OR_NOT_WORKING",
     "ebay_etat_non_teste": "FOR_PARTS_OR_NOT_WORKING",
-    "ebay_pied_description": "Pièce d'origine démontée dans notre atelier, contrôlée et emballée avec soin. "
+    "ebay_pied_description": "Pièce démontée dans notre atelier, contrôlée et emballée avec soin. "
                              "Expédition rapide et suivie.",
     "ebay_repris_le": "",               # réglages repris d'EBAY MANAGER le…
     "ebay_synchro_annonces_le": "",     # dernière relecture complète des annonces (horodatage)

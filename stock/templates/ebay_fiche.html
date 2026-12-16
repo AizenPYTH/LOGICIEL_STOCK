@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete, vide with context %}
+{% block titre %}Fiche « {{ categorie.nom }} »{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.ebay_revue') }}">Atelier d'annonces</a><span class="sep">/</span><a href="{{ url_for('stock.ebay_fiches') }}">Fiches commerciales</a><span class="sep">/</span><strong>{{ categorie.nom }}</strong>{% endblock %}
+{% block contenu %}
+{% call tete("Fiche « " ~ categorie.nom ~ " »", "Titre et description des annonces de ce type de pièce. L'aperçu à droite montre le résultat sur un vrai produit, avec les lignes laissées de côté faute d'information.", surtitre="Fiche commerciale") %}
+  {% if actuelle.personnalisee %}<form method="post" class="en-ligne" data-confirmer="Remettre la fiche livrée pour « {{ categorie.nom }} » ?" data-confirmer-detail="Votre version sera remplacée. Les annonces déjà préparées ne changent pas." data-confirmer-bouton="Remettre d'origine"><button type="submit" name="action" value="reinitialiser" class="discret">{{ icone('actualiser') }}Fiche livrée</button></form>{% endif %}
+{% endcall %}
+<form method="post">
+<input type="hidden" name="exemple" value="{{ choisi.code if choisi else '' }}">
+<div class="grille g2" style="align-items:start">
+  <section class="carte">
+    <div class="carte-tete"><h2>{{ icone('document') }}Modèle</h2>{% if actuelle.personnalisee %}<span class="badge info">personnalisée</span>{% else %}<span class="badge gris">fiche livrée</span>{% endif %}</div>
+    <div class="carte-corps formulaire">
+      <label class="champ"><span>Titre</span><input type="text" name="titre" value="{{ titre }}" class="mono"></label>
+      <label class="champ"><span>Description</span><textarea name="description" rows="18" class="mono editeur-fiche">{{ description }}</textarea></label>
+      {% if inconnus %}<div class="encart danger">{{ icone('alerte') }}<div>Champ(s) inconnu(s) : {% for x in inconnus %}<code>{{ '{' ~ x ~ '}' }}</code> {% endfor %}</div></div>{% endif %}
+      <p class="aide">« # » titre · « ## » intertitre · « - » liste · ligne vide = paragraphe. <code>{caracteristiques}</code> seul sur sa ligne donne la liste des caractéristiques enregistrées.</p>
+    </div>
+    <div class="carte-pied" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+      <button type="submit" name="action" value="apercu" class="secondaire">{{ icone('recherche') }}Voir l'aperçu</button>
+      <button type="submit" name="action" value="enregistrer" class="primaire">{{ icone('valider') }}Enregistrer la fiche</button>
+      {% if brouillons %}<button type="submit" name="action" value="appliquer" class="secondaire" data-confirmer="Mettre à jour les {{ brouillons }} brouillon(s) « {{ categorie.nom }} » avec cette fiche ?" data-confirmer-detail="Titres et descriptions des annonces préparées (non publiées) seront refaits. Les prix ne changent pas." data-confirmer-bouton="Mettre à jour">{{ icone('couches') }}{{ 'Appliquer au brouillon' if brouillons == 1 else 'Appliquer aux ' ~ brouillons ~ ' brouillons' }}</button>{% endif %}
+    </div>
+  </section>
+
+  <div class="pile">
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('recherche') }}Aperçu</h2>
+        {% if exemples %}<select name="exemple_choisi" onchange="this.form.exemple.value=this.value; this.form.querySelector('[value=apercu]').click()" aria-label="Produit d'exemple" style="max-width:260px">
+          {% for x in exemples %}<option value="{{ x.code }}" {{ 'selected' if choisi and x.code == choisi.code }}>{{ x.code }} — {{ x.libelle|truncate(50) }}</option>{% endfor %}
+        </select>{% endif %}</div>
+      {% if apercu %}
+      <div class="carte-corps">
+        <div class="apercu-titre">{{ apercu.titre }} <span class="tres-doux petit">({{ apercu.titre|length }}/80)</span></div>
+        {% if apercu.absents %}<p class="petit doux">Inconnu pour ce produit, retiré du titre : {{ apercu.absents|join(', ') }}</p>{% endif %}
+        <iframe class="apercu-description" sandbox srcdoc="{{ apercu.description }}" title="Description"></iframe>
+        {% if apercu.retirees %}
+        <details class="petit"><summary class="doux">{{ apercu.retirees|length }} ligne{{ 's' if apercu.retirees|length > 1 }} laissée{{ 's' if apercu.retirees|length > 1 }} de côté (information inconnue pour ce produit)</summary>
+          <ul class="liste-retirees">{% for l in apercu.retirees %}<li><code>{{ l }}</code></li>{% endfor %}</ul></details>
+        {% endif %}
+      </div>
+      {% else %}
+      <div class="carte-corps">{{ vide("Aucun produit de ce type", "L'aperçu apparaîtra dès qu'un produit « " ~ categorie.nom ~ " » existera.", "boite") }}</div>
+      {% endif %}
+    </section>
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('liste') }}Champs disponibles</h2></div>
+      <div class="tableau-conteneur"><table class="tableau compact">
+        <tbody>{% for k, v in champs.items() %}<tr><td><button type="button" class="lien mono" data-inserer="{{ '{' ~ k ~ '}' }}" title="Insérer dans la description">{{ '{' ~ k ~ '}' }}</button></td><td class="petit">{{ v }}</td>
+          <td class="petit doux">{% if apercu %}{{ apercu.valeurs.get(k, '')|truncate(40) or '—' }}{% endif %}</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </section>
+  </div>
+</div>
+</form>
+{% endblock %}

@@ -1,9 +1,10 @@
 {% extends "base.html" %}
 {% from "macros.html" import badge, tete, vide, grade, origine with context %}
-{% block titre %}Relire et publier{% endblock %}
-{% block fil %}<a href="{{ url_for('stock.ebay_annonces') }}">Annonces eBay</a><span class="sep">/</span><strong>Relire et publier</strong>{% endblock %}
+{% block titre %}Atelier d'annonces{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.ebay_annonces') }}">Annonces eBay</a><span class="sep">/</span><strong>Atelier d'annonces</strong>{% endblock %}
 {% block contenu %}
-{% call tete("Relire et publier", "Toutes les annonces préparées sur une seule page : corrigez un titre ou un prix directement dans le tableau, cochez, publiez. Une erreur sur une annonce n'arrête pas les autres.", surtitre="Vente") %}
+{% call tete("Atelier d'annonces", "Toutes les annonces préparées : cochez un groupe, modifiez en une fois (prix, titres, fiche, catégorie, état, quantité), vérifiez l'aperçu, publiez. Rien n'est envoyé à eBay avant « Publier la sélection ».", surtitre="Vente") %}
+  <a class="bouton secondaire" href="{{ url_for('stock.ebay_fiches') }}">{{ icone('document') }}Fiches commerciales</a>
   <a class="bouton secondaire" href="{{ url_for('stock.ebay_annonces', onglet='a_vendre') }}">{{ icone('plus') }}Préparer d'autres produits</a>
 {% endcall %}
 
@@ -27,22 +28,83 @@
 </section>
 {% endif %}
 
-{% if manque %}<div class="encart attention">{{ icone('alerte') }}<div>Pour publier, il manque : {{ manque|join(', ') }}. <a href="{{ url_for('stock.parametres_ebay') }}">Paramètres → eBay</a>. Vous pouvez relire et enregistrer en attendant.</div></div>{% endif %}
+{% if manque %}<div class="encart attention" style="margin-bottom:16px">{{ icone('alerte') }}<div>Pour publier, il manque : {{ manque|join(', ') }}. <a href="{{ url_for('stock.parametres_ebay') }}">Paramètres → eBay</a>. Vous pouvez tout préparer en attendant.</div></div>{% endif %}
 
 {% if revue %}
-<form method="post" class="carte" action="{{ url_for('stock.ebay_revue', codes=filtre|join(',')) }}">
-  <div class="carte-tete"><h2>{{ icone('liste') }}{{ revue|length }} annonce{{ 's' if revue|length > 1 }} à relire</h2>
-    {% if filtre %}<a class="doux petit" href="{{ url_for('stock.ebay_revue') }}">Voir tous les brouillons</a>{% endif %}</div>
-  <div class="tableau-conteneur"><table class="tableau revue">
+<div class="grille g4" style="margin-bottom:16px">
+  <div class="carte kpi"><span class="kpi-titre">{{ icone('liste') }}Annonces préparées</span><span class="kpi-valeur">{{ revue|length }}</span><span class="kpi-sous">brouillons et erreurs</span></div>
+  <div class="carte kpi accent"><span class="kpi-titre">{{ icone('coche') }}Prêtes à publier</span><span class="kpi-valeur">{{ pretes }}</span><span class="kpi-sous">contrôle sans erreur</span></div>
+  <div class="carte kpi {{ 'attention' if revue|length - pretes }}"><span class="kpi-titre">{{ icone('alerte') }}À corriger</span><span class="kpi-valeur">{{ revue|length - pretes }}</span><span class="kpi-sous">voir la colonne « Contrôle »</span></div>
+  <div class="carte kpi"><span class="kpi-titre">{{ icone('boite') }}Pièces mises en vente</span><span class="kpi-valeur">{{ revue|sum(attribute='quantite_publiee') }}</span><span class="kpi-sous">quantité totale affichée</span></div>
+</div>
+
+<form method="post" class="carte" action="{{ url_for('stock.ebay_revue', codes=filtre|join(',')) }}" id="atelier-annonces">
+  <div class="carte-tete"><h2>{{ icone('liste') }}{{ revue|length }} annonce{{ 's' if revue|length > 1 }}</h2>
+    <input type="search" placeholder="Filtrer (titre, code, référence…)" data-filtre-tableau="#table-revue" style="width:260px" aria-label="Filtrer les annonces">
+    {% if filtre %}<a class="doux petit" href="{{ url_for('stock.ebay_revue') }}">Voir toutes les annonces préparées</a>{% endif %}</div>
+
+  <div class="selection-groupes">
+    <span class="petit doux">Cocher d'un clic :</span>
+    <button type="button" class="puce-filtre" data-cocher-groupe="pretes">Prêtes <span class="doux">&nbsp;{{ pretes }}</span></button>
+    <button type="button" class="puce-filtre" data-cocher-groupe="toutes">Toutes <span class="doux">&nbsp;{{ revue|length }}</span></button>
+    <button type="button" class="puce-filtre" data-cocher-groupe="aucune">Aucune</button>
+    <span class="sep-groupes"></span>
+    {% for g in groupes %}<button type="button" class="puce-filtre puce-{{ g.famille }}" data-cocher-groupe="{{ g.cle }}">{{ g.nom }} <span class="doux">&nbsp;{{ g.n }}</span></button>{% endfor %}
+    <span class="compte-coches petit doux" data-compte-coches></span>
+  </div>
+
+  <details class="panneau-groupe" {{ 'open' if coches }}>
+    <summary>{{ icone('couches') }}<strong>Modifier les annonces cochées</strong> <span class="doux petit">— prix, titres, fiche, catégorie, état, quantité affichée</span></summary>
+    <div class="panneau-groupe-corps">
+      <label class="champ"><span>Modification</span>
+        <select name="groupe_action" data-choix-groupe>
+          <option value="">choisir…</option>
+          {% for k, v in actions.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}
+        </select></label>
+      <div class="parametres-groupe" data-pour="prix">
+        <label class="champ"><span>Prix</span><select name="g_mode">
+          <option value="fixer">fixer à</option><option value="pourcent">augmenter / baisser de (%)</option>
+          <option value="arrondir_90">arrondir à ,90</option><option value="arrondir">arrondir à l'euro</option></select></label>
+        <label class="champ"><span>Valeur</span><input type="text" name="g_valeur" placeholder="49,90 ou 10 ou -5" inputmode="decimal" style="width:140px"></label>
+      </div>
+      <div class="parametres-groupe" data-pour="regenerer">
+        <label class="champ"><span>Régénérer</span><select name="g_quoi">
+          <option value="tout">titre et description</option><option value="titre">le titre</option><option value="description">la description</option></select></label>
+        <p class="aide">D'après la <a href="{{ url_for('stock.ebay_fiches') }}">fiche commerciale</a> de chaque type de pièce : uniquement les données enregistrées.</p>
+      </div>
+      <div class="parametres-groupe" data-pour="remplacer">
+        <label class="champ"><span>Chercher</span><input type="text" name="g_chercher" style="width:180px"></label>
+        <label class="champ"><span>Remplacer par</span><input type="text" name="g_remplacer" style="width:180px" placeholder="(vide = supprimer)"></label>
+      </div>
+      <div class="parametres-groupe" data-pour="ajouter">
+        <label class="champ"><span>Texte</span><input type="text" name="g_texte" style="width:200px" placeholder="Ex. : Testé"></label>
+        <label class="champ"><span>Où</span><select name="g_position"><option value="fin">à la fin</option><option value="debut">au début</option></select></label>
+      </div>
+      <div class="parametres-groupe" data-pour="categorie">
+        <label class="champ"><span>N° de catégorie eBay</span><input type="text" name="g_categorie_id" inputmode="numeric" class="mono" style="width:140px"></label>
+      </div>
+      <div class="parametres-groupe" data-pour="etat">
+        <label class="champ"><span>État</span><select name="g_etat">{% for enum, _id, lib in ETATS %}<option value="{{ enum }}">{{ lib }}</option>{% endfor %}</select></label>
+      </div>
+      <div class="parametres-groupe" data-pour="quantite_max">
+        <label class="champ"><span>Afficher au plus</span><input type="text" name="g_quantite_max" inputmode="numeric" style="width:110px" placeholder="vide = toutes"></label>
+        <p class="aide">Les autres pièces restent en stock et prennent le relais après une vente.</p>
+      </div>
+      <button type="submit" name="action" value="groupe" class="primaire" data-occupe="Modification…">{{ icone('valider') }}Appliquer aux annonces cochées</button>
+      <p class="aide" style="flex-basis:100%">Les saisies faites dans le tableau sont enregistrées d'abord. Une annonce qui deviendrait invalide (titre &gt; 80 caractères, « ORIGINAL » sans preuve) n'est pas modifiée et c'est signalé.</p>
+    </div>
+  </details>
+
+  <div class="tableau-conteneur"><table class="tableau revue" id="table-revue">
     <thead><tr>
       <th class="case"><input type="checkbox" data-tout-cocher="publier" aria-label="Tout cocher"></th>
       <th style="width:64px"></th><th>Annonce <span class="tres-doux">— titre (80 caractères max), prix, état, n° de catégorie eBay</span></th>
-      <th class="droite" style="width:60px">Qté</th><th style="width:170px">Contrôle</th><th style="width:80px"></th>
+      <th class="droite" style="width:90px">Quantité</th><th style="width:210px">Contrôle</th><th style="width:96px"></th>
     </tr></thead>
     <tbody>
     {% for x in revue %}{% set pr = x.pr %}{% set a = x.a %}
-      <tr class="{{ 'a-corriger' if x.problemes }}">
-        <td class="case"><input type="checkbox" name="publier" value="{{ pr.code }}" {{ 'checked' if not x.problemes }} aria-label="{{ pr.code }}"><input type="hidden" name="lignes" value="{{ pr.code }}"></td>
+      <tr class="{{ 'a-corriger' if x.problemes }}" data-groupes="type-{{ pr.categorie_code }} ref-{{ pr.reference or 'aucune' }} grade-{{ pr.grade or 'aucun' }} {{ 'pretes' if not x.problemes }}">
+        <td class="case"><input type="checkbox" name="publier" value="{{ pr.code }}" {{ 'checked' if (pr.code in coches if coches else not x.problemes) }} aria-label="{{ pr.code }}"><input type="hidden" name="lignes" value="{{ pr.code }}"></td>
         <td>{% if x.photo %}<img class="vignette grande" src="{{ url_for('stock.photo', photo_id=x.photo) }}" alt="" loading="lazy" title="{{ x.nb_photos }} photo(s) — {{ x.provenance }}">{% else %}<div class="vignette grande vide" title="Aucune photo">{{ icone('image') }}</div>{% endif %}</td>
         <td>
           <div class="revue-titre"><input type="text" name="titre_{{ pr.code }}" value="{{ a.titre }}" maxlength="80" class="champ-titre" aria-label="Titre {{ pr.code }}"><span class="compte-titre">{{ a.titre|length }}</span></div>
@@ -56,9 +118,13 @@
           <div class="sous"><a class="code" href="{{ url_for('stock.produit', code=pr.code) }}">{{ pr.code }}</a> · {{ grade(pr.grade) }} {{ origine(pr.origine, court=True) }} · {{ pr.libelle }}
             {% if a.statut == 'erreur' and a.erreur %}<div style="color:var(--danger)">{{ a.erreur }}</div>{% endif %}</div>
         </td>
-        <td class="droite nombre"><strong>{{ pr.disponibles }}</strong></td>
-        <td>{% if x.problemes %}{% for pb in x.problemes %}<span class="badge danger">{{ pb }}</span> {% endfor %}{% else %}<span class="badge ok">prête</span>{% endif %}</td>
-        <td class="droite"><a class="bouton discret petit" href="{{ url_for('stock.produit_ebay', code=pr.code) }}">Détails</a></td>
+        <td class="droite"><strong class="nombre">{{ x.quantite_publiee }}</strong>{% if x.quantite_publiee != pr.disponibles %}<div class="sous">sur {{ pr.disponibles }}</div>{% else %}<div class="sous">disponible{{ 's' if pr.disponibles > 1 }}</div>{% endif %}</td>
+        <td>{% for pb in x.problemes %}<span class="badge danger">{{ ('sans ' ~ pb) if pb in ('titre', 'prix', 'catégorie', 'état', 'photo') else pb }}</span> {% endfor %}
+            {% for av in x.avertissements %}<span class="badge attention">{{ av }}</span> {% endfor %}
+            {% if not x.problemes %}<span class="badge ok">prête</span>{% endif %}</td>
+        <td class="droite" style="white-space:nowrap">
+          <a class="bouton discret petit" href="{{ url_for('stock.ebay_apercu', code=pr.code) }}" title="Aperçu de l'annonce">{{ icone('recherche') }}Aperçu</a>
+          <a class="bouton discret petit" href="{{ url_for('stock.produit_ebay', code=pr.code) }}" title="Description, caractéristiques, photos">Détails</a></td>
       </tr>
     {% endfor %}
     </tbody>
@@ -67,10 +133,12 @@
     <span class="resume">Les caractéristiques obligatoires d'eBay sont complétées à la publication avec les données enregistrées ; s'il en manque une, l'annonce passe en « Erreur » avec le nom du champ.</span>
     <button type="submit" name="action" value="supprimer" class="discret" data-confirmer="Supprimer les brouillons cochés ?" data-confirmer-bouton="Supprimer">Supprimer</button>
     <button type="submit" name="action" value="enregistrer" class="secondaire">{{ icone('valider') }}Enregistrer</button>
-    <button type="submit" name="action" value="publier" class="primaire" {{ 'disabled' if manque or publication.actif }}>{{ icone('publier') }}Publier la sélection</button>
+    <button type="submit" name="action" value="publier" class="primaire" {{ 'disabled' if manque or publication.actif }}
+            data-confirmer="Publier sur eBay les annonces cochées ?" data-confirmer-detail="Elles seront visibles par les acheteurs. Une annonce qui ne passe pas le contrôle est refusée sans bloquer les autres."
+            data-confirmer-bouton="Publier">{{ icone('publier') }}Publier la sélection</button>
   </div>
 </form>
 {% else %}
-<section class="carte"><div class="carte-corps">{{ vide("Aucune annonce à relire", "Cochez des produits dans « Annonces eBay → À mettre en vente » puis « Préparer la sélection ».", "ebay") }}</div></section>
+<section class="carte"><div class="carte-corps">{{ vide("Aucune annonce préparée", "Cochez des produits dans « Annonces eBay → À mettre en vente » puis « Préparer la sélection ».", "ebay") }}</div></section>
 {% endif %}
 {% endblock %}

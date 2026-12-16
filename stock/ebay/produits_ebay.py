@@ -19,7 +19,7 @@ import threading
 import time
 from pathlib import Path
 
-from .. import db, photos, produits, services
+from .. import db, fiches, photos, produits, services
 from ..services import ErreurMetier, journaliser, maintenant
 from . import api, compte
 from .annonces import (CATEGORIE_EBAY_AUTRES, CATEGORIES_EBAY_PAR_DEFAUT, DEPENDANTES_DU_MAC, TYPE_PAR_CATEGORIE,
@@ -211,6 +211,14 @@ def prix_deja_utilise(conn, pr) -> str | None:
     return ligne["prix"] if ligne else None
 
 
+def quantite_publiee(disponibles: int, quantite_max) -> int:
+    """Quantité affichée sur eBay : les pièces disponibles, plafonnées si l'utilisateur l'a demandé."""
+    disponibles = int(disponibles or 0)
+    if quantite_max in (None, ""):
+        return disponibles
+    return max(0, min(disponibles, int(quantite_max)))
+
+
 def _depuis_ligne(ligne) -> dict:
     try:
         aspects = json.loads(ligne["aspects"] or "{}")
@@ -222,6 +230,7 @@ def _depuis_ligne(ligne) -> dict:
         "categorie_nom": ligne["categorie_ebay_nom"] or "", "aspects": aspects, "statut": ligne["statut"],
         "erreur": ligne["erreur"], "annonce_id": ligne["annonce_id"], "offre_id": ligne["offre_id"],
         "publie_le": ligne["publie_le"], "quantite": ligne["quantite"], "maj_le": ligne["maj_le"],
+        "quantite_max": ligne["quantite_max"] if "quantite_max" in ligne.keys() else None,
     }
 
 
@@ -231,21 +240,19 @@ def brouillon(conn, pr) -> dict:
     memo = memoire(conn, pr["categorie_id"])
     if existante:
         return {**_depuis_ligne(existante), "memoire": memo}
-    r = compte.reglages(conn)
-    p = services.parametres(conn)
-    titre = produits.titre_ebay(conn, pr, p.get("titre_couleur_langue", "en"))
     _, provenance = photos.pour_produit(conn, pr)
     defaut = categorie_par_defaut(pr)
+    texte = fiches.pour_produit(conn, pr, provenance)  # fiche commerciale du type de pièce
     return {
-        "titre": titre,
-        "description": description_auto(conn, pr, titre, r.get("ebay_pied_description", ""), provenance),
+        "titre": texte["titre"],
+        "description": texte["description"],
         "prix": pr["prix"] or prix_deja_utilise(conn, pr) or "",
         "etat": produits.condition_ebay(conn, pr["grade"]),
         "categorie_id": memo.get("categorie_ebay_id") or defaut[0],
         "categorie_nom": memo.get("categorie_ebay_nom") or defaut[1],
         "aspects": aspects_initiaux(pr, memo.get("aspects", {})), "memoire": memo,
         "statut": None, "erreur": None, "annonce_id": None, "offre_id": None, "publie_le": None,
-        "quantite": None, "maj_le": None,
+        "quantite": None, "maj_le": None, "quantite_max": None,
     }
 
 
@@ -335,6 +342,155 @@ def preparer(conn, operateur, codes: list[str]) -> dict:
 
 
 # --------------------------------------------------------------------------
+# Atelier d'annonces : modifications groupées, contrôle avant publication
+# --------------------------------------------------------------------------
+
+ACTIONS_GROUPEES = {
+    "prix": "Prix", "regenerer": "Régénérer depuis la fiche", "remplacer": "Remplacer dans les titres",
+    "ajouter": "Ajouter aux titres", "categorie": "Catégorie eBay", "etat": "État", "quantite_max": "Quantité maximale",
+}
+
+
+def _nouveau_prix(actuel, mode: str, valeur) -> float | None:
+    ancien = _prix(actuel)
+    ancien = float(ancien) if ancien not in (None, "") else None
+    if mode == "fixer":
+        nouveau = _prix(valeur)
+        if nouveau in (None, "") or float(nouveau) <= 0:
+            raise ErreurMetier("Indiquez un prix supérieur à 0.")
+        return float(nouveau)
+    if ancien is None:
+        return None  # pas de prix : rien à augmenter ni à arrondir
+    if mode == "pourcent":
+        try:
+            taux = float(str(valeur).replace(",", ".").replace("%", "").strip())
+        except ValueError:
+            raise ErreurMetier("Pourcentage invalide (ex. 10 ou -5).") from None
+        return round(max(0.01, ancien * (1 + taux / 100)), 2)
+    if mode == "arrondir_90":
+        import math
+        entier = math.floor(ancien)
+        return entier + 0.90 if ancien - entier <= 0.90 else entier + 1.90
+    if mode == "arrondir":
+        return float(round(ancien))
+    raise ErreurMetier("Choix de prix inconnu.")
+
+
+def modifier_en_groupe(conn, operateur, codes: list[str], action: str, params: dict) -> dict:
+    """Applique une même modification aux annonces cochées (brouillons ou en erreur).
+
+    Chaque annonce est contrôlée comme une saisie à la main : un titre qui dépasserait 80 caractères
+    ou un « ORIGINAL » sans preuve est refusé pour cette annonce, les autres sont modifiées.
+    """
+    if action not in ACTIONS_GROUPEES:
+        raise ErreurMetier("Modification inconnue.")
+    faits, refus = [], []
+    for code in codes[:MAX_LOT]:
+        pr = produits.produit_par_code(conn, code)
+        if not pr:
+            continue
+        a = brouillon(conn, pr)
+        if a.get("statut") == "publiee":
+            refus.append(f"{code} : déjà en ligne, modifiez-la depuis sa fiche")
+            continue
+        donnees = dict(a)
+        brut = ""
+        try:
+            if action == "prix":
+                nouveau = _nouveau_prix(a.get("prix"), params.get("mode", "fixer"), params.get("valeur"))
+                if nouveau is None:
+                    refus.append(f"{code} : pas encore de prix")
+                    continue
+                donnees["prix"] = f"{nouveau:.2f}"
+            elif action == "regenerer":
+                _, provenance = photos.pour_produit(conn, pr)
+                texte = fiches.pour_produit(conn, pr, provenance)
+                if params.get("quoi") in ("titre", "tout"):
+                    donnees["titre"] = texte["titre"]
+                if params.get("quoi") in ("description", "tout"):
+                    v = fiches.valeurs(conn, pr, donnees["titre"], provenance)
+                    donnees["description"] = fiches.rendre_description(
+                        conn, fiches.fiche(conn, pr["categorie_code"])["description"], v, pr)[0]
+            elif action == "remplacer":
+                chercher = params.get("chercher") or ""
+                if not chercher:
+                    raise ErreurMetier("Indiquez le texte à remplacer.")
+                if chercher not in (a.get("titre") or ""):
+                    continue
+                donnees["titre"] = re.sub(r"\s+", " ", a["titre"].replace(chercher, params.get("remplacer") or "")).strip()
+            elif action == "ajouter":
+                ajout = (params.get("texte") or "").strip()
+                if not ajout:
+                    raise ErreurMetier("Indiquez le texte à ajouter.")
+                if ajout in (a.get("titre") or ""):
+                    continue
+                donnees["titre"] = f"{ajout} {a['titre']}" if params.get("position") == "debut" else f"{a['titre']} {ajout}"
+            elif action == "categorie":
+                cat = (params.get("categorie_id") or "").strip()
+                if not cat.isdigit():
+                    raise ErreurMetier("Numéro de catégorie eBay invalide.")
+                if cat != a.get("categorie_id"):
+                    donnees.update(categorie_id=cat, categorie_nom="", aspects=aspects_initiaux(pr, {}))
+            elif action == "etat":
+                if not params.get("etat"):
+                    raise ErreurMetier("Choisissez l'état.")
+                donnees["etat"] = params["etat"]
+            elif action == "quantite_max":
+                brut = (params.get("quantite_max") or "").strip()
+                if brut and (not brut.isdigit() or int(brut) < 1):
+                    raise ErreurMetier("Quantité maximale : un nombre entier, 1 au minimum (vide = toutes les pièces).")
+            enregistrer(conn, operateur, pr, donnees)
+            if action == "quantite_max":
+                conn.execute("UPDATE annonces SET quantite_max = ?, maj_le = ? WHERE produit_id = ?",
+                             (int(brut) if brut else None, maintenant(), pr["id"]))
+            faits.append(code)
+        except ErreurMetier as exc:
+            message = str(exc)
+            refus.append(message if message.startswith(code) else f"{code} : {message}")
+    if faits:
+        journaliser(conn, operateur, "EBAY", "Modification groupée d'annonces",
+                    f"{ACTIONS_GROUPEES[action]} — {len(faits)} annonce(s)")
+    return {"faits": faits, "refus": refus}
+
+
+def controle(conn, lignes: list[dict]) -> None:
+    """Contrôle avant publication, ajouté à chaque ligne : problemes (bloquants) et avertissements.
+
+    lignes : [{"pr", "a", "nb_photos"}] — complétées sur place.
+    """
+    titres: dict[str, set[str]] = {}
+    for x in lignes:
+        titres.setdefault((x["a"].get("titre") or "").strip().lower(), set()).add(x["pr"]["code"])
+    # Titres déjà utilisés par d'autres annonces de ce logiciel (en ligne ou préparées).
+    for r in conn.execute("SELECT a.titre, pr.code FROM annonces a JOIN produits pr ON pr.id = a.produit_id"
+                          " WHERE a.titre IS NOT NULL AND a.statut IN ('brouillon', 'erreur', 'publiee')"):
+        titres.setdefault(r["titre"].strip().lower(), set()).add(r["code"])
+    for x in lignes:
+        pr, a = x["pr"], x["a"]
+        pbs = problemes(a, pr, x["nb_photos"])
+        avert = []
+        prix = _prix(a.get("prix"))
+        if a.get("prix") and (prix in (None, "") or float(prix) <= 0):
+            pbs.append("prix invalide")
+        cle = (a.get("titre") or "").strip().lower()
+        jumeaux = sorted(titres.get(cle, set()) - {pr["code"]})
+        if cle and jumeaux:
+            pbs.append("titre identique à " + ", ".join(jumeaux[:3]))
+        if fiches.CHAMP.search(a.get("titre") or "") or fiches.CHAMP.search(a.get("description") or ""):
+            pbs.append("champ {…} non remplacé")
+        attendue = categorie_par_defaut(pr)[0]
+        memo = memoire(conn, pr["categorie_id"]).get("categorie_ebay_id")
+        if a.get("categorie_id") and a["categorie_id"] not in (attendue, memo):
+            avert.append(f"catégorie inhabituelle pour « {pr['categorie']} » ({memo or attendue} habituellement)")
+        q_max = a.get("quantite_max")
+        if q_max not in (None, "") and int(q_max) < (pr["disponibles"] or 0):
+            avert.append(f"{quantite_publiee(pr['disponibles'], q_max)} affichée(s) sur {pr['disponibles']} disponibles")
+        x["problemes"] = pbs
+        x["avertissements"] = avert
+        x["quantite_publiee"] = quantite_publiee(pr["disponibles"], q_max)
+
+
+# --------------------------------------------------------------------------
 # Publication
 # --------------------------------------------------------------------------
 
@@ -362,9 +518,13 @@ def publier(conn, operateur, pr, dossier_photos: Path) -> dict:
     if not ligne:
         raise ErreurMetier(f"{pr['code']} : préparez d'abord l'annonce.")
     a = _depuis_ligne(ligne)
-    a.update(sku=pr["code"], categorie_id=ligne["categorie_ebay_id"], quantite=pr["disponibles"])
+    a.update(sku=pr["code"], categorie_id=ligne["categorie_ebay_id"],
+             quantite=quantite_publiee(pr["disponibles"], ligne["quantite_max"]))
     liste, _ = photos.pour_produit(conn, pr)
-    manque = problemes(a, pr, len(liste)) + reglages_manquants(r)
+    # Même contrôle que l'atelier d'annonces : photo, prix, titre en double, champ {…} oublié.
+    verif = {"pr": pr, "a": a, "nb_photos": len(liste)}
+    controle(conn, [verif])
+    manque = verif["problemes"] + reglages_manquants(r)
     if manque:
         raise ErreurMetier(f"{pr['code']} : il manque " + ", ".join(manque) + ".")
     env = r["ebay_environnement"]
@@ -426,7 +586,8 @@ def quantites_a_corriger(conn) -> list:
     """Annonces en ligne dont la quantité ne correspond plus aux pièces disponibles."""
     return conn.execute(
         produits.SQL_PRODUIT + " WHERE a.statut = 'publiee' AND a.offre_id IS NOT NULL"
-        " AND COALESCE(a.quantite, -1) <> (SELECT COUNT(*) FROM pieces p WHERE p.groupe_id = g.id AND p.statut = 'en_stock')"
+        " AND COALESCE(a.quantite, -1) <> MIN((SELECT COUNT(*) FROM pieces p WHERE p.groupe_id = g.id AND p.statut = 'en_stock'),"
+        " COALESCE(a.quantite_max, 1000000))"
     ).fetchall()
 
 
@@ -436,8 +597,11 @@ def corriger_quantites(conn, operateur=None) -> dict:
     if not lignes:
         return {"maj": 0, "erreurs": []}
     r = compte.reglages(conn)
-    demandes = [{"sku": pr["code"], "offre_id": annonce_du_produit(conn, pr["id"])["offre_id"],
-                 "quantite": pr["disponibles"], "avant": pr["annonce_quantite"]} for pr in lignes]
+    demandes = []
+    for pr in lignes:
+        ligne = annonce_du_produit(conn, pr["id"])
+        demandes.append({"sku": pr["code"], "offre_id": ligne["offre_id"], "avant": pr["annonce_quantite"],
+                         "quantite": quantite_publiee(pr["disponibles"], ligne["quantite_max"])})
     resultats = api.mettre_a_jour_quantites(r["ebay_environnement"], compte.jeton_utilisateur(conn), demandes)
     maj, erreurs = 0, []
     for d, res in zip(demandes, resultats):

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete with context %}
+{% block titre %}Fiches commerciales{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.ebay_annonces') }}">Annonces eBay</a><span class="sep">/</span><a href="{{ url_for('stock.ebay_revue') }}">Atelier d'annonces</a><span class="sep">/</span><strong>Fiches commerciales</strong>{% endblock %}
+{% block contenu %}
+{% call tete("Fiches commerciales", "Un modèle de titre et de description par type de pièce, modifiable sans code. Les champs entre accolades sont remplis avec les données enregistrées ; une ligne dont l'information est inconnue est retirée, jamais devinée.", surtitre="Atelier d'annonces") %}
+  <a class="bouton secondaire" href="{{ url_for('stock.ebay_revue') }}">{{ icone('retour') }}Atelier d'annonces</a>
+{% endcall %}
+<section class="carte">
+  <div class="tableau-conteneur"><table class="tableau">
+    <thead><tr><th>Type de pièce</th><th>Fiche</th><th class="droite">Produits</th><th>Modifiée</th><th></th></tr></thead>
+    <tbody>
+    {% for t in types %}
+      <tr class="{{ 'enfant-ligne' if t.parent_code }}">
+        <td>{% if t.parent_code %}<span class="tres-doux">↳ </span>{% endif %}<strong>{{ t.nom }}</strong> <span class="code tres-doux">{{ t.code }}</span></td>
+        <td>{% if t.maj_le %}<span class="badge info">personnalisée</span>{% elif t.code in livrees %}<span class="badge gris">livrée (spécifique)</span>{% else %}<span class="badge gris">livrée (générale)</span>{% endif %}</td>
+        <td class="droite nombre">{{ t.nb_produits or '' }}</td>
+        <td class="petit doux">{% if t.maj_le %}{{ t.maj_le|date_fr }}{{ ' · ' ~ t.maj_par if t.maj_par }}{% endif %}</td>
+        <td class="droite"><a class="bouton petit secondaire" href="{{ url_for('stock.ebay_fiche', code=t.code) }}">Modifier</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

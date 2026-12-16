@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import sqlite3
 
-VERSION = 2
+VERSION = 3
 
 # Nomenclature des pièces MacBook : code, nom, parent (ensemble qui la contient),
 # rôle, attributs qui distinguent deux pièces commercialement différentes,
@@ -91,6 +91,10 @@ def appliquer(conn: sqlite3.Connection) -> int:
     if version < 2:
         _v2(conn)
         conn.execute("PRAGMA user_version = 2")
+        conn.commit()
+    if version < 3:
+        _v3(conn)
+        conn.execute("PRAGMA user_version = 3")
         conn.commit()
     from . import apple
     apple.charger_reference(conn)  # base Apple : ajoute les nouveautés sans toucher aux modifications
@@ -352,3 +356,32 @@ def _v2_reconstruire_annonces(conn) -> None:
         " offre_id, annonce_id, statut, erreur, cree_le, maj_le, publie_le FROM annonces")
     conn.execute("DROP TABLE annonces")
     conn.execute("ALTER TABLE annonces_v2 RENAME TO annonces")
+
+
+# --------------------------------------------------------------------------
+# Version 3 (1.1.0) : fiches commerciales par type de pièce, quantité publiée
+# limitable. Uniquement des ajouts : aucune donnée existante n'est modifiée.
+# --------------------------------------------------------------------------
+
+def _v3(conn: sqlite3.Connection) -> None:
+    conn.commit()
+    conn.execute("BEGIN")
+    try:
+        conn.execute("""CREATE TABLE IF NOT EXISTS fiches (
+            categorie_code TEXT PRIMARY KEY,
+            titre TEXT,
+            description TEXT,
+            maj_le TEXT NOT NULL,
+            maj_par TEXT
+        )""")
+        _ajouter(conn, "annonces", "quantite_max", "INTEGER")
+        # L'ancien pied de description livré disait « Pièce d'origine » pour toutes les pièces, même d'origine
+        # inconnue. Remplacé seulement s'il n'a pas été modifié ; un texte personnalisé est conservé tel quel.
+        conn.execute(
+            "UPDATE parametres SET valeur = ? WHERE cle = 'ebay_pied_description' AND valeur = ?",
+            ("Pièce démontée dans notre atelier, contrôlée et emballée avec soin. Expédition rapide et suivie.",
+             "Pièce d'origine démontée dans notre atelier, contrôlée et emballée avec soin. Expédition rapide et suivie."))
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
