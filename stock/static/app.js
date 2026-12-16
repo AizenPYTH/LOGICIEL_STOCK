@@ -303,6 +303,150 @@
     });
   }
   window.StockConfirmer = fenetreConfirmation;
+
+
+  // ---------- Tri des tableaux : <table data-triable> — clic sur un en-tête ----------
+  function valeurTri(cellule) {
+    if (!cellule) { return ''; }
+    var brut = (cellule.getAttribute('data-tri') || cellule.innerText || '').trim();
+    var date = brut.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+    if (date) { return Number(date[3] + date[2] + date[1]); }
+    var n = brut.replace(/[\s\u00a0\u202f]/g, '').replace(/[€%]|Go$|pièces?$/g, '').replace(',', '.');
+    if (/^[-+−]?\d+(\.\d+)?$/.test(n)) { return Number(n.replace('−', '-')); }
+    return brut.toLowerCase();
+  }
+  document.querySelectorAll('table[data-triable]').forEach(function (table) {
+    var corps = table.tBodies[0];
+    if (!corps) { return; }
+    table.querySelectorAll('thead th').forEach(function (th, index) {
+      if (th.classList.contains('case') || !th.textContent.trim()) { return; }
+      th.classList.add('triable');
+      th.tabIndex = 0;
+      th.title = 'Trier';
+      var trier = function () {
+        var lignes = Array.prototype.filter.call(corps.rows, function (tr) { return tr.cells.length > 1; });
+        if (lignes.length < 2) { return; }
+        var sens = th.getAttribute('aria-sort') === 'ascending' ? -1 : 1;
+        table.querySelectorAll('thead th').forEach(function (autre) { autre.removeAttribute('aria-sort'); });
+        th.setAttribute('aria-sort', sens === 1 ? 'ascending' : 'descending');
+        lignes.sort(function (a, b) {
+          var x = valeurTri(a.cells[index]), y = valeurTri(b.cells[index]);
+          if (x === '' && y !== '') { return 1; }
+          if (y === '' && x !== '') { return -1; }
+          if (typeof x === 'number' && typeof y === 'number') { return (x - y) * sens; }
+          return String(x).localeCompare(String(y), 'fr', { numeric: true }) * sens;
+        });
+        lignes.forEach(function (tr) { corps.appendChild(tr); });
+      };
+      th.addEventListener('click', function (e) { if (!e.target.closest('input, a, button')) { trier(); } });
+      th.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); trier(); } });
+    });
+  });
+
+  // ---------- Actions rapides (Ctrl+K), raccourcis « g » + lettre, aide « ? » ----------
+  var donneesActions = document.getElementById('actions-rapides');
+  var ACTIONS = (donneesActions ? JSON.parse(donneesActions.textContent) : []).map(function (a) {
+    return { t: a[0], u: a[1], g: a[2], k: a[3], r: a[4] };
+  });
+  var palette = null, choix = 0, resultats = [];
+  function sansAccents(t) { return (t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+  function filtrerActions(q) {
+    var mots = sansAccents(q).split(/\s+/).filter(Boolean);
+    var liste = ACTIONS.filter(function (a) {
+      var t = sansAccents(a.t + ' ' + (a.k || '') + ' ' + a.g);
+      return mots.every(function (m) { return t.indexOf(m) >= 0; });
+    });
+    if (q.trim()) {
+      if (/^[a-z]{1,4}-?\d{2,}/i.test(q.trim()) || /^[a-z0-9]{8,14}$/i.test(q.trim())) {
+        liste.unshift({ t: 'Ouvrir « ' + q.trim().toUpperCase() + ' »', u: donneesActions.getAttribute('data-aller') + '?code=' + encodeURIComponent(q.trim()), g: 'Code scanné ou saisi' });
+      }
+      liste.push({ t: 'Chercher « ' + q.trim() + ' » partout', u: donneesActions.getAttribute('data-recherche') + '?q=' + encodeURIComponent(q.trim()), g: 'Recherche' });
+    }
+    return liste.slice(0, 12);
+  }
+  function dessinerPalette() {
+    var ul = palette.querySelector('ul');
+    ul.innerHTML = '';
+    resultats.forEach(function (a, i) {
+      var li = document.createElement('li');
+      li.className = i === choix ? 'actif' : '';
+      li.setAttribute('role', 'option');
+      li.setAttribute('aria-selected', i === choix ? 'true' : 'false');
+      var titre = document.createElement('span'); titre.textContent = a.t;
+      var groupe = document.createElement('small'); groupe.textContent = a.g;
+      li.appendChild(titre); li.appendChild(groupe);
+      if (a.r) { var kbd = document.createElement('kbd'); kbd.textContent = a.r; li.appendChild(kbd); }
+      li.addEventListener('mousemove', function () { if (choix !== i) { choix = i; dessinerPalette(); } });
+      li.addEventListener('click', function () { allerA(a); });
+      ul.appendChild(li);
+    });
+    if (!resultats.length) {
+      var vide = document.createElement('li'); vide.className = 'aucun'; vide.textContent = 'Aucune action. Entrée cherche partout.'; ul.appendChild(vide);
+    }
+    var actif = ul.querySelector('.actif');
+    if (actif && actif.scrollIntoView) { actif.scrollIntoView({ block: 'nearest' }); }
+  }
+  function allerA(a) { if (a && a.u) { fermerPalette(); window.location.href = a.u; } }
+  var focusAvantPalette = null;
+  function fermerPalette() {
+    if (!palette || !palette.classList.contains('ouvert')) { return; }
+    palette.classList.remove('ouvert');
+    var champ = palette.querySelector('input');
+    if (document.activeElement === champ) { champ.blur(); }
+    if (focusAvantPalette && focusAvantPalette.focus && focusAvantPalette !== document.body) { focusAvantPalette.focus(); }
+  }
+  function ouvrirPalette(aide) {
+    if (!palette) {
+      palette = document.createElement('div');
+      palette.className = 'voile-confirmation voile-palette';
+      palette.innerHTML = '<div class="palette" role="dialog" aria-modal="true" aria-label="Actions rapides">' +
+        '<div class="palette-saisie"><input type="search" placeholder="Aller à une page, une action, ou taper un code (P-000245, MAC-012…)" aria-label="Action rapide" autocomplete="off"></div>' +
+        '<ul role="listbox"></ul><div class="palette-aide"></div></div>';
+      document.body.appendChild(palette);
+      var champ = palette.querySelector('input');
+      champ.addEventListener('input', function () { choix = 0; resultats = filtrerActions(champ.value); dessinerPalette(); });
+      champ.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowDown') { e.preventDefault(); choix = Math.min(choix + 1, resultats.length - 1); dessinerPalette(); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); choix = Math.max(choix - 1, 0); dessinerPalette(); }
+        else if (e.key === 'Enter') { e.preventDefault(); allerA(resultats[choix]); }
+        else if (e.key === 'Escape') { e.preventDefault(); fermerPalette(); }
+      });
+      palette.addEventListener('click', function (e) { if (e.target === palette) { fermerPalette(); } });
+      var raccourcis = ACTIONS.filter(function (a) { return a.r; }).map(function (a) {
+        return '<span><kbd>' + a.r + '</kbd> ' + a.t + '</span>';
+      }).join('');
+      palette.querySelector('.palette-aide').innerHTML = '<strong>Raccourcis</strong><div class="palette-raccourcis">' +
+        '<span><kbd>Ctrl K</kbd> actions rapides</span><span><kbd>/</kbd> scanner ou chercher</span><span><kbd>?</kbd> cette aide</span>' +
+        '<span><kbd>Échap</kbd> fermer</span>' + raccourcis + '</div>';
+    }
+    var champ2 = palette.querySelector('input');
+    if (!palette.classList.contains('ouvert')) { focusAvantPalette = document.activeElement; }
+    champ2.value = ''; choix = 0; resultats = filtrerActions(''); dessinerPalette();
+    palette.classList.toggle('avec-aide', !!aide);
+    palette.classList.add('ouvert');
+    champ2.focus(); // tout de suite : une saisie ou un scan rapide ne doit pas partir dans la page
+    setTimeout(function () { if (document.activeElement !== champ2) { champ2.focus(); } }, 30);
+  }
+  window.StockActions = ouvrirPalette;
+  document.querySelectorAll('[data-palette]').forEach(function (b) {
+    b.addEventListener('click', function (e) { e.preventDefault(); ouvrirPalette(false); });
+  });
+  var attenteG = 0;
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); ouvrirPalette(false); return; }
+    var cible = e.target;
+    if (cible && (/^(INPUT|TEXTAREA|SELECT)$/.test(cible.tagName) || cible.isContentEditable)) { return; }
+    if (e.ctrlKey || e.altKey || e.metaKey) { return; }
+    if (document.querySelector('.voile-confirmation.ouvert')) { return; }
+    if (e.key === '?') { e.preventDefault(); ouvrirPalette(true); return; }
+    if (e.key === 'g') { attenteG = Date.now(); return; }
+    // (un lecteur de codes-barres tape en moins de 50 ms : jamais pris pour un raccourci)
+    if (attenteG && Date.now() - attenteG > 50 && Date.now() - attenteG < 1200 && e.key.length === 1) {
+      attenteG = 0;
+      var a = ACTIONS.filter(function (x) { return x.r === 'g ' + e.key.toLowerCase(); })[0];
+      if (a) { e.preventDefault(); window.location.href = a.u; }
+    }
+  });
   var motsDanger = /supprim|retir|abandon|sortir|restaur|effac|annul|vider|détach/i;
   function demander(el, suite) {
     var q = el.getAttribute('data-confirmer');

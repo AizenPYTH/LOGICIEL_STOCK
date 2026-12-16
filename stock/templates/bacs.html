@@ -32,7 +32,7 @@
       {% if bacs %}
       <form method="post" action="{{ url_for('stock.etiquettes_imprimer') }}">
       <input type="hidden" name="retour" value="{{ request.full_path }}">
-      <div class="tableau-conteneur"><table class="tableau">
+      <div class="tableau-conteneur"><table data-triable class="tableau">
         <thead><tr><th class="case"><input type="checkbox" data-tout-cocher></th><th>Bac</th><th>Pièces de type</th><th>Zone</th><th>Emplacement</th><th class="droite">Pièces</th></tr></thead>
         <tbody>
         {% for b in bacs %}

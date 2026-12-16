@@ -68,6 +68,7 @@
                aria-label="Scanner ou chercher" autocomplete="off" data-scan-global>
         <kbd title="Raccourci : touche /">/</kbd>
       </form>
+      <button type="button" class="bouton-palette" data-palette title="Actions rapides et raccourcis (Ctrl+K, ou ? pour l'aide)">{{ icone('eclair') }}<span>Actions</span><kbd>Ctrl K</kbd></button>
       <form class="barre-operateur" action="{{ url_for('stock.choisir_operateur') }}" method="post" title="Opérateur noté dans l'historique">
         {{ icone('utilisateur') }}
         <input id="operateur" type="text" name="operateur" value="{{ operateur or '' }}" placeholder="Opérateur"
@@ -89,6 +90,41 @@
     </main>
   </div>
 </div>
+{% set actions_rapides = [
+  ('Tableau de bord', url_for('stock.accueil'), 'Aller à', 'accueil', 'g t'),
+  ('Réception des palettes', url_for('stock.reception'), 'Aller à', 'palette import fournisseur', 'g r'),
+  ('Fournisseurs et lots', url_for('stock.lots'), 'Aller à', 'palettes achats', 'g l'),
+  ('MacBook', url_for('stock.macs'), 'Aller à', 'mac liste', 'g m'),
+  ('Diagnostics', url_for('stock.diagnostic_liste'), 'Aller à', 'tester', 'g d'),
+  ('Démontage', url_for('stock.demontage_liste'), 'Aller à', 'demonter', 'g x'),
+  ('Produits récupérés', url_for('stock.produits'), 'Aller à', 'groupes pieces identiques', 'g p'),
+  ('Pièces physiques', url_for('stock.pieces'), 'Aller à', 'stock qr', 'g i'),
+  ('Stock et rangement', url_for('stock.bacs'), 'Aller à', 'bacs ranger emplacement', 'g s'),
+  ('Annonces eBay', url_for('stock.ebay_annonces'), 'Aller à', 'ebay en ligne', 'g a'),
+  ('Ventes eBay', url_for('stock.ventes'), 'Aller à', 'commandes expedier', 'g v'),
+  ('Rentabilité', url_for('stock.rentabilite'), 'Aller à', 'marge palettes chiffres', 'g f'),
+  ('Base de données Apple', url_for('stock.apple'), 'Aller à', 'modeles references', 'g b'),
+  ('Paramètres', url_for('stock.parametres'), 'Aller à', 'reglages', 'g o'),
+  ('Historique', url_for('stock.historique'), 'Aller à', 'journal', 'g h'),
+  ('Réceptionner une palette', url_for('stock.reception'), 'Action', 'nouvelle palette importer liste', ''),
+  ('Démonter en série (choisir les Mac)', url_for('stock.demontage_liste'), 'Action', 'demontage masse plusieurs mac gabarit serie', ''),
+  ('Préparer et revoir les annonces', url_for('stock.ebay_revue'), 'Action', 'atelier annonces publier prix', ''),
+  ('Fiches commerciales eBay', url_for('stock.ebay_fiches'), 'Action', 'modeles description titre', ''),
+  ('Photos manquantes', url_for('stock.photos_manquantes'), 'Action', 'photographier', ''),
+  ('Photothèque', url_for('stock.phototheque'), 'Action', 'photos communes', ''),
+  ('Ventes à expédier', url_for('stock.ventes'), 'Action', 'commande colis', ''),
+  ('Rentabilité par fournisseur', url_for('stock.rentabilite', vue='fournisseurs'), 'Action', 'marge', ''),
+  ('Rentabilité par mois', url_for('stock.rentabilite', vue='mois'), 'Action', 'marge', ''),
+  ('Nouveau modèle Apple', url_for('stock.apple_modele'), 'Action', 'ajouter reference', ''),
+  ('Informations Apple à confirmer', url_for('stock.apple', etat='a_confirmer'), 'Action', 'verifier base', ''),
+  ("File d'impression des étiquettes", url_for('stock.impressions'), 'Action', 'dymo etiquettes imprimer', ''),
+  ('Sauvegardes', url_for('stock.parametres_sauvegardes'), 'Action', 'sauvegarder restaurer', ''),
+  ('Téléphone Zebra', url_for('stock.parametres_zebra'), 'Action', 'scanner datawedge', ''),
+  ('Compte eBay', url_for('stock.parametres_ebay'), 'Action', 'connexion', ''),
+] %}
+<script type="application/json" id="actions-rapides" data-aller="{{ url_for('stock.aller') }}" data-recherche="{{ url_for('stock.recherche') }}">
+{{ actions_rapides|map('list')|list|tojson }}
+</script>
 <script src="{{ url_for('static', filename='photos.js') }}?v={{ version }}"></script>
 <script src="{{ url_for('static', filename='app.js') }}?v={{ version }}"></script>
 {% block scripts %}{% endblock %}

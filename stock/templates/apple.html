@@ -36,7 +36,7 @@
       {% for k, texte in [('', 'Tous'), ('a_confirmer', 'À confirmer'), ('manquantes', 'Infos manquantes'), ('verifies', 'Entièrement vérifiés'), ('modifies', 'Modifiés'), ('en_stock', 'Dans mon stock')] %}
         <a class="puce-filtre {{ 'actif' if filtre_etat == k }}" href="{{ url_for('stock.apple', famille=famille, q=q, etat=k) }}">{{ texte }}</a>{% endfor %}
     </div>
-    <div class="tableau-conteneur"><table class="tableau compact" id="table-apple">
+    <div class="tableau-conteneur"><table data-triable class="tableau compact" id="table-apple">
       <thead><tr><th>Réf.</th><th>Modèle</th><th>Année</th><th>Couleurs</th><th>Processeurs</th><th>Mémoire</th><th>Stockage</th><th>Fiabilité</th><th class="droite">Mac</th></tr></thead>
       <tbody>
       {% for m in modeles %}{% set fi = fiabilite[m.id] %}

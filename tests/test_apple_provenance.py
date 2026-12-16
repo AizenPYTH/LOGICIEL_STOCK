@@ -180,7 +180,7 @@ def test_pages_base_apple(client, conn):
     m = fiche(conn, "A1708", 2017)
     page = client.get("/apple").get_data(as_text=True)
     assert "Informations vérifiées" in page and 'data-recherche="' in page and "fiabilite" in page
-    assert client.get("/apple", query_string={"q": "MacBookPro14,1"}).get_data(as_text=True).count('data-recherche="') == 1
+    assert client.get("/apple", query_string={"q": "MacBookPro14,1"}).get_data(as_text=True).count('<tr data-recherche="') == 1
     for etat in ("a_confirmer", "manquantes", "verifies", "modifies", "en_stock"):
         assert client.get("/apple", query_string={"etat": etat}).status_code == 200
     r = client.post(f"/apple/modeles/{m['id']}", data={"action": "qualifier", "champs": ["couleurs"], "statut": "verifie",

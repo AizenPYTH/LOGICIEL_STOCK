@@ -10,7 +10,7 @@
   <section class="carte">
     <div class="carte-tete"><h2>{{ icone('palette') }}Palettes</h2><span class="doux petit">{{ lots|length }} au total</span></div>
     {% if lots %}
-    <div class="tableau-conteneur"><table class="tableau">
+    <div class="tableau-conteneur"><table data-triable class="tableau">
       <thead><tr><th>Palette</th><th>Fournisseur</th><th>Reçue le</th><th class="droite">Prix d'achat</th><th>Avancement</th><th class="droite">Pièces</th><th class="droite">Vendues</th></tr></thead>
       <tbody>
       {% for l in lots %}

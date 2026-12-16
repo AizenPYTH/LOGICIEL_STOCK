@@ -18,7 +18,7 @@
 {% if lignes %}
   <div class="carte-tete"><h2>{{ icone('liste') }}{{ lignes|length }} produit{{ 's' if lignes|length > 1 }} à photographier</h2>
     <input type="search" placeholder="Filtrer…" data-filtre-tableau="#table-manquantes" style="width:220px" aria-label="Filtrer"></div>
-  <div class="tableau-conteneur"><table class="tableau" id="table-manquantes">
+  <div class="tableau-conteneur"><table data-triable class="tableau" id="table-manquantes">
     <thead><tr><th>Produit</th><th class="droite">Pièces</th><th>Photos possibles</th><th></th></tr></thead>
     <tbody>
     {% for x in lignes %}{% set pr = x.pr %}

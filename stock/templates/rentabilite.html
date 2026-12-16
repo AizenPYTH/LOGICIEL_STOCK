@@ -68,7 +68,7 @@
 {% elif vue == 'palettes' or vue == 'fournisseurs' %}
   <div class="carte-tete"><h2>{{ icone('palette' if vue == 'palettes' else 'fournisseur') }}{{ vues[vue] }}</h2>
     <input type="search" placeholder="Filtrer…" data-filtre-tableau="#table-rentab" style="width:220px" aria-label="Filtrer"></div>
-  <div class="tableau-conteneur"><table class="tableau rentab" id="table-rentab">
+  <div class="tableau-conteneur"><table data-triable class="tableau rentab" id="table-rentab">
     <thead><tr>
       <th>{{ 'Palette' if vue == 'palettes' else 'Fournisseur' }}</th><th class="droite">Mac</th>
       <th class="droite">Achat + frais</th><th class="droite">Ventes</th><th class="droite">Frais eBay</th>
@@ -99,7 +99,7 @@
   {% if calc.reglages.methode == 'aucune' %}
   <div class="carte-corps serre"><div class="encart info">{{ icone('info') }}<div>Les ventes et le stock sont exacts par modèle. Pour voir une marge par modèle, il faut répartir le prix de chaque palette entre ses Mac : choisissez une méthode dans les <a href="#reglages-calcul">réglages du calcul</a>. Le coût réparti sera affiché comme estimé.</div></div></div>
   {% endif %}
-  <div class="tableau-conteneur"><table class="tableau rentab">
+  <div class="tableau-conteneur"><table data-triable class="tableau rentab">
     <thead><tr><th>Modèle</th><th class="droite">Mac</th><th class="droite">Ventes</th><th class="droite">Frais eBay</th>
       <th class="droite">Stock restant</th><th class="droite">Coût attribué</th><th class="droite">Marge réalisée</th><th class="droite">Marge finale</th></tr></thead>
     <tbody>
@@ -121,7 +121,7 @@
   </table></div>
 {% else %}
   <div class="carte-tete"><h2>{{ icone('historique') }}Par mois</h2><span class="doux petit">Achats à la date de réception, ventes à la date de vente : c'est l'argent sorti et rentré dans le mois, pas une marge.</span></div>
-  <div class="tableau-conteneur"><table class="tableau rentab">
+  <div class="tableau-conteneur"><table data-triable class="tableau rentab">
     <thead><tr><th>Mois</th><th class="droite">Palettes achetées</th><th class="droite">Frais des palettes</th><th class="droite">Ventes</th>
       <th class="droite">Frais eBay</th><th class="droite">Envois</th><th class="droite">Solde du mois</th></tr></thead>
     <tbody>

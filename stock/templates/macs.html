@@ -26,7 +26,7 @@
   {% if macs %}
   <form method="post" action="{{ url_for('stock.etiquettes_imprimer') }}">
     <input type="hidden" name="retour" value="{{ request.full_path }}">
-    <div class="tableau-conteneur"><table class="tableau">
+    <div class="tableau-conteneur"><table data-triable class="tableau">
       <thead><tr><th class="case"><input type="checkbox" data-tout-cocher aria-label="Tout cocher"></th><th>Mac</th><th>Modèle</th><th>Couleur</th><th>Configuration</th><th>N° de série</th><th>Palette</th><th>Étape</th><th>Diagnostic</th><th class="droite">Pièces</th></tr></thead>
       <tbody>
       {% for m in macs %}

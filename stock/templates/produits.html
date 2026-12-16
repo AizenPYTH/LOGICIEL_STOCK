@@ -34,7 +34,7 @@
 
   {% if produits %}
   <form method="post" action="{{ url_for('stock.ebay_preparer') }}">
-    <div class="tableau-conteneur"><table class="tableau">
+    <div class="tableau-conteneur"><table data-triable class="tableau">
       <thead><tr><th class="case"><input type="checkbox" data-tout-cocher="produits" aria-label="Tout cocher"></th><th>Produit</th><th>Grade</th><th>Origine</th>
         <th class="droite">Dispo.</th><th class="droite">Réserv.</th><th class="droite">Vendues</th><th class="centre">Photos</th><th>Annonce eBay</th></tr></thead>
       <tbody>
