@@ -298,13 +298,14 @@ def _noter_etat(**valeurs) -> None:
 
 
 _cache_sans_dymo = {"cle": None, "valeur": False, "le": 0.0}
+DETECTION_SANS_DYMO = True  # coupée par les tests (le PC de test Windows n'a pas de DYMO)
 
 
 def sans_dymo(params: dict) -> bool:
     """Réglé sur DYMO (réglage d'origine) mais aucune DYMO installée sur ce PC Windows : poste d'un collègue
     avec une imprimante ordinaire. « Imprimer » passe alors par la fenêtre d'impression de Windows, étiquettes
     sur une feuille A4. Une DYMO installée mais débranchée n'est pas concernée (les étiquettes l'attendent)."""
-    if (params.get("imprimante_mode") or "dymo") != "dymo" or ENVOYEUR is not None:
+    if not DETECTION_SANS_DYMO or (params.get("imprimante_mode") or "dymo") != "dymo" or ENVOYEUR is not None:
         return False
     from . import dymo
     if not dymo.disponible():

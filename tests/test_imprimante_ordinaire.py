@@ -12,6 +12,7 @@ def sans_dymo(monkeypatch):
     monkeypatch.setattr(dymo, "imprimantes", lambda: [])
     monkeypatch.setattr(impression, "imprimantes_windows", lambda: ["HP LaserJet MFP", "Microsoft Print to PDF"])
     monkeypatch.setattr(impression, "ENVOYEUR", None)
+    monkeypatch.setattr(impression, "DETECTION_SANS_DYMO", True)
     impression._cache_sans_dymo.update(cle=None, valeur=False, le=0.0)
     yield
     impression._cache_sans_dymo.update(cle=None, valeur=False, le=0.0)
@@ -30,6 +31,7 @@ def test_dymo_installee_inchangee(monkeypatch):
     monkeypatch.setattr(dymo, "disponible", lambda: True)
     monkeypatch.setattr(dymo, "trouver", lambda nom=None: object())
     monkeypatch.setattr(impression, "ENVOYEUR", None)
+    monkeypatch.setattr(impression, "DETECTION_SANS_DYMO", True)
     impression._cache_sans_dymo.update(cle=None, valeur=False, le=0.0)
     assert impression.mode_reel({"imprimante_mode": "dymo"}) == "dymo"
     impression._cache_sans_dymo.update(cle=None, valeur=False, le=0.0)

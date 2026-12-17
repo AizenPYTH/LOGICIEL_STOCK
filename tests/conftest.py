@@ -6,7 +6,14 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from stock import create_app, db  # noqa: E402
+from stock import impression  # noqa: E402
 from stock.ebay import client as client_ebay  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _sans_detection_dymo(monkeypatch):
+    """Le PC de test (Windows en CI) n'a pas de DYMO : sans cela tout basculerait sur la feuille A4."""
+    monkeypatch.setattr(impression, "DETECTION_SANS_DYMO", False)
 
 
 @pytest.fixture(autouse=True)
