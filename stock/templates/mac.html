@@ -11,6 +11,35 @@
   {% endif %}
 {% endcall %}
 
+{% if plan_vente %}
+<form class="carte vendre-mac" method="post" action="{{ url_for('stock.mac_vendre', code=mac.code) }}">
+  <div class="carte-tete"><h2>{{ icone('ebay') }}Vendre les pièces de ce Mac</h2>
+    <span class="doux petit">Cochez ce que vous vendez → un clic : pièces créées, toutes les étiquettes imprimées, annonces prêtes dans l'atelier</span></div>
+  <div class="tableau-conteneur"><table class="tableau compact">
+    <thead><tr><th class="case"><input type="checkbox" data-tout-cocher="vendre" title="Tout cocher"></th><th>Pièce</th><th>Test</th><th style="width:96px">Grade</th><th>Déjà créée</th></tr></thead>
+    <tbody>
+    {% for l in plan_vente %}
+      <tr class="{{ 'enfant-ligne' if l.parent }}">
+        <td class="case"><input type="checkbox" name="vendre" value="{{ l.id }}"
+          {{ 'checked' if l.decision in ('vente', 'ensemble') }} {{ 'disabled' if l.verrouillee }}></td>
+        <td>{% if l.parent %}<span class="tres-doux">↳ </span>{% endif %}{{ l.nom }}
+          {% if l.parent and l.decision in ('ensemble', 'vente') %}<label class="doux petit" style="margin-left:10px;white-space:nowrap">
+            <input type="checkbox" name="a_part" value="{{ l.id }}" {{ 'checked' if l.decision == 'vente' }} {{ 'disabled' if l.verrouillee }}>
+            vendre à part <span class="tres-doux">(sinon reste dans : {{ plan_vente|selectattr('code', 'equalto', l.parent)|map(attribute='nom')|first }})</span></label>{% endif %}
+          {% if l.verrouillee %} <span class="badge">vendue / réservée</span>{% endif %}</td>
+        <td>{{ badge(l.etat, ETATS) }}</td>
+        <td><select name="grade_{{ l.id }}" {{ 'disabled' if l.verrouillee }}>
+          {% for g in GRADES %}<option value="{{ g }}" {{ 'selected' if g == l.grade }}>{{ g }}</option>{% endfor %}</select></td>
+        <td>{% for p in l.pieces %}<a class="code" href="{{ url_for('stock.piece', code=p.code) }}">{{ p.code }}</a> {% endfor %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <div class="carte-pied"><button type="submit" class="primaire">{{ icone('imprimante') }}Vendre la sélection : étiquettes + atelier d'annonces</button>
+    <span class="doux petit">Les pièces déjà créées sont mises à jour, jamais en double. Rien n'est publié sur eBay à cette étape.</span></div>
+</form>
+{% endif %}
+
 <div class="grille g-principal">
   <div class="pile">
     <form class="carte" method="post">

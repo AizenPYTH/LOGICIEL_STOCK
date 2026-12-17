@@ -10,7 +10,7 @@ from pathlib import Path
 from flask import (abort, current_app, flash, jsonify, redirect, render_template, request, send_from_directory, url_for)
 from werkzeug.utils import secure_filename
 
-from . import apple, atelier, photos, produits, reception, services
+from . import apple, atelier, impression, photos, produits, reception, services
 from .services import ErreurMetier
 from .web import _imprimer, bp, conn, ecrire, operateur, retour_sur
 
@@ -335,8 +335,9 @@ def mac(code):
         return redirect(url_for("stock.mac", code=m["code"]))
     pieces = c.execute(services.SQL_PIECE + " WHERE p.mac_id = ? AND p.statut != 'rebut' ORDER BY c.ordre, p.id",
                        (m["id"],)).fetchall()
+    plan_vente = atelier.plan_demontage(c, m) if m["statut"] in ("a_diagnostiquer", "diagnostique", "demonte") else []
     return render_template(
-        "mac.html", mac=m, points=atelier.points_du_mac(c, m), pieces=pieces,
+        "mac.html", mac=m, points=atelier.points_du_mac(c, m), pieces=pieces, plan_vente=plan_vente,
         photos_mac=photos.du_mac(c, m["id"]), historique=services.historique(c, m["code"], 50), **_contexte_mac(c, m),
     )
 
@@ -497,6 +498,91 @@ def mac_demontage(code):
             return redirect(url_for("stock.mac_demontage", code=suivant) if suivant else url_for("stock.demontage_liste"))
         return redirect(url_for("stock.mac", code=m["code"]))
     return render_template("demontage.html", mac=m, plan=plan, preuve="", **_contexte_demontage(c, m))
+
+
+_GARDEES_SI_DECOCHEE = ("interne", "inutilisable", "absent", "non_recupere")
+
+
+def _decisions_vente(plan) -> tuple[dict, str | None]:
+    """Cases « je vends » de la fiche du Mac → décisions de démontage.
+
+    Cochée : vendue ; un composant (clavier, batterie…) reste dans son ensemble coché (top case…),
+    sauf « vendre à part ».
+    Décochée : non récupérée (on garde « interne », « inutilisable », « absente » déjà choisis).
+    Une pièce vendue ou réservée ne bouge pas.
+    """
+    f = request.form
+    coches = {int(x) for x in f.getlist("vendre") if x.isdigit()}
+    a_part = {int(x) for x in f.getlist("a_part") if x.isdigit()}
+    par_code = {l["code"]: l for l in plan}
+    decisions = {}
+    for l in plan:
+        i = l["id"]
+        base = {"grade": f.get(f"grade_{i}") or l["grade"], "origine": l["origine"] or "inconnue",
+                "quantite": l["quantite"] or 1, "note": l["note"]}
+        if l["verrouillee"]:
+            decision = l["decision"]
+        elif i in coches:
+            parent = par_code.get(l["parent"] or "")
+            # Composant laissé dans son ensemble (clavier dans le top case…) si l'ensemble est vendu aussi
+            dans_ensemble = (parent is not None and i not in a_part
+                             and (parent["id"] in coches or (parent["verrouillee"] and l["decision"] == "ensemble")))
+            decision = "ensemble" if dans_ensemble else "vente"
+        else:
+            decision = l["decision"] if l["decision"] in _GARDEES_SI_DECOCHEE else "non_recupere"
+        decisions[i] = base | {"decision": decision}
+    preuve = next((p["preuve_origine"] for l in plan for p in l["pieces"] if p["preuve_origine"]), None)
+    return decisions, preuve
+
+
+@bp.route("/macs/<code>/vendre", methods=["POST"])
+def mac_vendre(code):
+    """Parcours simple : je coche ce que je vends → pièces créées, toutes les étiquettes, brouillons d'annonces."""
+    c = conn()
+    m = _mac_ou_404(code)
+    plan = atelier.plan_demontage(c, m)
+    decisions, preuve = _decisions_vente(plan)
+    vendues = [i for i, d in decisions.items() if d["decision"] == "vente"]
+    if not vendues:
+        flash("Cochez au moins une pièce à vendre.", "erreur")
+        return redirect(url_for("stock.mac", code=m["code"]))
+    from .ebay import produits_ebay
+
+    def vendre(cx):
+        atelier.appliquer_demontage(cx, operateur(), m, decisions, preuve, imprimer=False)
+        marques = ",".join("?" * len(vendues))
+        pieces = cx.execute(
+            "SELECT p.code, p.statut, pr.code AS produit FROM pieces p LEFT JOIN produits pr ON pr.groupe_id = p.groupe_id"
+            f" WHERE p.mac_id = ? AND p.statut IN ('en_stock', 'reservee') AND p.categorie_id IN ({marques}) ORDER BY p.id",
+            (m["id"], *vendues)).fetchall()
+        produits_codes = list(dict.fromkeys(p["produit"] for p in pieces if p["produit"]))
+        prep = produits_ebay.preparer(cx, operateur(), produits_codes) if produits_codes else \
+            {"crees": [], "existants": [], "ignores": []}
+        etiquettes = [p["code"] for p in pieces if p["statut"] == "en_stock"]
+        # Toutes les étiquettes d'un coup ; celles déjà imprimées ne ressortent pas (« Réimprimer » plus bas)
+        envoyees = 0 if navigateur else impression.mettre_en_file(cx, etiquettes, origine="auto", operateur=operateur())
+        return {"etiquettes": etiquettes, "envoyees": envoyees,
+                "a_completer": [p["code"] for p in pieces if not p["produit"]],
+                "produits": prep["crees"] + prep["existants"], "ignores": prep["ignores"]}
+
+    navigateur = services.parametres(c).get("imprimante_mode", "dymo") == "navigateur"
+    r, erreur = ecrire(vendre)
+    if erreur:
+        return redirect(url_for("stock.mac", code=m["code"]))
+    suite = url_for("stock.ebay_revue", codes=",".join(r["produits"])) if r["produits"] else url_for("stock.mac", code=m["code"])
+    message = f"{m['code']} : {len(r['etiquettes'])} pièce(s) à vendre, {len(r['produits'])} annonce(s) dans l'atelier"
+    if not navigateur:
+        message += (f", {r['envoyees']} étiquette(s) envoyée(s) à l'imprimante." if r["envoyees"] else
+                    " — étiquettes déjà imprimées (bouton « Réimprimer » sur la fiche du Mac).")
+    if r["a_completer"]:
+        message += (f" {len(r['a_completer'])} pièce(s) sans annonce : la fiche du Mac est incomplète"
+                    " (couleur, configuration…). Complétez-la puis recliquez sur « Vendre ».")
+    flash(message, "attention" if r["a_completer"] else "ok")
+    for x in r["ignores"]:
+        flash(x, "attention")
+    if navigateur and r["etiquettes"]:
+        return redirect(url_for("stock.etiquettes_apercu", codes=",".join(r["etiquettes"]), imprimer=1, retour=suite))
+    return redirect(suite)
 
 
 def _plan_avec_formulaire(plan, decisions):

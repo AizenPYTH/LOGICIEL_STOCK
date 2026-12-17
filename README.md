@@ -105,6 +105,28 @@ et une douchette USB branchée au PC ouvre directement la fiche scannée.
 Rien de ce qui marchait en 1.0 n'a été retiré ; vos données sont reprises telles
 quelles (voir [Mise à jour](#mise-à-jour-depuis-la-version-10-ou-03)).
 
+**Le plus simple : vendre les pièces d'un Mac en un clic**
+
+Ouvrez le Mac (MacBook → cliquez sur son code) : la carte **« Vendre les pièces
+de ce Mac »** est en haut.
+
+1. Cochez ce que vous vendez (tout est coché par défaut, sauf les pièces de faible valeur).
+   Un clavier, une batterie… restent dans leur top case, sauf si vous cochez **« vendre à part »**.
+2. Ajustez le grade si besoin (le grade du Mac est proposé).
+3. Cliquez **« Vendre la sélection »**. Les pièces sont créées, **toutes les
+   étiquettes (nom + QR code) sortent d'un coup**, et les annonces arrivent en
+   brouillon dans l'**atelier d'annonces**.
+4. Dans l'atelier, vérifiez le prix et les photos, puis cliquez **« Publier la sélection »**.
+
+Recliquer ne crée jamais de doublon et ne réimprime pas les étiquettes déjà sorties
+(bouton « Réimprimer » plus bas sur la fiche du Mac).
+
+**Grade de chaque Mac** : il est lu dans la liste du fournisseur (colonne « Grade » :
+A, B, C, HS), il se corrige sur la fiche du Mac, et il est proposé pour ses pièces.
+Pour une ligne de plusieurs Mac (« 15x A1707 »), la couleur et l'année ne sont jamais
+choisies à votre place : « À préciser Mac par Mac ». Un modèle qui n'existe qu'en une
+couleur (A1502 : Argent) est rempli tout seul. Le n° de série se met sur la fiche de chaque Mac.
+
 **Aller plus vite au clavier**
 
 - **Actions** (en haut, ou **Ctrl + K**) : tapez quelques lettres (« photos manq »,
@@ -699,7 +721,7 @@ Trois niveaux, à ne pas confondre : des **tests automatiques**, des **simulatio
 faux eBay, fausse DYMO, faux Zebra) et des **tests sur votre vrai matériel**, que seul
 vous pouvez faire.
 
-**Tests automatiques** (refaits sur GitHub à chaque modification) — 212 tests :
+**Tests automatiques** (refaits sur GitHub à chaque modification) — 223 tests :
 
 - réception (texte, Excel, CSV, PDF, contrôles de couleur, doublons), diagnostic,
   démontage, ensembles, preuve d'origine, démontage en série avec écran de contrôle et
