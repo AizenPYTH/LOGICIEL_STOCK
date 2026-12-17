@@ -10,7 +10,7 @@ import outils
 PAGES = ["/", "/reception", "/lots", "/macs", "/diagnostic", "/demontage", "/produits", "/pieces",
          "/bacs", "/impressions", "/historique", "/ebay", "/ebay/revue", "/ebay/fiches", "/ventes", "/rentabilite",
          "/apple", "/apple/modeles/nouveau", "/parametres", "/parametres/sauvegardes", "/photos/manquantes",
-         "/photos/phototheque", "/recherche?q=A1466"]
+         "/photos/phototheque", "/recherche?q=A1466", "/mise-a-jour"]
 
 
 def actions(page: str) -> list:
@@ -35,7 +35,7 @@ def test_pages_sans_fuite_technique(client, app):
         for motif in ("sqlite3.Row", "Traceback", "Une erreur inattendue", "{{", "{%"):
             assert motif not in page, (url, motif)
         # Le numéro de version du menu n'est jamais écrasé par une variable de la page (bug de la 1.0 sur /apple).
-        assert f'Version {app.config["VERSION"]}</div>' in page, url
+        assert f'title="Mise à jour du logiciel">Version {app.config["VERSION"]}</a>' in page, url
 
 
 def test_tableaux_triables(client, conn):

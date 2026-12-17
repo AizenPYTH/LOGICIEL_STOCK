@@ -55,11 +55,17 @@
       <a class="statut-ligne" href="{{ url_for('stock.parametres_ebay') }}">
         <i class="point {{ etat.ebay.classe }}" data-point="ebay"></i>eBay
         <span data-texte="ebay">{{ etat.ebay.texte }}</span></a>
-      <div class="rail-version">Version {{ version }}</div>
+      <a class="rail-version" href="{{ url_for('stock.mise_a_jour') }}" title="Mise à jour du logiciel">Version {{ version }}{% if maj.locale.build %} · n° {{ maj.locale.build }}{% endif %}{% if maj.disponible %} · <strong>nouvelle version</strong>{% endif %}</a>
     </div>
   </aside>
 
   <div class="principal">
+    {% if maj_message %}
+    <div class="bandeau-maj {{ 'ok' if maj_message.ok else 'echec' }}" role="status">{{ icone('coche' if maj_message.ok else 'alerte') }}<span>{{ maj_message.texte }}</span></div>
+    {% elif maj.disponible and not maj.installation and request.endpoint != 'stock.mise_a_jour' %}
+    <div class="bandeau-maj" role="note">{{ icone('telecharger') }}<span><strong>Nouvelle version disponible</strong> (n° {{ maj.disponible.build }}).</span>
+      <a class="bouton primaire petit" href="{{ url_for('stock.mise_a_jour') }}">Voir et installer</a></div>
+    {% endif %}
     {% if mode_demo %}
     <div class="bandeau-demo" role="note">
       <strong>MODE DÉMONSTRATION</strong>
@@ -131,6 +137,7 @@
   ('Informations Apple à confirmer', url_for('stock.apple', etat='a_confirmer'), 'Action', 'verifier base', ''),
   ("File d'impression des étiquettes", url_for('stock.impressions'), 'Action', 'dymo etiquettes imprimer', ''),
   ('Sauvegardes', url_for('stock.parametres_sauvegardes'), 'Action', 'sauvegarder restaurer', ''),
+  ('Mise à jour du logiciel', url_for('stock.mise_a_jour'), 'Action', 'nouvelle version installer maj', ''),
   ('Recherche produit (scan Zebra)', url_for('stock.recherche_produit'), 'Action', 'scanner zebra chercher piece', ''),
   ('Téléphone Zebra', url_for('stock.parametres_zebra'), 'Action', 'scanner datawedge', ''),
   ('Compte eBay', url_for('stock.parametres_ebay'), 'Action', 'connexion', ''),

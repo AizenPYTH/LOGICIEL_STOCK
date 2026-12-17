@@ -8,6 +8,9 @@ on:
 jobs:
   windows:
     runs-on: windows-latest
+    # « contents: write » : publier l'exe vérifié comme version GitHub (mise à jour en un clic).
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -22,6 +25,21 @@ jobs:
 
       - name: Tests
         run: python -m pytest -q
+
+      # Numéro de fabrication glissé dans l'exe : le logiciel installé le compare aux versions publiées.
+      # Canal = nom de la branche (sans « claude/ ») : un exe ne reçoit que les versions de sa branche.
+      - name: Numéroter la version
+        shell: pwsh
+        run: |
+          $canal = "${{ github.ref_name }}" -replace '^claude/', '' -replace '[^A-Za-z0-9._-]', '-'
+          $version = (Select-String -Path stock\__init__.py -Pattern '__version__ = "(.+?)"').Matches[0].Groups[1].Value
+          $infos = [ordered]@{
+            build = [int]$env:GITHUB_RUN_NUMBER; canal = $canal; version = $version
+            commit = $env:GITHUB_SHA.Substring(0, 7); date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'")
+            depot = $env:GITHUB_REPOSITORY
+          }
+          $infos | ConvertTo-Json | Set-Content -Path stock\data\build.json -Encoding utf8
+          Get-Content stock\data\build.json
 
       - name: Construire l'exe
         run: >
@@ -57,7 +75,7 @@ jobs:
             try {
               $r = Invoke-WebRequest -Uri http://localhost:8765/ -UseBasicParsing -TimeoutSec 5
               if ($r.StatusCode -eq 200 -and $r.Content -match "De la palette") {
-                foreach ($page in "/scan", "/reception", "/lots", "/macs", "/diagnostic", "/demontage", "/produits", "/bacs", "/ebay", "/ebay?onglet=sur_ebay", "/ebay/revue", "/ventes", "/apple", "/apple/modeles/1", "/impressions", "/parametres", "/parametres/ebay", "/parametres/zebra", "/api/logiciel", "/etiquettes/image/TEST-GAUCHE.png", "/static/polices/instrument-sans-latin.woff2") {
+                foreach ($page in "/scan", "/reception", "/lots", "/macs", "/diagnostic", "/demontage", "/produits", "/bacs", "/ebay", "/ebay?onglet=sur_ebay", "/ebay/revue", "/ventes", "/apple", "/apple/modeles/1", "/impressions", "/parametres", "/parametres/ebay", "/parametres/zebra", "/mise-a-jour", "/api/logiciel", "/api/mise-a-jour", "/etiquettes/image/TEST-GAUCHE.png", "/static/polices/instrument-sans-latin.woff2") {
                   $q = Invoke-WebRequest -Uri ("http://localhost:8765" + $page) -UseBasicParsing -TimeoutSec 5
                   if ($q.StatusCode -ne 200) { throw "Page $page en erreur" }
                 }
@@ -182,3 +200,83 @@ jobs:
           Get-Content $rapport
           $r = Get-Content $rapport -Raw | ConvertFrom-Json
           if (-not $r.ok) { Write-Error "Fenêtre incomplète"; exit 1 }
+
+      # Mise à jour en un clic, sur un vrai Windows : le script remplace l'exe et relance la nouvelle version
+      # (réussite), puis une « nouvelle version » qui ne démarre pas est refusée et l'ancienne est remise.
+      - name: Vérifier la mise à jour en un clic
+        shell: pwsh
+        run: |
+          $env:PYTHONPATH = (Get-Location).Path
+          $prep = Join-Path $env:RUNNER_TEMP "preparer_maj.py"
+          @'
+          import json, sys
+          from pathlib import Path
+          from stock import maj
+          dossier, nouveau, delai = Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3])
+          script, params = maj.preparer_script(dossier / "donnees", nouveau, 999, exe=dossier / "LogicielStock.exe",
+                                               pids=[], arguments=["--serveur", "--port", "8791"])
+          p = json.loads(params.read_text(encoding="utf-8")); p["delai"] = delai
+          params.write_text(json.dumps(p, ensure_ascii=False), encoding="utf-8")
+          print(script); print(params)
+          '@ | Set-Content -Path $prep -Encoding utf8
+          function Essai($nom, $nouveau, $delai) {
+            $d = Join-Path $env:RUNNER_TEMP "maj-$nom"
+            New-Item -ItemType Directory -Force $d | Out-Null
+            Copy-Item dist\LogicielStock.exe (Join-Path $d "LogicielStock.exe")
+            Copy-Item $nouveau (Join-Path $d "LogicielStock.nouveau.exe")
+            $script, $params = python $prep $d (Join-Path $d "LogicielStock.nouveau.exe") $delai
+            $ps = Start-Process powershell.exe -ArgumentList "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $script, "-Parametres", $params -PassThru
+            $null = $ps.Handle
+            if (-not $ps.WaitForExit(240000)) { Stop-Process -Id $ps.Id -Force; throw "Script de mise à jour bloqué ($nom)" }
+            Get-Content (Join-Path $d "donnees\mise-a-jour\journal.txt") | Write-Host
+            $reponse = $null
+            for ($i = 0; $i -lt 30 -and -not $reponse; $i++) {
+              try { $reponse = (Invoke-WebRequest -Uri http://localhost:8791/ -UseBasicParsing -TimeoutSec 5).Content } catch { Start-Sleep -Seconds 2 }
+            }
+            Get-Process LogicielStock -ErrorAction SilentlyContinue | Stop-Process -Force
+            Start-Sleep -Seconds 3
+            return @{ code = $ps.ExitCode; dossier = $d; page = "$reponse" }
+          }
+          # 1) Réussite : la « nouvelle version » est l'exe vérifié lui-même.
+          $r = Essai "reussite" "dist\LogicielStock.exe" 120
+          "Code du script : $($r.code)"
+          if ($r.code -ne 0) { Write-Error "Mise à jour en échec"; exit 1 }
+          if (-not (Test-Path (Join-Path $r.dossier "donnees\mise-a-jour\version-precedente.exe"))) { Write-Error "Ancienne version non gardée"; exit 1 }
+          if (Test-Path (Join-Path $r.dossier "LogicielStock.nouveau.exe")) { Write-Error "Nouvelle version non mise en place"; exit 1 }
+          if ($r.page -notmatch "Mise à jour installée : version") { Write-Error "Message de réussite absent"; exit 1 }
+          # 2) Échec : un programme qui ne démarre pas le logiciel -> refusé, l'ancienne version revient seule.
+          $r = Essai "echec" "$env:WINDIR\System32\whoami.exe" 20
+          "Code du script : $($r.code)"
+          $avant = (Get-FileHash dist\LogicielStock.exe).Hash
+          if ($r.code -ne 1) { Write-Error "L'échec n'a pas été détecté"; exit 1 }
+          if ((Get-FileHash (Join-Path $r.dossier "LogicielStock.exe")).Hash -ne $avant) { Write-Error "L'ancienne version n'a pas été remise"; exit 1 }
+          if (-not (Test-Path (Join-Path $r.dossier "donnees\mise-a-jour\version-refusee.exe"))) { Write-Error "Version refusée non mise de côté"; exit 1 }
+          if ($r.page -notmatch "ancienne version a ") { Write-Error "L'ancienne version n'a pas redémarré avec son message"; exit 1 }
+          "Mise à jour en un clic : réussite et retour arrière vérifiés"
+
+      # Mise à jour en un clic : seul un exe qui a passé toutes les vérifications ci-dessus est publié.
+      # Le logiciel installé le voit (bandeau « Nouvelle version disponible ») et l'installe lui-même.
+      - name: Publier la mise à jour
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $b = Get-Content stock\data\build.json -Raw | ConvertFrom-Json
+          $tag = "$($b.canal)-build-$($b.build)"
+          $existantes = @(gh release list --repo $env:GITHUB_REPOSITORY --limit 200 --json tagName --jq '.[].tagName')
+          if ($existantes -contains $tag) { "Version $tag déjà publiée (relance)"; exit 0 }
+          $h = (Get-FileHash dist\LogicielStock.exe -Algorithm SHA256).Hash.ToLower()
+          Set-Content -Path dist\LogicielStock.exe.sha256 -Value "$h  LogicielStock.exe" -NoNewline -Encoding ascii
+          # Notes : message du commit, sans les lignes techniques de fin.
+          $lignes = git log -1 --format=%B | Where-Object { $_ -notmatch '^(Co-Authored-By|Claude-Session|Signed-off-by):' }
+          $notes = Join-Path $env:RUNNER_TEMP "notes.md"
+          (($lignes -join "`n").Trim() + "`n`nCommit $($b.commit), fabriqué et vérifié automatiquement.") | Set-Content -Path $notes -Encoding utf8
+          gh release create $tag dist\LogicielStock.exe dist\LogicielStock.exe.sha256 --repo $env:GITHUB_REPOSITORY `
+            --target $env:GITHUB_SHA --title "Stock Mac $($b.version) — n° $($b.build)" --notes-file $notes
+          if ($LASTEXITCODE -ne 0) { Write-Error "Publication de $tag refusée"; exit 1 }
+          "Publiée : $tag (sha256 $h)"
+          # On garde les 5 dernières versions de ce canal.
+          $canal = @(gh release list --repo $env:GITHUB_REPOSITORY --limit 200 --json tagName --jq '.[].tagName') |
+            Where-Object { $_ -like "$($b.canal)-build-*" } |
+            Sort-Object { [int]($_ -replace '^.*-build-', '') } -Descending
+          foreach ($t in ($canal | Select-Object -Skip 5)) { gh release delete $t --repo $env:GITHUB_REPOSITORY --cleanup-tag --yes; "Supprimée : $t" }

@@ -24,7 +24,7 @@ from flask import (
     render_template, request, send_file, url_for,
 )
 
-from . import apple, atelier, db, etiquettes, impression, produits, reseau, services, zebra
+from . import apple, atelier, db, etiquettes, impression, maj, produits, reseau, services, zebra
 from .ebay import annonces as ebay_annonces
 from .ebay import compte as ebay_compte
 from .ebay import synchro as ebay_synchro
@@ -238,6 +238,8 @@ def _contexte():
         "etat": etat_systeme(),
         "bureau": mode_bureau(),
         "mode_demo": bool(current_app.config.get("DEMO")),
+        "maj": maj.etat_public(),
+        "maj_message": maj.message_a_afficher(),
     }
 
 
@@ -951,3 +953,4 @@ from . import web_ebay  # noqa: E402,F401  (eBay et photos, même blueprint)
 from . import web_fiabilite  # noqa: E402,F401  (sauvegardes, journal des erreurs, doubles envois)
 from . import web_atelier_annonces  # noqa: E402,F401  (fiches commerciales, aperçu d'annonce)
 from . import web_rentabilite  # noqa: E402,F401  (rentabilité des palettes)
+from . import web_maj  # noqa: E402,F401  (mise à jour du logiciel en un clic)

@@ -838,4 +838,27 @@
     setInterval(maj, synchroEnCours ? 2500 : 10000);
     setTimeout(maj, 1500);
   }
+  // Mise à jour du logiciel : avancement du téléchargement, puis attente du redémarrage.
+  var pageMaj = document.querySelector('[data-maj-en-cours]');
+  if (pageMaj) {
+    var barreMaj = pageMaj.querySelector('[data-maj-barre]');
+    var etapeMaj = pageMaj.querySelector('[data-maj-etape]');
+    var suivreMaj = function () {
+      fetch('/api/mise-a-jour', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
+        var i = d.installation || {};
+        if (i.erreur || !i.etape) { window.location.reload(); return; }
+        if (etapeMaj) { etapeMaj.innerHTML = '<strong></strong>'; etapeMaj.firstChild.textContent = i.etape; }
+        if (barreMaj && i.total) { barreMaj.style.width = Math.min(100, Math.round(100 * i.fait / i.total)) + '%'; }
+        setTimeout(suivreMaj, 1000);
+      }).catch(function () {
+        // Le logiciel s'est fermé pour s'installer : on attend qu'il réponde à nouveau.
+        if (etapeMaj) { etapeMaj.innerHTML = '<strong>Redémarrage sur la nouvelle version…</strong>'; }
+        setTimeout(function attendre() {
+          fetch('/api/logiciel', { cache: 'no-store' }).then(function () { window.location.href = '/'; })
+            .catch(function () { setTimeout(attendre, 2000); });
+        }, 3000);
+      });
+    };
+    setTimeout(suivreMaj, 800);
+  }
 })();

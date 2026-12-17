@@ -30,10 +30,11 @@ sur la pièce et je passe à la suivante.**
 8. [eBay : connexion, annonces en masse, ventes](#ebay--connexion-annonces-en-masse-ventes)
 9. [Mode démonstration](#mode-démonstration)
 10. [Procédure de test en 14 étapes](#procédure-de-test-en-14-étapes)
-11. [Mise à jour depuis la version 1.0 (ou 0.3)](#mise-à-jour-depuis-la-version-10-ou-03)
-12. [Ce qui a été vérifié, ce qui reste à essayer chez vous](#ce-qui-a-été-vérifié-ce-qui-reste-à-essayer-chez-vous)
-13. [Récupérer l'exe](#récupérer-lexe)
-14. [Pour les développeurs](#pour-les-développeurs)
+11. [Mise à jour du logiciel en un clic](#mise-à-jour-du-logiciel-en-un-clic)
+12. [Mise à jour depuis la version 1.0 (ou 0.3)](#mise-à-jour-depuis-la-version-10-ou-03)
+13. [Ce qui a été vérifié, ce qui reste à essayer chez vous](#ce-qui-a-été-vérifié-ce-qui-reste-à-essayer-chez-vous)
+14. [Récupérer l'exe](#récupérer-lexe)
+15. [Pour les développeurs](#pour-les-développeurs)
 
 ## Comment ça marche
 
@@ -847,6 +848,46 @@ Ce sont de **vraies annonces** sur votre compte : un acheteur peut les acheter.
 - **Si ça bloque** : une annonce refusée passe dans l'onglet **Erreurs** avec le message
   d'eBay (caractéristique obligatoire, catégorie, photo…) : corrigez puis republiez.
 
+## Mise à jour du logiciel en un clic
+
+Plus besoin d'aller chercher un nouvel exe sur GitHub à chaque modification : **le logiciel
+se met à jour lui-même**. Il faut seulement installer **une dernière fois à la main** un exe
+qui contient cette fonction (version 1.1.0, n° de fabrication affiché en bas du menu de
+gauche). Ensuite :
+
+1. À chaque modification, GitHub fabrique l'exe, le **vérifie** (démarrage, pages,
+   démonstration, impression Windows, facture PDF, fenêtre, et un essai complet de mise à
+   jour sur Windows) et seulement alors le **publie** comme nouvelle version.
+2. Stock Mac regarde s'il y a une nouvelle version **au démarrage puis toutes les 6 heures**
+   (aucun compte ni mot de passe : il lit la liste publique des versions). Un bandeau
+   s'affiche : **« Nouvelle version disponible — Voir et installer »**. La page
+   **Paramètres → Mise à jour** (ou le numéro de version en bas du menu) montre la version
+   installée, les nouveautés et un bouton **Vérifier maintenant**.
+3. **Mettre à jour maintenant** : le logiciel
+   - fait une **sauvegarde complète** de vos données (type *Avant mise à jour*, dans
+     Paramètres → Sauvegardes) ;
+   - télécharge la nouvelle version et **vérifie son empreinte** (un fichier abîmé ou
+     incomplet est refusé, rien n'est remplacé) ;
+   - se ferme, remplace l'exe et **redémarre tout seul** sur la nouvelle version (avec les
+     mêmes options, par ex. la démonstration). Comptez une minute. Le bandeau
+     « Mise à jour installée » confirme.
+4. **Si la nouvelle version ne démarre pas** dans les 2 minutes, l'ancienne est **remise
+   automatiquement** et relancée, avec le message « L'ancienne version a été remise, rien
+   n'est perdu ».
+
+Bon à savoir :
+
+- Vos données (`donnees`) ne sont jamais touchées par la mise à jour ; seul l'exe change.
+- La version précédente est gardée dans `donnees\mise-a-jour\version-precedente.exe` :
+  pour revenir en arrière à la main, fermez le logiciel et remettez ce fichier à la place de
+  `LogicielStock.exe` (renommé). Le déroulement est noté dans `donnees\mise-a-jour\journal.txt`.
+- Le dossier de l'exe doit être **modifiable** (Bureau, Documents, un dossier à vous — pas
+  `C:\Program Files`) ; sinon le logiciel le dit et ne fait rien.
+- **Fermez la démonstration** si elle est ouverte en même temps (même exe).
+- Le logiciel ne suit que les versions de **sa** branche de développement (ici
+  `stock-mac-1.1`) : jamais une version d'essai d'une autre branche.
+- Sans Internet, rien ne se passe : le logiciel réessaiera plus tard.
+
 ## Mise à jour depuis la version 1.0 (ou 0.3)
 
 Fermez l'ancien logiciel, remplacez l'exe **dans le même dossier** (celui qui contient
@@ -880,7 +921,7 @@ Trois niveaux, à ne pas confondre : des **tests automatiques**, des **simulatio
 faux eBay, fausse DYMO, faux Zebra) et des **tests sur votre vrai matériel**, que seul
 vous pouvez faire.
 
-**Tests automatiques** (refaits sur GitHub à chaque modification) — 293 tests :
+**Tests automatiques** (refaits sur GitHub à chaque modification) — 302 tests :
 
 - réception (texte, Excel, CSV, PDF, contrôles de couleur, doublons), diagnostic,
   démontage, ensembles, preuve d'origine, démontage en série avec écran de contrôle et
@@ -897,6 +938,9 @@ vous pouvez faire.
   base, doubles clics, écritures simultanées ;
 - interface : chaque action rapide mène à une page, aucune page n'affiche d'erreur
   technique ;
+- mise à jour en un clic : choix de la bonne version (même branche, plus récente,
+  complète), sauvegarde avant, fichier abîmé refusé sans rien remplacer, script de
+  remplacement avec retour à l'ancienne version, messages après redémarrage ;
 - mode démonstration : dossier à part, refus d'ouvrir une base réelle (qui n'est pas
   modifiée d'un octet), eBay coupé, « DÉMO » sur les étiquettes, remise à zéro,
   sauvegardes jamais mélangées ;
@@ -908,7 +952,9 @@ vous pouvez faire.
 **Vérifié aussi** : toutes les pages ouvertes dans un vrai navigateur (Chromium), en
 grand écran et en fenêtre étroite, sans débordement ni erreur, y compris la
 démonstration ; l'exe Windows est fabriqué et démarré (normal et `--demo`), toutes les
-pages répondent, la fenêtre WebView2 s'ouvre.
+pages répondent, la fenêtre WebView2 s'ouvre ; sur le Windows de GitHub, une mise à jour
+complète est faite (l'exe est remplacé puis redémarre) ainsi qu'une mise à jour ratée
+(l'ancienne version est remise et redémarre seule).
 
 **Simulé seulement — ce ne sont pas des tests sur votre matériel** :
 
@@ -919,6 +965,9 @@ pages répondent, la fenêtre WebView2 s'ouvre.
   pilote Windows, sans fenêtre, avec exactement le même code que pour la DYMO, vers
   « Microsoft Print to PDF » et vers une imprimante « DYMO » d'essai qui écrit dans un
   fichier (vérification, rouleau gauche puis droit, suivi du travail Windows) ;
+- **mise à jour en un clic** : essayée sur le Windows de GitHub, pas encore sur votre PC ;
+  la toute première mise à jour chez vous est à surveiller (bandeau « Mise à jour
+  installée » au redémarrage) ;
 - **Zebra** : la page Zebra et ses modes ont été pilotés depuis un navigateur qui imite
   un téléphone ; DataWedge et la lecture des étiquettes n'ont pas pu être essayés ;
 - **base Apple** : rien n'a été ajouté ni « vérifié » faute de pouvoir consulter les
@@ -930,9 +979,12 @@ DYMO (étapes 4 à 8), le Zebra (9 à 12) et eBay (13 et 14).
 
 ## Récupérer l'exe
 
-L'exe est fabriqué automatiquement par GitHub à chaque modification (onglet
-**Actions** du dépôt → dernier passage de « Fabriquer LogicielStock.exe » → en
-bas, **Artifacts** → `LogicielStock-windows`). Il faut être connecté à GitHub.
+L'exe est fabriqué automatiquement par GitHub à chaque modification. Une fois vérifié, il
+est publié dans les **Releases** du dépôt (« Stock Mac 1.1.0 — n° … », fichier
+`LogicielStock.exe`, sans compte GitHub) : c'est là que le logiciel va chercher ses
+[mises à jour](#mise-à-jour-du-logiciel-en-un-clic). Le même exe reste aussi dans l'onglet
+**Actions** → « Fabriquer LogicielStock.exe » → **Artifacts** → `LogicielStock-windows`
+(connexion GitHub nécessaire).
 
 ## Pour les développeurs
 

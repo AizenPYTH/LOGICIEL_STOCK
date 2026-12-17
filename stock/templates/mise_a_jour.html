@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete, cles, repli, onglets_parametres with context %}
+{% block titre %}Mise à jour du logiciel{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.parametres') }}">Paramètres</a><span class="sep">/</span><strong>Mise à jour</strong>{% endblock %}
+{% block contenu %}
+{% call tete("Mise à jour du logiciel", "Un clic : sauvegarde de vos données, téléchargement, le logiciel se ferme et se rouvre tout seul.") %}
+  {% if m.locale.build and not m.installation %}
+  <form method="post" action="{{ url_for('stock.mise_a_jour_verifier') }}" class="en-ligne">
+    <button type="submit" class="{{ 'secondaire' if m.disponible else 'primaire' }}">{{ icone('actualiser') }}Vérifier maintenant</button></form>
+  {% endif %}
+{% endcall %}
+
+{{ onglets_parametres('maj') }}
+
+<div class="page-etroite" data-maj {% if m.installation and m.installation.etape and not m.installation.erreur %}data-maj-en-cours{% endif %}>
+{{ cles([
+  ("Version installée", version ~ ((" · n° " ~ m.locale.build) if m.locale.build else " · développement")),
+  ("Publiée le", (m.locale.date[:10]|date_fr) if m.locale.date else "—"),
+  ("Dernière vérification", m.verifie_texte or "pas encore"),
+]) }}
+
+{% if m.installation and m.installation.erreur %}
+<div class="encart danger">{{ icone('alerte') }}<div><strong>La mise à jour n'a pas pu se faire.</strong> {{ m.installation.erreur }}.
+  Rien n'a été changé : vous gardez la version actuelle.</div></div>
+{% endif %}
+
+{% if m.installation and m.installation.etape and not m.installation.erreur %}
+<section class="carte">
+  <div class="carte-tete"><h2>{{ icone('telecharger') }}Installation en cours</h2></div>
+  <div class="carte-corps">
+    <p data-maj-etape><strong>{{ m.installation.etape }}</strong></p>
+    <div class="barre-progression"><span data-maj-barre style="width:{{ ((100 * m.installation.fait / m.installation.total)|round|int) if m.installation.total else 0 }}%"></span></div>
+    <p class="doux petit" style="margin-top:10px">Ne fermez pas le logiciel. Il va se fermer puis se rouvrir tout seul sur la nouvelle version
+      (environ une minute). Si la nouvelle version ne démarre pas, l'ancienne est remise automatiquement.</p>
+  </div>
+</section>
+{% elif m.disponible %}
+<section class="carte">
+  <div class="carte-tete"><h2>{{ icone('etoile') }}Nouvelle version disponible : n° {{ m.disponible.build }}</h2>
+    <span class="doux petit">{{ (m.disponible.date[:10]|date_fr) if m.disponible.date }} · {{ (m.disponible.taille / 1048576)|round|int }} Mo</span></div>
+  {% if m.disponible.notes %}<div class="carte-corps"><p class="notes-version">{{ m.disponible.notes }}</p></div>{% endif %}
+  <div class="carte-pied" style="display:grid;gap:8px;justify-content:stretch">
+    {% if m.actif %}
+    <form method="post" action="{{ url_for('stock.mise_a_jour_installer') }}"
+          data-confirmer="Installer la version {{ m.disponible.build }} ? Vos données sont sauvegardées avant ; le logiciel se ferme puis se rouvre tout seul."
+          data-confirmer-bouton="Installer">
+      <button type="submit" class="primaire grand" style="width:100%">{{ icone('telecharger') }}Mettre à jour maintenant</button></form>
+    <p class="doux petit centre" style="margin:0">Pensez à finir ce que vous faites (une impression en cours repart après le redémarrage).</p>
+    {% else %}
+    <p class="doux petit" style="margin:0">La mise à jour automatique se fait depuis le logiciel Windows (LogicielStock.exe).</p>
+    {% endif %}
+  </div>
+</section>
+{% elif m.locale.build %}
+<div class="encart ok">{{ icone('coche') }}<div><strong>Vous avez la dernière version.</strong>
+  Le logiciel vérifie tout seul au démarrage puis toutes les 6 heures.{% if m.erreur %} <span class="doux">({{ m.erreur }})</span>{% endif %}</div></div>
+{% else %}
+<div class="encart info">{{ icone('info') }}<div><strong>Version de développement.</strong>
+  La mise à jour automatique concerne le logiciel Windows fabriqué par GitHub (LogicielStock.exe).</div></div>
+{% endif %}
+
+{% call repli("Comment ça marche", "info", cle="maj-explication") %}
+  <div class="carte-corps">
+    <ol class="etapes-texte">
+      <li><strong>Sauvegarde</strong> — une copie de vos données est faite (Paramètres → Sauvegardes, « Avant mise à jour »).</li>
+      <li><strong>Téléchargement</strong> — le nouveau programme est téléchargé et contrôlé (empreinte numérique).</li>
+      <li><strong>Remplacement</strong> — le logiciel se ferme, le nouveau programme prend sa place et s'ouvre.</li>
+      <li><strong>Sécurité</strong> — s'il ne démarre pas dans les 2 minutes, l'ancien est remis tout seul.</li>
+    </ol>
+    <p class="doux petit" style="margin-top:12px">Vos données (dossier « donnees » à côté du logiciel) ne sont jamais modifiées par la mise à jour.
+      La version précédente est gardée dans « donnees\mise-a-jour\version-precedente.exe ».</p>
+  </div>
+{% endcall %}
+</div>
+{% endblock %}

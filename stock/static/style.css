@@ -949,3 +949,16 @@ button.texte-danger:hover { background: var(--danger-doux); color: var(--danger)
 .point-ligne { grid-template-columns: minmax(150px, 1fr) auto minmax(160px, 1.2fr); }
 .filtres .case-ligne { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; width: auto; }
 .filtres input[type=checkbox] { width: 16px; height: 16px; flex: none; }
+
+/* Mise à jour du logiciel */
+.bandeau-maj { display: flex; align-items: center; gap: 12px; padding: 9px 20px; background: var(--accent-doux); border-bottom: 1px solid var(--accent-bord); color: #26408f; font-size: 13.5px; }
+.bandeau-maj span { flex: 1; min-width: 0; }
+.bandeau-maj .ico { color: var(--accent); flex: none; }
+.bandeau-maj.ok { background: var(--ok-doux); border-color: var(--ok-bord); color: #0b5e42; }
+.bandeau-maj.ok .ico { color: var(--ok); }
+.bandeau-maj.echec { background: var(--danger-doux); border-color: var(--danger-bord); color: #8f2709; }
+.bandeau-maj.echec .ico { color: var(--danger); }
+a.rail-version { display: block; color: var(--tres-doux); text-decoration: none; }
+a.rail-version:hover { color: var(--texte-2); }
+a.rail-version strong { color: var(--accent); }
+.notes-version { white-space: pre-line; font-size: 13.5px; color: var(--texte-2); margin: 0; }

@@ -83,6 +83,7 @@
     <a href="{{ url_for('stock.parametres_donnees') }}" class="{{ 'actif' if actif == 'donnees' }}">{{ icone('sauvegarde') }}Pièces &amp; données</a>
     <a href="{{ url_for('stock.parametres_sauvegardes') }}" class="{{ 'actif' if actif == 'sauvegardes' }}">{{ icone('bouclier') }}Sauvegardes</a>
     <a href="{{ url_for('stock.historique') }}" class="{{ 'actif' if actif == 'historique' }}">{{ icone('historique') }}Historique</a>
+    <a href="{{ url_for('stock.mise_a_jour') }}" class="{{ 'actif' if actif == 'maj' }}">{{ icone('telecharger') }}Mise à jour{% if maj.disponible %} <span class="compteur">1</span>{% endif %}</a>
   </nav>
 {%- endmacro %}
 

@@ -22,7 +22,7 @@ import traceback
 import webbrowser
 from pathlib import Path
 
-from stock import __version__, bureau, create_app, demo
+from stock import __version__, bureau, create_app, demo, maj
 from stock.config import PORT_PAR_DEFAUT, dossier_donnees
 from stock.reseau import adresses_locales, port_occupe
 
@@ -106,8 +106,11 @@ def main() -> int:
     if en_demo:
         titre = bureau.TITRE + " — DÉMONSTRATION"
     afficher_adresses(port, app.config["DOSSIER_DONNEES"], en_demo)
+    maj.lire_resultat(app.config["DOSSIER_DONNEES"])  # message après une mise à jour (réussie ou annulée)
     bureau.demarrer_serveur(app, port)
+    maj.signaler_demarrage(adresse, app.config["DOSSIER_DONNEES"])  # nouvelle version lancée par la mise à jour : « je démarre bien »
     bureau.demarrer_services(app.config["CHEMIN_DB"], demo=en_demo)
+    maj.demarrer_verifications()  # nouvelle version disponible ? (au démarrage puis toutes les 6 h)
 
     if args.serveur:
         print("Serveur seul : fermez ce programme pour arrêter le logiciel.")
