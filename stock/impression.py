@@ -297,8 +297,41 @@ def _noter_etat(**valeurs) -> None:
         _etat.update(valeurs, verifie_le=_maintenant())
 
 
+_cache_sans_dymo = {"cle": None, "valeur": False, "le": 0.0}
+
+
+def sans_dymo(params: dict) -> bool:
+    """Réglé sur DYMO (réglage d'origine) mais aucune DYMO installée sur ce PC Windows : poste d'un collègue
+    avec une imprimante ordinaire. « Imprimer » passe alors par la fenêtre d'impression de Windows, étiquettes
+    sur une feuille A4. Une DYMO installée mais débranchée n'est pas concernée (les étiquettes l'attendent)."""
+    if (params.get("imprimante_mode") or "dymo") != "dymo" or ENVOYEUR is not None:
+        return False
+    from . import dymo
+    if not dymo.disponible():
+        return False
+    cle = params.get("dymo_imprimante") or ""
+    instant = time.monotonic()
+    if _cache_sans_dymo["cle"] != cle or instant - _cache_sans_dymo["le"] > 20:
+        try:
+            valeur = dymo.trouver(cle or None) is None
+        except Exception:  # noqa: BLE001 — liste des imprimantes illisible : on garde le réglage
+            valeur = False
+        _cache_sans_dymo.update(cle=cle, valeur=valeur, le=instant)
+    return bool(_cache_sans_dymo["valeur"])
+
+
+def mode_reel(params: dict) -> str:
+    """Le mode d'impression réellement utilisé (« navigateur » si aucune DYMO n'est installée)."""
+    return "navigateur" if sans_dymo(params) else (params.get("imprimante_mode") or "dymo")
+
+
 def verifier_imprimante(params: dict) -> dict:
     """État de l'imprimante selon le mode (vérifié avant chaque envoi)."""
+    if sans_dymo(params):
+        noms = [n for n in imprimantes_windows() if "dymo" not in n.lower()]
+        return {"pret": True, "imprimante": None,
+                "message": "Pas de DYMO sur ce PC : « Imprimer » ouvre la fenêtre d'impression de Windows, étiquettes"
+                           " sur une feuille A4 (imprimantes détectées : " + (", ".join(noms[:4]) or "aucune") + ")."}
     mode = params.get("imprimante_mode") or "dymo"
     if mode == "dymo":
         from . import dymo
@@ -372,7 +405,7 @@ def traiter_file(conn) -> dict:
     """Une passe : suit les travaux envoyés, puis envoie les étiquettes en attente si l'imprimante est prête."""
     from .services import parametres
     params = parametres(conn)
-    mode = params.get("imprimante_mode") or "dymo"
+    mode = mode_reel(params)
     bilan = {"imprimees": 0, "envoyees": 0, "erreurs": 0, "message": None}
     if mode == "dymo":
         _suivre_travaux(conn, params)

@@ -513,6 +513,14 @@ Chaque étiquette passe par une file : *en attente → envoyée → imprimée*.
 Autres imprimantes possibles (même page) : Zebra en réseau (ZPL, port 9100), Zebra
 en USB (pilote ZDesigner), ou la fenêtre d'impression du navigateur (secours).
 
+**PC sans DYMO** (n'importe quelle imprimante, même une grande imprimante de bureau) :
+rien à régler. Quand aucune DYMO n'est installée dans Windows, « Imprimer » ouvre la
+fenêtre d'impression de Windows avec les étiquettes sur une **feuille A4** à découper ;
+les imprimantes détectées sont listées dans Paramètres → Imprimante. « Imprimer une
+étiquette de test » sort deux QR (TEST-A et TEST-B) : scannés avec le téléphone, ils
+affichent « Étiquette de test bien lue ». Dès qu'une DYMO est installée, elle reprend
+la main automatiquement.
+
 ## Téléphone Zebra
 
 Tout est rappelé dans **Paramètres → Téléphone** (QR code de l'adresse,
@@ -1060,10 +1068,10 @@ Ses données restent sur son PC ; vos deux stocks sont séparés.
    est illisible. Il donne accès au compte : seulement à une personne de confiance. Pour lui retirer
    l'accès : retirez l'autorisation de l'application dans votre compte eBay, puis reconnectez votre poste.
 3. **Sans Zebra** : son téléphone scanne avec l'appareil photo (Paramètres → Téléphone).
-4. **Imprimante ordinaire** : décochez **Imprimante d'étiquettes branchée** dans « Ce poste » :
-   « Imprimer » ouvre la fenêtre d'impression avec les étiquettes sur une **feuille A4** à découper
-   (ou sur une planche d'étiquettes autocollantes A4). Une DYMO ou une Zebra se règlent dans
-   Paramètres → Imprimante.
+4. **Imprimante ordinaire** : rien à régler. Sans DYMO installée, « Imprimer » ouvre la fenêtre
+   d'impression de Windows avec les étiquettes sur une **feuille A4** à découper (ou sur une planche
+   d'étiquettes autocollantes A4). Paramètres → Imprimante → « Imprimer une étiquette de test » pour
+   essayer les QR avec le téléphone.
 
 Pour essayer sans rien publier : lancez `LogicielStock.exe --demo` (données fictives, eBay désactivé).
 

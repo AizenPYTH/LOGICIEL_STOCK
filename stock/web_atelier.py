@@ -704,7 +704,7 @@ def mac_vendre(code):
                 "a_completer": [p["code"] for p in pieces if not p["produit"]],
                 "produits": prep["crees"] + prep["existants"], "ignores": prep["ignores"]}
 
-    navigateur = services.parametres(c).get("imprimante_mode", "dymo") == "navigateur"
+    navigateur = impression.mode_reel(services.parametres(c)) == "navigateur"
     r, erreur = ecrire(vendre)
     if erreur:
         return redirect(url_for("stock.mac", code=m["code"]))

@@ -50,7 +50,7 @@
           {% if windows %}
           <select name="dymo_imprimante"><option value="">Détection automatique{{ ' (' ~ nom_dymo ~ ')' if nom_dymo }}</option>
             {% for d in dymos %}<option value="{{ d.nom }}" {{ 'selected' if p.dymo_imprimante == d.nom }}>{{ d.nom }} — {{ d.pilote }}</option>{% endfor %}</select>
-          {% if not dymos %}<small style="color:var(--danger)">Aucune DYMO installée dans Windows : branchez-la en USB et installez le pilote.</small>{% endif %}
+          {% if not dymos %}<small>Pas de DYMO sur ce PC : « Imprimer » ouvre la fenêtre d'impression de Windows et met les étiquettes sur une feuille A4, avec n'importe quelle imprimante{% if imprimantes %} (détectées : {{ imprimantes[:4]|join(', ') }}){% endif %}. Une DYMO branchée plus tard (pilote installé) est utilisée automatiquement.</small>{% endif %}
           {% else %}
           <input type="text" name="dymo_imprimante" value="{{ p.dymo_imprimante }}" placeholder="Détection automatique sous Windows">
           <small>La liste des imprimantes apparaît dans le logiciel Windows (exe).</small>

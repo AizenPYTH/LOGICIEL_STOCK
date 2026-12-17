@@ -120,7 +120,7 @@ MODES_IMPRIMANTE = {"dymo": "DYMO", "navigateur": "navigateur", "zebra_reseau": 
 def etat_systeme() -> dict:
     c = conn()
     params = services.parametres(c)
-    mode = params.get("imprimante_mode", "dymo")
+    mode = impression.mode_reel(params)
     e = impression.etat_imprimante()
     file = impression.compteurs(c)
     if mode == "dymo":
@@ -130,6 +130,8 @@ def etat_systeme() -> dict:
             classe, texte = "ok", "DYMO prête"
         else:
             classe, texte = "attente", "DYMO absente"
+    elif mode == "navigateur" and impression.sans_dymo(params):
+        classe, texte = "ok", "feuille A4"
     elif mode == "navigateur":
         classe, texte = "attente", "par le navigateur"
     else:
@@ -376,7 +378,7 @@ def _imprimer(codes: list[str], retour: str, origine: str = "manuel"):
         flash("Aucune étiquette sélectionnée.", "erreur")
         return redirect(retour)
     params = services.parametres(conn())
-    if params.get("imprimante_mode", "dymo") == "navigateur":
+    if impression.mode_reel(params) == "navigateur":
         return redirect(url_for("stock.etiquettes_apercu", codes=",".join(codes), imprimer=1, retour=retour))
     n, _ = ecrire(lambda c: impression.mettre_en_file(c, codes, origine=origine, operateur=operateur()))
     if n:
@@ -398,11 +400,15 @@ def etiquettes_apercu():
     params = services.parametres(conn())
     f = etiquettes.Format.depuis_parametres(params)
     codes = _codes_demandes()
-    etiqs = [etiquettes.etiquette_test()] if request.args.get("test") else [
-        e for e in (etiquettes.etiquette_pour(conn(), c) for c in codes) if e
-    ]
     # Imprimante ordinaire : toutes les étiquettes sur une feuille A4 (à découper), au lieu d'une par page.
-    feuille = request.args.get("feuille") or params.get("impression_feuille") or "etiquette"
+    feuille = request.args.get("feuille") or params.get("impression_feuille") or (
+        "a4" if impression.sans_dymo(params) else "etiquette")
+    if request.args.get("test"):
+        # Test sur feuille A4 : deux QR différents, reconnus au scan (« étiquette de test lue »).
+        etiqs = [etiquettes.etiquette_test(c) for c in etiquettes.CODES_TEST_PAIRE] if feuille == "a4" \
+            else [etiquettes.etiquette_test()]
+    else:
+        etiqs = [e for e in (etiquettes.etiquette_pour(conn(), c) for c in codes) if e]
     autre = request.args.to_dict(flat=False)
     autre.update(feuille=["etiquette" if feuille == "a4" else "a4"], imprimer=["0"])
     return render_template(
@@ -485,7 +491,7 @@ def impressions():
     return render_template(
         "impressions.html", lignes=impression.liste(c, None if vue == "toutes" else vue, 300), vue=vue,
         compteurs=impression.compteurs(c), etat_imp=impression.verifier_imprimante(params),
-        mode=params.get("imprimante_mode", "dymo"),
+        mode=impression.mode_reel(params),
     )
 
 
@@ -564,7 +570,7 @@ def test_impression():
     if "imprimante_mode" in request.form:  # bouton de test du formulaire : on enregistre d'abord les réglages affichés
         _enregistrer_reglages_impression()
     params = services.parametres(conn())
-    if params.get("imprimante_mode", "dymo") == "navigateur":
+    if impression.mode_reel(params) == "navigateur":
         return redirect(url_for("stock.etiquettes_apercu", test=1, imprimer=1, retour=url_for("stock.parametres")))
     ecrire(lambda c: impression.imprimer_test(c, rouleau, operateur()),
            f"Étiquette de test envoyée ({impression.ROULEAUX.get(rouleau, rouleau).lower()}).")
@@ -860,6 +866,9 @@ def api_scan():
         if supprime:
             return _api_erreur(f"{saisie.upper()} a été supprimé le {supprime['horodatage'][:10]}"
                                + (f" par {supprime['operateur']}" if supprime["operateur"] else "") + ".", 404)
+        if saisie.upper() in etiquettes.CODES_TEST_PAIRE + ("P-000245", "TEST"):
+            return jsonify({"ok": True, "action": "test", "carte": None,
+                            "message": f"Étiquette de test {saisie.upper()} bien lue : l'impression et le scan fonctionnent."})
         return _api_erreur(f"Code inconnu : {saisie}", 404)
     carte = _carte(trouve)
 
@@ -962,7 +971,7 @@ def api_imprimer():
     donnees = request.get_json(silent=True) or {}
     codes = [str(c).strip().upper() for c in donnees.get("codes", []) if str(c).strip()]
     params = services.parametres(conn())
-    if params.get("imprimante_mode", "dymo") == "navigateur":
+    if impression.mode_reel(params) == "navigateur":
         return jsonify({"ok": True, "url": url_for("stock.etiquettes_apercu", codes=",".join(codes), imprimer=1)})
     c = conn()
     n = impression.mettre_en_file(c, codes, origine="manuel", operateur=operateur())
