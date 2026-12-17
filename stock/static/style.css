@@ -257,6 +257,9 @@ input[type=checkbox], input[type=radio] { width: 16px; height: 16px; accent-colo
   background: var(--surface-2); transition: border-color var(--transition), background var(--transition); cursor: pointer; display: grid; gap: 6px; justify-items: center; }
 .depot:hover, .depot.survol { border-color: var(--accent); background: var(--accent-doux); color: var(--accent-fonce); }
 .depot input { display: none; }
+.depot-principal { padding: 28px 22px; border-width: 2px; }
+.depot.rempli { border-style: solid; }
+.depot.a-remplir { border-color: var(--danger); background: var(--danger-doux); color: var(--danger); }
 .depot .ico { width: 22px; height: 22px; }
 
 /* Contrôle segmenté (états du diagnostic, décisions du démontage) */

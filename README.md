@@ -210,9 +210,12 @@ facture ou le bon de livraison. Puis donnez la liste des Mac, au choix :
 - **PDF** du fournisseur (facture avec du texte ; un PDF scanné en image ne peut
   pas être lu : saisissez la liste).
 
-**Facture en tableau (ex. Foxway)** : déposez simplement le PDF dans « Ou
-importez le fichier du fournisseur » (le fournisseur peut rester vide : il est lu
-sur la facture). Le logiciel lit le tableau même s'il fait plusieurs pages (une
+**Facture en tableau (ex. Foxway)** : cliquez sur la grande zone **« Facture ou
+liste du fournisseur »** et choisissez le PDF — ou **glissez le PDF n'importe où
+dans la fenêtre** — puis **« Analyser la liste »** (la lecture prend quelques
+secondes : le bouton affiche « Lecture de la facture… »). Le fournisseur peut
+rester vide : il est lu sur la facture. Une facture mise par erreur dans « Autres
+documents » est lue aussi. Le logiciel lit le tableau même s'il fait plusieurs pages (une
 ligne coupée par un saut de page est recollée) :
 
 - le **modèle** est retrouvé d'après le nom : « MacBook Pro (13" 2016, 2 TBT3) » →
@@ -818,7 +821,7 @@ Trois niveaux, à ne pas confondre : des **tests automatiques**, des **simulatio
 faux eBay, fausse DYMO, faux Zebra) et des **tests sur votre vrai matériel**, que seul
 vous pouvez faire.
 
-**Tests automatiques** (refaits sur GitHub à chaque modification) — 274 tests :
+**Tests automatiques** (refaits sur GitHub à chaque modification) — 285 tests :
 
 - réception (texte, Excel, CSV, PDF, contrôles de couleur, doublons), diagnostic,
   démontage, ensembles, preuve d'origine, démontage en série avec écran de contrôle et

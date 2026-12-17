@@ -160,3 +160,37 @@ def test_fournisseur_obligatoire_sans_facture(client, conn):
     r = client.post("/reception", data={"fournisseur": "", "texte": "2 A1466"}, follow_redirects=True)
     assert "Indiquez le fournisseur" in r.get_data(as_text=True)
     assert conn.execute("SELECT COUNT(*) FROM lots").fetchone()[0] == 0
+
+
+def test_facture_mise_dans_autres_documents_lue_quand_meme(client, conn):
+    r = client.post("/reception", data={"fournisseur": "", "texte": "",
+                                         "documents": (io.BytesIO(FACTURE.read_bytes()), "PI-9900123.pdf")},
+                    content_type="multipart/form-data")
+    assert "/reception/import/" in r.headers["Location"]
+    lot = conn.execute("SELECT * FROM lots").fetchone()
+    assert lot["fournisseur"] == "Grossiste Exemple OU"
+    doc = conn.execute("SELECT * FROM documents").fetchall()
+    assert len(doc) == 1                                   # rangée une seule fois, et complète
+    from pathlib import Path as P
+    dossier = P(client.application.config["DOSSIER_DOCUMENTS"])
+    assert (dossier / doc[0]["fichier"]).read_bytes() == FACTURE.read_bytes()
+
+
+def test_rien_a_analyser_le_dit_clairement(client, conn):
+    r = client.post("/reception", data={"fournisseur": "", "texte": ""}, follow_redirects=True)
+    assert "Rien à analyser" in r.get_data(as_text=True)
+    assert conn.execute("SELECT COUNT(*) FROM lots").fetchone()[0] == 0
+
+
+def test_fichier_sans_mac_refuse_sans_creer_de_palette(client, conn):
+    r = client.post("/reception", data={"fournisseur": "Foxway", "texte": "",
+                                         "liste": (io.BytesIO(b"bonjour\nrien ici\n"), "notes.txt")},
+                    content_type="multipart/form-data", follow_redirects=True)
+    assert "Aucun Mac trouvé dans « notes.txt »" in r.get_data(as_text=True)
+    assert conn.execute("SELECT COUNT(*) FROM lots").fetchone()[0] == 0
+
+
+def test_page_reception_zone_principale(client):
+    page = client.get("/reception").get_data(as_text=True)
+    assert "data-depot-principal" in page and "Facture ou liste du fournisseur" in page
+    assert 'data-occupe="Lecture de la facture' in page and "data-reception-message" in page

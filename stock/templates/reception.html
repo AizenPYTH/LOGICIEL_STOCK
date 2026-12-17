@@ -14,7 +14,7 @@
 </div>
 {% endif %}
 
-<form method="post" enctype="multipart/form-data" class="grille g-principal">
+<form method="post" enctype="multipart/form-data" class="grille g-principal" data-reception>
   <div class="pile">
     {% if lot_choisi %}
     <section class="carte">
@@ -38,7 +38,7 @@
           <label class="champ"><span>Mac annoncés <small>(facultatif)</small></span><input type="number" name="quantite" min="0" max="5000"></label>
         </div>
         <label class="champ"><span>Notes</span><textarea name="notes" rows="2" placeholder="État de la palette, transporteur…"></textarea></label>
-        <label class="depot">{{ icone('document') }}<span><strong>Documents de la palette</strong><br><small>Facture, bon de livraison, photos… (plusieurs fichiers possibles)</small></span>
+        <label class="depot">{{ icone('document') }}<span><strong>Autres documents de la palette</strong><br><small>Bon de livraison, photos… (la facture à lire va plus bas, dans « 2. Les Mac de la palette »)</small></span>
           <input type="file" name="documents" multiple data-nom-fichiers></label>
         <datalist id="liste-fournisseurs">{% for f in fournisseurs %}<option value="{{ f.nom }}">{% endfor %}</datalist>
       </div>
@@ -48,12 +48,13 @@
     <section class="carte">
       <div class="carte-tete"><h2>{{ icone('upload') }}{{ '' if lot_choisi else '2. ' }}Les Mac de la palette</h2></div>
       <div class="carte-corps formulaire">
-        <label class="champ"><span>Saisie directe ou liste collée <small>— une ligne par modèle ou par Mac</small></span>
-          <textarea name="texte" rows="8" class="mono" placeholder="15 × A1707 Silver&#10;8 x A1466 2017&#10;A2337 Gris sidéral C02XK1ZHJG5J&#10;C02YL0AJJHD2"></textarea></label>
+        <label class="depot depot-principal">{{ icone('upload') }}<span><strong>Facture ou liste du fournisseur</strong> — cliquez ici, ou glissez le fichier dans la fenêtre<br>
+          <small>Facture PDF (ex. Foxway : modèle, couleur, grade, défauts et prix de chaque Mac), Excel (.xlsx), CSV ou liste .txt</small></span>
+          <input type="file" name="liste" accept=".xlsx,.csv,.txt,.pdf,.tsv" data-nom-fichiers data-depot-principal></label>
+        <label class="champ"><span>Ou saisie directe / liste collée <small>— une ligne par modèle ou par Mac</small></span>
+          <textarea name="texte" rows="6" class="mono" placeholder="15 × A1707 Silver&#10;8 x A1466 2017&#10;A2337 Gris sidéral C02XK1ZHJG5J&#10;C02YL0AJJHD2"></textarea></label>
         <div class="aide">Formats reconnus : <code>15 × A1707 Silver</code>, <code>A1466 x 8</code>, <code>Qté 25 A1932 Or</code>,
           un numéro de série par ligne, ou un tableau copié depuis Excel. Couleurs en français ou en anglais.</div>
-        <label class="depot">{{ icone('upload') }}<span><strong>Ou importez le fichier du fournisseur</strong><br><small>Facture PDF (ex. Foxway : modèle, couleur, grade, défauts et prix de chaque Mac), Excel (.xlsx), CSV ou liste .txt</small></span>
-          <input type="file" name="liste" accept=".xlsx,.csv,.txt,.pdf,.tsv" data-nom-fichiers></label>
       </div>
     </section>
   </div>
@@ -68,7 +69,9 @@
           <li><strong>Validation</strong> — vous corrigez, puis les fiches Mac sont créées d'un coup.</li>
         </ol>
       </div>
-      <div class="carte-pied"><button type="submit" class="primaire grand" style="width:100%">{{ icone('magie') }}Analyser la liste</button></div>
+      <div class="carte-pied" style="display:grid;gap:8px">
+        <p class="petit" data-reception-message hidden style="margin:0;color:var(--danger);text-align:left;line-height:1.45"></p>
+        <button type="submit" class="primaire grand" style="width:100%" data-occupe="Lecture de la facture… (quelques secondes)">{{ icone('magie') }}Analyser la liste</button></div>
     </section>
     <section class="carte">
       <div class="carte-tete"><h2>{{ icone('palette') }}Dernières palettes</h2></div>

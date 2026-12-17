@@ -87,6 +87,25 @@ def _lire_source(c) -> tuple[list[dict], str, dict | None, tuple[str, bytes] | N
         sources.append(fichier.filename)
         if facture:
             piece_jointe = (fichier.filename, contenu)
+        if not [x for x in lues if x.get("reference") or x.get("numero_serie") or x.get("produit_facture")]:
+            raise ErreurMetier(f"Aucun Mac trouvé dans « {fichier.filename} » : ni modèle, ni référence (A1708…),"
+                               " ni numéro de série. Vérifiez que c'est bien la facture ou la liste des Mac.")
+    elif not lignes:
+        # Facture mise par erreur dans « Autres documents » : on la lit quand même.
+        for doc in request.files.getlist("documents"):
+            if not doc or not doc.filename or doc.filename.rsplit(".", 1)[-1].lower() not in (
+                    "pdf", "xlsx", "xlsm", "csv", "tsv", "txt"):
+                continue
+            contenu = doc.read(20 * 1024 * 1024)
+            doc.stream.seek(0)          # le document est aussi rangé tel quel avec la palette
+            try:
+                lues, fa = reception.lire_fichier_complet(c, doc.filename, contenu)
+            except ErreurMetier:
+                continue
+            if [x for x in lues if x.get("reference") or x.get("numero_serie") or x.get("produit_facture")]:
+                lignes, facture = lues, fa
+                sources.append(doc.filename)
+                break
     return lignes, " + ".join(sources), facture, piece_jointe
 
 
@@ -126,7 +145,9 @@ def reception_page():
             fa = facture or {}
             fournisseur = (f.get("fournisseur") or "").strip() or fa.get("fournisseur")
             if not fournisseur:
-                flash("Indiquez le fournisseur de la palette.", "erreur")
+                flash("Indiquez le fournisseur de la palette." if lignes else
+                      "Rien à analyser : choisissez la facture (ou la liste) dans « Facture ou liste du fournisseur »,"
+                      " ou collez la liste, puis cliquez sur « Analyser la liste ».", "erreur")
                 return redirect(url_for("stock.reception"))
             code, erreur = ecrire(lambda c: services.creer_lot(
                 c, operateur(), fournisseur, f.get("date_reception"), f.get("quantite"),

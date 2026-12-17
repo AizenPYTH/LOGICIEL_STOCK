@@ -86,10 +86,77 @@
       var zone = champ.closest('.depot');
       var texte = zone && zone.querySelector('small');
       if (texte && champ.files.length) {
-        texte.textContent = Array.prototype.map.call(champ.files, function (f) { return f.name; }).join(', ');
-        zone.classList.add('survol');
+        texte.textContent = '✓ ' + Array.prototype.map.call(champ.files, function (f) { return f.name; }).join(', ')
+          + (champ.hasAttribute('data-depot-principal') ? ' — prêt : cliquez sur « Analyser la liste »' : '');
+        zone.classList.add('survol', 'rempli');
+        zone.classList.remove('a-remplir');
+        var message = document.querySelector('[data-reception-message]');
+        if (message) { message.hidden = true; }
       }
     });
+  });
+
+  // ---------- Réception : rien à lire ? on le dit tout de suite, près du bouton ----------
+  var formReception = document.querySelector('form[data-reception]');
+  if (formReception) {
+    formReception.addEventListener('submit', function (e) {
+      var val = function (nom) { var x = formReception.querySelector('[name="' + nom + '"]'); return x ? x : null; };
+      var aFichier = function (nom) { var x = val(nom); return !!(x && x.files && x.files.length); };
+      var texte = val('texte') && val('texte').value.trim();
+      var fournisseur = val('fournisseur') ? val('fournisseur').value.trim() : 'palette existante';
+      var message = formReception.querySelector('[data-reception-message]');
+      if (!texte && !aFichier('liste') && !aFichier('documents') && !fournisseur) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (message) {
+          message.hidden = false;
+          message.textContent = 'Rien à analyser : choisissez la facture (ou la liste) dans « Facture ou liste du fournisseur », '
+            + 'ou collez la liste, puis cliquez à nouveau sur « Analyser la liste ».';
+        }
+        var zone = formReception.querySelector('.depot-principal');
+        if (zone) { zone.scrollIntoView({ behavior: 'smooth', block: 'center' }); zone.classList.add('a-remplir'); }
+      }
+    }, true);
+  }
+
+  // ---------- Glisser-déposer un fichier ----------
+  // Lâché sur une zone de dépôt : il remplit son champ. Lâché ailleurs : jamais ouvert à la place
+  // du logiciel ; sur une page qui a une zone principale (réception), il va dans cette zone.
+  function deposer(champ, fichiers) {
+    if (!champ || !fichiers || !fichiers.length) { return; }
+    try {
+      var dt = new DataTransfer();
+      Array.prototype.slice.call(fichiers, 0, champ.multiple ? fichiers.length : 1).forEach(function (f) { dt.items.add(f); });
+      champ.files = dt.files;
+    } catch (err) { return; }
+    champ.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  function avecFichiers(e) {
+    return e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') !== -1;
+  }
+  document.querySelectorAll('.depot').forEach(function (zone) {
+    var champ = zone.querySelector('input[type=file]');
+    if (!champ) { return; }
+    ['dragenter', 'dragover'].forEach(function (nom) {
+      zone.addEventListener(nom, function (e) {
+        if (!avecFichiers(e)) { return; }
+        e.preventDefault(); e.stopPropagation(); zone.classList.add('survol');
+      });
+    });
+    zone.addEventListener('dragleave', function (e) {
+      if (!zone.contains(e.relatedTarget) && !zone.classList.contains('rempli')) { zone.classList.remove('survol'); }
+    });
+    zone.addEventListener('drop', function (e) {
+      if (!avecFichiers(e)) { return; }
+      e.preventDefault(); e.stopPropagation();
+      deposer(champ, e.dataTransfer.files);
+    });
+  });
+  window.addEventListener('dragover', function (e) { if (avecFichiers(e)) { e.preventDefault(); } });
+  window.addEventListener('drop', function (e) {
+    if (e.defaultPrevented || !avecFichiers(e)) { return; }
+    e.preventDefault();
+    deposer(document.querySelector('input[type=file][data-depot-principal]'), e.dataTransfer.files);
   });
 
   // Page qui se met à jour seule (file d'impression en cours).
