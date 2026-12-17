@@ -546,7 +546,19 @@ def parametres_donnees():
         elif request.form.get("action") == "grades":
             valeurs = {k: request.form.get(k) for k in request.form if k.startswith("ebay_etat_grade_") or k in (
                 "grade_par_defaut", "titre_couleur_langue")}
+            valeurs["pieces_original_par_defaut"] = "1" if request.form.get("pieces_original_par_defaut") == "1" else "0"
             ecrire(lambda c: services.enregistrer_parametres(c, valeurs), "Réglages enregistrés.")
+        elif request.form.get("action") == "tout_original":
+            from . import sauvegardes
+            try:
+                sauvegardes.creer(c, Path(current_app.config["DOSSIER_DONNEES"]), "manuelle", operateur(),
+                                  "avant : toutes les pièces en Original Apple")
+            except Exception as e:  # noqa: BLE001 — sans copie de sécurité, on ne touche à rien
+                flash(f"Copie de sécurité impossible : rien n'a été modifié ({e}).", "erreur")
+                return redirect(url_for("stock.parametres_donnees"))
+            r, _ = ecrire(lambda c: atelier.passer_tout_en_original(c, operateur()),
+                          lambda r: f"{r['modifiees']} pièce(s) passée(s) en Original Apple"
+                                    + (f" ; {len(r['ignorees'])} laissée(s) : " + " ".join(r["ignorees"][:5]) if r["ignorees"] else "."))
         else:
             def tout(c):
                 for cat in services.categories(c, actives_seulement=False):
@@ -560,6 +572,7 @@ def parametres_donnees():
     return render_template(
         "parametres_donnees.html", categories=services.categories(c, actives_seulement=False),
         dossier=current_app.config["DOSSIER_DONNEES"], p=services.parametres(c),
+        nb_non_originales=len(atelier.pieces_non_originales(c)),
     )
 
 
@@ -705,6 +718,8 @@ def _carte(trouve: dict) -> dict:
         ]
         if p["parent_code_piece"]:
             carte["infos"].append(("Dans l'ensemble", p["parent_code_piece"]))
+        mac_ = c.execute("SELECT * FROM macs WHERE id = ?", (p["mac_id"],)).fetchone()
+        _facture_carte(c, carte, mac_["lot_id"], mac_, p)
         if p["dommage"]:
             carte["infos"].append(("Défaut", p["dommage_note"] or "signalé"))
         carte["diagnostic"] = _diagnostic_piece(c, p)
@@ -747,14 +762,26 @@ def _carte(trouve: dict) -> dict:
             carte["grade"] = m["grade"]
         if m["grade_fournisseur"]:
             carte["lignes"].insert(2, f"Grade fournisseur : {m['grade_fournisseur']}")
+        _facture_carte(c, carte, m["lot_id"], m)
     elif trouve["type"] == "lot":
         lot = services.lot_par_code(c, code)
         nb = c.execute("SELECT COUNT(*) FROM macs WHERE lot_id = ?", (lot["id"],)).fetchone()[0]
         carte["titre"] = f"Palette — {lot['fournisseur']}"
         carte["lignes"] = [f"Reçue le {services.date_fr(lot['date_reception'])}", f"{nb} Mac enregistré(s)"]
+        _facture_carte(c, carte, lot["id"])
     if trouve.get("corrige_clavier"):
         carte["avertissement"] = "Lecteur réglé en clavier QWERTY : code corrigé automatiquement."
     return carte
+
+
+def _facture_carte(c, carte: dict, lot_id: int, mac=None, piece=None) -> None:
+    """Traçabilité de la facture sur la carte de recherche (et lien vers le PDF de la facture)."""
+    from . import factures
+    t = factures.tracabilite(c, lot_id, mac, piece)
+    carte["facture"] = t["lignes"]
+    if t["document_id"]:
+        carte["facture_url"] = url_for("stock.document", doc_id=t["document_id"])
+        carte["facture_nom"] = t["document_nom"]
 
 
 def _api_erreur(message, statut=400):

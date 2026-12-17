@@ -19,6 +19,11 @@
     {% if carte.infos %}
     <dl class="fiche">{% for k, v in carte.infos %}<dt>{{ k }}</dt><dd>{{ v }}</dd>{% endfor %}</dl>
     {% endif %}
+    {% if carte.facture %}
+    <h3 class="recherche-sous-titre">{{ icone('document') }}Traçabilité — facture d'achat</h3>
+    <dl class="fiche" data-tracabilite-facture>{% for k, v in carte.facture %}<dt>{{ k }}</dt><dd>{{ v }}</dd>{% endfor %}
+      {% if carte.facture_url %}<dt>Document</dt><dd><a href="{{ carte.facture_url }}">{{ carte.facture_nom }}</a></dd>{% endif %}</dl>
+    {% endif %}
   </div>
   <div class="carte-pied">
     <a class="bouton primaire" href="{{ carte.url }}">{{ icone('info') }}Ouvrir la fiche</a>

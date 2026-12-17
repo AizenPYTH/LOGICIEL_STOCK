@@ -141,7 +141,19 @@ def test_ensemble_et_dependances(conn):
     assert conn.execute("SELECT COUNT(*) FROM pieces").fetchone()[0] == 3
 
 
+def test_toutes_les_pieces_original_par_defaut(conn):
+    mac = macs_recus(conn, "A1466")[0]
+    assert all(l["origine"] == "apple" for l in atelier.plan_demontage(conn, mac))
+    ecr = categorie(conn, "ECR")["id"]
+    r = atelier.appliquer_demontage(conn, "Ali", mac, {ecr: {"decision": "vente", "origine": "apple", "grade": "A"}},
+                                    imprimer=False)
+    p = services.piece_par_code(conn, r["crees"][0])
+    assert p["origine"] == "apple" and "démontée d'un MacBook Apple" in p["preuve_origine"]
+    assert produits.titre_ebay(conn, produits.produit_de_piece(conn, p)).startswith("ORIGINAL Apple")
+
+
 def test_original_apple_exige_une_preuve(conn):
+    services.enregistrer_parametres(conn, {"pieces_original_par_defaut": "0"})   # réglage désactivé
     mac = macs_recus(conn, "A1466")[0]
     ecr = categorie(conn, "ECR")["id"]
     with pytest.raises(ErreurMetier, match="demande une preuve"):
@@ -162,6 +174,7 @@ def test_titre_sans_original_sans_preuve(conn):
 
 
 def test_demontage_en_masse_respecte_chaque_diagnostic(conn):
+    services.enregistrer_parametres(conn, {"pieces_original_par_defaut": "0"})   # origine constatée Mac par Mac
     macs = macs_recus(conn, "4 A1466")
     ecr, tc, cm = (categorie(conn, c)["id"] for c in ("ECR", "TC", "CM"))
     # Le 3e Mac a un écran défectueux.
@@ -242,3 +255,18 @@ def test_import_facture_pdf(conn):
     assert reception.resume(lignes)["macs"] == 6
     with pytest.raises(ErreurMetier, match="illisible"):
         reception.lire_fichier(conn, "abime.pdf", b"%PDF-1.4 rien")
+
+
+def test_passer_toutes_les_pieces_en_original(client, conn):
+    services.enregistrer_parametres(conn, {"pieces_original_par_defaut": "0"})
+    mac = macs_recus(conn, "A1466")[0]
+    r = outils.demonter(conn, "Ali", mac, [{"categorie_id": categorie(conn, "ECR")["id"], "grade": "A"},
+                                           {"categorie_id": categorie(conn, "CM")["id"], "grade": "B"}])
+    conn.commit()
+    assert len(atelier.pieces_non_originales(conn)) == 2
+    assert "2 pièce(s) en stock ne sont pas encore" in client.get("/parametres/donnees").get_data(as_text=True)
+    client.post("/parametres/donnees", data={"action": "tout_original"})
+    for code in r:
+        p = services.piece_par_code(conn, code)
+        assert p["origine"] == "apple" and "MacBook Apple" in p["preuve_origine"]
+    assert atelier.pieces_non_originales(conn) == []

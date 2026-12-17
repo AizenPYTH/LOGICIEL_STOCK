@@ -234,6 +234,7 @@ def import_apercu(import_id):
         facture["controles"] = factures.controler(facture, [x for x in lignes if not x.get("ignoree")])
     return render_template(
         "import.html", imp=imp, lot=lot, lignes=lignes, resume=reception.resume(lignes), facture=facture,
+        groupes=factures.groupes_modele_couleur(lignes) if facture else None, titre_groupe=factures.titre_groupe,
         modeles=apple.modeles_par_reference(c), toutes_couleurs=[r["couleur"] for r in apple.toutes_couleurs(c)],
     )
 
@@ -285,14 +286,21 @@ def lot(code):
     macs = c.execute(
         "SELECT m.*, (SELECT COUNT(*) FROM pieces p WHERE p.mac_id = m.id AND p.statut != 'rebut') AS nb_pieces,"
         " (SELECT COUNT(*) FROM diagnostics d WHERE d.mac_id = m.id AND d.etat = 'defectueux') AS nb_defauts"
-        " FROM macs m WHERE m.lot_id = ? ORDER BY m.id", (lot_["id"],)).fetchall()
+        " FROM macs m WHERE m.lot_id = ?"
+        " ORDER BY COALESCE(m.modele, m.reference) IS NULL, COALESCE(m.modele, m.reference), m.couleur IS NULL, m.couleur, m.id",
+        (lot_["id"],)).fetchall()
+    groupes_macs = {}
+    for m in macs:
+        cle = _groupe_mac(m)
+        groupes_macs[cle] = groupes_macs.get(cle, 0) + 1
     par_reference = c.execute(
         "SELECT COALESCE(reference, 'Sans référence') AS reference, couleur, COUNT(*) AS n FROM macs WHERE lot_id = ?"
         " GROUP BY reference, couleur ORDER BY n DESC", (lot_["id"],)).fetchall()
     detail = next((x for x in services.lots(c) if x["id"] == lot_["id"]), None)
     from . import rentabilite
     return render_template(
-        "lot.html", lot=lot_, detail=detail, macs=macs, par_reference=par_reference,
+        "lot.html", lot=lot_, detail=detail, macs=macs, par_reference=par_reference, groupes_macs=groupes_macs,
+        groupe_mac=_groupe_mac,
         bilan_suppression=suppression.bilan_lot(c, lot_),
         bilan=rentabilite.Calcul(c).bilan_lot(lot_["id"]), frais=rentabilite.frais_du_lot(c, lot_["id"]),
         TYPES_FRAIS=rentabilite.TYPES_FRAIS,
@@ -307,6 +315,11 @@ def lot_documents(code):
     lot_ = _ou_404(services.lot_par_code(conn(), code.upper()))
     _enregistrer_fichiers(lot_, request.files.getlist("documents"))
     return redirect(url_for("stock.lot", code=lot_["code"]))
+
+
+def _groupe_mac(m) -> str:
+    """Intertitre de la liste des Mac d'une palette : modèle — couleur."""
+    return f"{m['modele'] or m['reference'] or 'Modèle à identifier'} — {m['couleur'] or 'couleur non précisée'}"
 
 
 @bp.route("/documents/<int:doc_id>")
@@ -333,7 +346,7 @@ SQL_MACS = (
 @bp.route("/macs")
 def macs():
     c = conn()
-    filtre = {k: request.args.get(k, "").strip() for k in ("q", "reference", "statut", "lot", "couleur")}
+    filtre = {k: request.args.get(k, "").strip() for k in ("q", "reference", "statut", "lot", "couleur", "grade")}
     conditions, valeurs = [], []
     if filtre["q"]:
         conditions.append("(m.code LIKE ? OR m.numero_serie LIKE ? OR m.modele LIKE ? OR m.notes LIKE ?)")
@@ -350,6 +363,11 @@ def macs():
     if filtre["couleur"]:
         conditions.append("m.couleur = ?")
         valeurs.append(filtre["couleur"])
+    if filtre["grade"] in reception.GRADES_MAC:
+        conditions.append("m.grade = ?")
+        valeurs.append(filtre["grade"])
+    elif filtre["grade"] == "aucun":
+        conditions.append("m.grade IS NULL")
     sql = SQL_MACS + (" WHERE " + " AND ".join(conditions) if conditions else "") + " ORDER BY m.id DESC LIMIT 1000"
     return render_template(
         "macs.html", macs=c.execute(sql, valeurs).fetchall(), filtre=filtre,
@@ -700,6 +718,8 @@ def _contexte_demontage(c, m) -> dict:
         "cibles": {p: len(atelier.macs_cibles(c, m, p)) for p in ("modele", "config", "lot")},
         "gabarits": atelier.gabarits(c, m["reference"]),
         "suivant": _suivant("diagnostique", m),
+        "ordre_affichage": atelier.ordre_affichage,
+        "preuve_defaut": atelier.preuve_par_defaut(m) if atelier.original_par_defaut(c) else "",
     }
 
 

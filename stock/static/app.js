@@ -311,9 +311,18 @@
       if (blocPreuve) {
         blocPreuve.classList.toggle('panneau-accent', apple);
         var champ = blocPreuve.querySelector('input[name=preuve_origine]');
-        if (champ) { champ.required = apple; }
+        if (champ) {
+          champ.required = apple;
+          if (apple && !champ.value && blocPreuve.tagName === 'DETAILS') { blocPreuve.open = true; }
+        }
       }
     };
+    var origineGlobale = formDem.querySelector('[data-origine-globale]');
+    if (origineGlobale) {
+      origineGlobale.addEventListener('change', function () {
+        formDem.querySelectorAll('[data-origine]').forEach(function (o) { o.value = origineGlobale.value; });
+      });
+    }
     formDem.addEventListener('change', function (e) {
       var n = e.target.closest('[data-noeud]');
       if (e.target.matches('[data-dommage]')) {

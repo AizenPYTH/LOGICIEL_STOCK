@@ -233,6 +233,16 @@ def grade_par_defaut(conn, mac) -> str:
     return parametres(conn).get("grade_par_defaut") or "B"
 
 
+def original_par_defaut(conn) -> bool:
+    """Réglage : les pièces démontées sont « Original Apple » par défaut (oui sauf si désactivé)."""
+    return parametres(conn).get("pieces_original_par_defaut", "1") != "0"
+
+
+def preuve_par_defaut(mac) -> str:
+    """Preuve écrite quand l'origine Apple vient du réglage par défaut (pièce démontée du Mac lui-même)."""
+    return f"Pièce démontée d'un MacBook Apple ({mac['code']}) — Original Apple par défaut"
+
+
 def plan_demontage(conn, mac) -> list[dict]:
     """Toutes les pièces récupérables du modèle avec la décision proposée (ou déjà prise)."""
     etats = etat_des_pieces(conn, mac["id"])
@@ -243,6 +253,7 @@ def plan_demontage(conn, mac) -> list[dict]:
                           " WHERE p.mac_id = ? AND p.statut != 'rebut' ORDER BY p.id", (mac["id"],)):
         pieces.setdefault(p["categorie_id"], []).append(p)
     grade_defaut = grade_par_defaut(conn, mac)
+    origine_defaut = "apple" if original_par_defaut(conn) else None
     plan, decisions = [], {}
     for c in _categories_du_mac(conn, mac):
         info = etats.get(c["code"]) or (etats.get(c["parent_code"]) if c["parent_code"] and c["code"] in ("DAL", "NAPE") else None)
@@ -253,7 +264,7 @@ def plan_demontage(conn, mac) -> list[dict]:
         else:
             decision = decision_par_defaut(c, etat, decisions.get(c["parent_code"]))
             grade = "HS" if etat == "defectueux" else grade_defaut
-            origine, quantite, note = None, 1, None
+            origine, quantite, note = origine_defaut, 1, None
         decisions[c["code"]] = decision
         existantes = pieces.get(c["id"], [])
         plan.append({
@@ -268,6 +279,48 @@ def plan_demontage(conn, mac) -> list[dict]:
     return plan
 
 
+def pieces_non_originales(conn) -> list:
+    return conn.execute("SELECT p.*, m.code AS mac_code FROM pieces p JOIN macs m ON m.id = p.mac_id"
+                        " WHERE COALESCE(p.origine, 'inconnue') != 'apple' AND p.statut NOT IN ('vendue', 'rebut')"
+                        " ORDER BY p.id").fetchall()
+
+
+def passer_tout_en_original(conn, operateur) -> dict:
+    """Toutes les pièces existantes en « Original Apple » (démontées d'un MacBook Apple).
+
+    Une pièce vendue, réservée ou comptée dans une annonce eBay en ligne n'est pas touchée (l'annonce
+    changerait sous l'acheteur) : elle est listée pour être traitée à la main.
+    """
+    from .suppression import _bloquants_pieces
+    modifiees, ignorees = 0, []
+    for p in pieces_non_originales(conn):
+        bloque = _bloquants_pieces(conn, [p])
+        if bloque:
+            ignorees.append(bloque[0])
+            continue
+        modifier_piece(conn, operateur, p, origine="apple",
+                       preuve=f"Pièce démontée d'un MacBook Apple ({p['mac_code']})")
+        modifiees += 1
+    journaliser(conn, operateur, "PIÈCES", "Pièces passées en Original Apple",
+                f"{modifiees} pièce(s)" + (f", {len(ignorees)} laissée(s) (vente ou annonce en cours)" if ignorees else ""))
+    return {"modifiees": modifiees, "ignorees": ignorees}
+
+
+def ordre_affichage(plan: list[dict]) -> list[dict]:
+    """Ordre de la page de démontage : du dessous du Mac vers l'écran (sens du démontage),
+    chaque ensemble suivi de ses composants ; les pièces non récupérées d'office à la fin."""
+    blocs, courant = [], None
+    for ligne in plan:
+        if ligne["parent"] and courant and any(x["code"] == ligne["parent"] for x in courant):
+            courant.append(ligne)
+        else:
+            courant = [ligne]
+            blocs.append(courant)
+    blocs.reverse()
+    blocs.sort(key=lambda b: b[0]["decision"] not in CREE_PIECE)
+    return [ligne for b in blocs for ligne in b]
+
+
 def appliquer_demontage(conn, operateur, mac, decisions: dict, preuve_origine: str | None = None,
                         imprimer: bool = True) -> dict:
     """Enregistre le démontage d'un Mac et crée (ou met à jour) ses pièces.
@@ -279,6 +332,8 @@ def appliquer_demontage(conn, operateur, mac, decisions: dict, preuve_origine: s
     categories = {c["id"]: c for c in conn.execute("SELECT * FROM categories")}
     par_code = {c["code"]: c for c in categories.values()}
     decisions = {int(k): v for k, v in decisions.items()}
+    if not _texte(preuve_origine) and original_par_defaut(conn):
+        preuve_origine = preuve_par_defaut(mac)
     for cid, d in decisions.items():
         if cid not in categories:
             raise ErreurMetier("Type de pièce inconnu.")
@@ -473,7 +528,7 @@ def enregistrer_gabarit(conn, nom: str, mac) -> int:
     if not decisions:
         raise ErreurMetier(f"{mac['code']} n'a pas encore été démonté : rien à enregistrer.")
     for d in decisions.values():
-        if d.get("origine") == "apple":
+        if d.get("origine") == "apple" and not original_par_defaut(conn):
             d["origine"] = "inconnue"  # l'origine se constate Mac par Mac, elle ne se recopie pas
     return conn.execute("INSERT INTO gabarits (nom, reference, decisions, mac_source, cree_le, maj_le) VALUES (?, ?, ?, ?, ?, ?)",
                         (nom, mac["reference"], json.dumps(decisions), mac["code"], maintenant(), maintenant())).lastrowid
@@ -517,6 +572,7 @@ def decisions_masse(conn, mac, modele_decisions: dict[str, dict], perso: dict | 
     exceptions = []
     decisions = {}
     plan = plan_demontage(conn, mac)
+    original = original_par_defaut(conn)
     codes_plan = {ligne["code"] for ligne in plan}
     par_code = {c["code"]: c["nom"] for c in conn.execute("SELECT code, nom FROM categories")}
     for code in modele_decisions:
@@ -527,7 +583,7 @@ def decisions_masse(conn, mac, modele_decisions: dict[str, dict], perso: dict | 
         modele_d = modele_decisions.get(ligne["code"])
         if modele_d is None:
             d = {"decision": decision_par_defaut(ligne["categorie"], ligne["etat"], prises.get(ligne["parent"] or "")),
-                 "grade": ligne["grade"], "origine": "inconnue", "quantite": 1}
+                 "grade": ligne["grade"], "origine": "apple" if original else "inconnue", "quantite": 1}
         else:
             d = dict(modele_d)
             # « Grade de chaque Mac » : un Mac qui a son propre grade (A, B, C) le garde ; sinon celui du modèle.
@@ -545,7 +601,7 @@ def decisions_masse(conn, mac, modele_decisions: dict[str, dict], perso: dict | 
         elif ligne["etat"] == "absent" and d["decision"] in CREE_PIECE:
             exceptions.append((ligne["nom"], "absent au diagnostic"))
             d["decision"] = "absent"
-        if d.get("origine") == "apple" and not (origine_confirmee and _texte(preuve_origine)):
+        if d.get("origine") == "apple" and not (origine_confirmee and _texte(preuve_origine)) and not original:
             d["origine"] = "inconnue"
         if d["decision"] == "ensemble" and prises.get(ligne["parent"] or "") not in ("vente", "interne"):
             d["decision"] = "non_recupere" if ligne["code"] in FAIBLE_VALEUR else "vente"

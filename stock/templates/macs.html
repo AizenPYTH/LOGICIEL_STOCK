@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import tete, vide, badge, couleur with context %}
+{% from "macros.html" import tete, vide, badge, couleur, grade with context %}
 {% block titre %}MacBook{% endblock %}
 {% block contenu %}
 {% call tete("MacBook", "Tous les Mac reçus, de la palette au démontage.") %}
@@ -14,12 +14,15 @@
       {% for r in references %}<option value="{{ r.reference }}" {{ 'selected' if filtre.reference == r.reference }}>{{ r.reference }} ({{ r.n }})</option>{% endfor %}</select>
     <select name="lot" onchange="this.form.submit()"><option value="">Toutes les palettes</option>
       {% for l in lots %}<option value="{{ l.code }}" {{ 'selected' if filtre.lot == l.code }}>{{ l.code }} — {{ l.fournisseur }}</option>{% endfor %}</select>
+    <select name="grade" onchange="this.form.submit()" aria-label="Grade"><option value="">Tous les grades</option>
+      {% for g in ('A', 'B', 'C', 'HS') %}<option value="{{ g }}" {{ 'selected' if filtre.grade == g }}>Grade {{ g }}</option>{% endfor %}
+      <option value="aucun" {{ 'selected' if filtre.grade == 'aucun' }}>Sans grade</option></select>
     <input type="hidden" name="statut" value="{{ filtre.statut }}">
     <button type="submit" class="secondaire">{{ icone('filtre') }}Filtrer</button>
     <span style="flex-basis:100%;height:0"></span>
-    <a class="puce-filtre {{ 'actif' if not filtre.statut }}" href="{{ url_for('stock.macs', q=filtre.q, reference=filtre.reference, lot=filtre.lot) }}">Tous</a>
+    <a class="puce-filtre {{ 'actif' if not filtre.statut }}" href="{{ url_for('stock.macs', q=filtre.q, reference=filtre.reference, lot=filtre.lot, grade=filtre.grade) }}">Tous</a>
     {% for k, v in STATUTS_MAC.items() %}
-      <a class="puce-filtre {{ 'actif' if filtre.statut == k }}" href="{{ url_for('stock.macs', q=filtre.q, reference=filtre.reference, lot=filtre.lot, statut=k) }}">{{ v }} <span class="doux">&nbsp;{{ compte_statuts.get(k, 0) }}</span></a>
+      <a class="puce-filtre {{ 'actif' if filtre.statut == k }}" href="{{ url_for('stock.macs', q=filtre.q, reference=filtre.reference, lot=filtre.lot, grade=filtre.grade, statut=k) }}">{{ v }} <span class="doux">&nbsp;{{ compte_statuts.get(k, 0) }}</span></a>
     {% endfor %}
   </form>
 
@@ -27,7 +30,7 @@
   <form method="post" action="{{ url_for('stock.etiquettes_imprimer') }}">
     <input type="hidden" name="retour" value="{{ request.full_path }}">
     <div class="tableau-conteneur"><table data-triable class="tableau">
-      <thead><tr><th class="case"><input type="checkbox" data-tout-cocher aria-label="Tout cocher"></th><th>Mac</th><th>Modèle</th><th>Couleur</th><th>Configuration</th><th>N° de série</th><th>Palette</th><th>Étape</th><th>Diagnostic</th><th class="droite">Pièces</th></tr></thead>
+      <thead><tr><th class="case"><input type="checkbox" data-tout-cocher aria-label="Tout cocher"></th><th>Mac</th><th>Modèle</th><th>Couleur</th><th>Grade</th><th>Configuration</th><th>N° de série</th><th>Palette</th><th>Étape</th><th>Diagnostic</th><th class="droite">Pièces</th></tr></thead>
       <tbody>
       {% for m in macs %}
         <tr>
@@ -35,6 +38,7 @@
           <td><a class="code" href="{{ url_for('stock.mac', code=m.code) }}">{{ m.code }}</a></td>
           <td class="titre-ligne">{% if m.modele or m.reference %}{{ m.modele or m.reference }}{% else %}<span class="inconnu">à identifier</span>{% endif %}</td>
           <td>{{ couleur(m.couleur) }}</td>
+          <td>{{ grade(m.grade) }}{% if m.grade_fournisseur %}<div class="sous" title="Grade écrit par le fournisseur">{{ m.grade_fournisseur }}</div>{% endif %}</td>
           <td class="sous">{% if m.processeur_nom %}{{ m.processeur_nom }}{% endif %}{% if m.ram_go %} · {{ m.ram_go }} Go{% endif %}{% if m.ssd_go %} · {{ m.ssd_go }} Go SSD{% endif %}{% if not m.processeur_nom and not m.ram_go %}—{% endif %}</td>
           <td class="mono">{{ m.numero_serie or '—' }}</td>
           <td><a class="code" href="{{ url_for('stock.lot', code=m.lot_code) }}">{{ m.lot_code }}</a></td>

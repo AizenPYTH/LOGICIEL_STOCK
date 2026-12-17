@@ -22,6 +22,8 @@ PARAMETRES_PAR_DEFAUT = {
     "etiquette_code": "qr",          # qr | code128 | qr_code128
     "etiquette_decalage_x": "0",     # réglage fin en points (ZPL ^LH)
     "etiquette_decalage_y": "0",
+    # Pièces démontées d'un MacBook Apple : « Original Apple » par défaut (preuve écrite automatiquement)
+    "pieces_original_par_defaut": "1",
 }
 
 

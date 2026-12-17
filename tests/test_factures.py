@@ -32,9 +32,18 @@ def test_entete_frais_et_totaux(lu):
     assert [c["ok"] for c in f["controles"]] == [True]
 
 
+def ligne(lu, n):
+    return next(x for x in lu["lignes"] if x["n"] == n)
+
+
+def test_lignes_rangees_par_modele_puis_couleur(lu):
+    assert [x["n"] for x in lu["lignes"]] == [3, 1, 5, 4, 2]          # pas l'ordre de la facture
+    assert [x["produit_facture"] for x in lu["lignes"]] == sorted(x["produit_facture"] for x in lu["lignes"])
+
+
 def test_chaque_ligne_lue(lu):
     resume = [(x["reference"], x["annee"], x["quantite"], x["couleur"], x["grade"], x["ram_go"], x["ssd_go"],
-               x["clavier"], x["prix_unitaire"]) for x in lu["lignes"]]
+               x["clavier"], x["prix_unitaire"]) for x in sorted(lu["lignes"], key=lambda x: x["n"])]
     assert resume == [
         ("A1708", 2016, 1, "Argent", None, 8, 256, "QWERTY (Scandinave)", 45.05),
         ("A1707", 2017, 2, "Gris sidéral", None, None, None, "QWERTY (US)", 45.05),   # disque détruit : SSD inconnu
@@ -42,18 +51,18 @@ def test_chaque_ligne_lue(lu):
         ("A1706", 2017, 1, "Gris sidéral", None, 16, 512, "QWERTY (International)", 60.0),
         (None, 2017, 1, "Argent", None, 8, 128, "QWERTY (IT)", 45.05),               # 2 ou 4 ports ? à choisir
     ]
-    assert lu["lignes"][4]["references_possibles"] == ["A1706", "A1708"]
+    assert ligne(lu, 5)["references_possibles"] == ["A1706", "A1708"]
 
 
 def test_ligne_coupee_par_le_saut_de_page_recollee(lu):
-    x = lu["lignes"][3]
+    x = ligne(lu, 4)
     assert x["produit_facture"] == 'MacBook Pro (13" 2017, 4 TBT3)'
     details = dict(x["details_facture"])
     assert details["Batterie"] == "High Cycle Count" and details["Processeur"] == "Core i5-7267U"
 
 
 def test_fonctionnement_garde_dans_les_notes_pas_en_grade(lu):
-    x = lu["lignes"][1]
+    x = ligne(lu, 2)
     notes = factures.notes_mac(lu["facture"], x)
     assert "Fonctionnement : No Power" in notes and "Disque : Drive destroyed" in notes
     assert "Défaut : LCD fault" in notes and "Prix : 45,05 €" in notes and "n° 9900123" in notes
@@ -132,16 +141,23 @@ def test_reception_d_une_facture_de_bout_en_bout(client, conn, app):
 
     macs = conn.execute("SELECT * FROM macs ORDER BY id").fetchall()
     assert len(macs) == 6
-    assert [m["reference"] for m in macs] == ["A1708", "A1707", "A1707", "A1932", "A1706", "A1708"]
-    assert [m["prix_achat"] for m in macs] == [45.05, 45.05, 45.05, 120.0, 60.0, 45.05]
-    assert [m["grade"] for m in macs] == [None, None, None, "B", None, None]
-    assert [m["grade_fournisseur"] for m in macs] == ["Grade D", "No Power", "No Power", "Working · aspect Grade B",
-                                                      "Grade E", "Grade D"]
-    assert "No Power" in client.get(f"/lots/{macs[0]['lot_id'] and conn.execute('SELECT code FROM lots').fetchone()[0]}").get_data(as_text=True)
-    assert "grade fournisseur : Grade D" in client.get(f"/macs/{macs[0]['code']}").get_data(as_text=True)
-    assert (macs[0]["ram_go"], macs[0]["ssd_go"], macs[0]["clavier"]) == (8, 256, "QWERTY (Scandinave)")
-    assert macs[0]["processeur_id"] is not None          # seul i5 du A1708 2016 dans la base Apple
-    assert "Fonctionnement : No Power" in macs[1]["notes"] and "LCD fault" in macs[1]["notes"]
+    # Créés rangés par modèle puis couleur (pas dans l'ordre de la facture)
+    assert [m["reference"] for m in macs] == ["A1932", "A1708", "A1708", "A1706", "A1707", "A1707"]
+    assert [m["prix_achat"] for m in macs] == [120.0, 45.05, 45.05, 60.0, 45.05, 45.05]
+    assert [m["grade"] for m in macs] == ["B", None, None, None, None, None]
+    assert [m["grade_fournisseur"] for m in macs] == ["Working · aspect Grade B", "Grade D", "Grade D", "Grade E",
+                                                      "No Power", "No Power"]
+    a1708, no_power = macs[1], macs[4]                    # ligne 1 de la facture ; ligne 2 (No Power)
+    page_lot = client.get(f"/lots/{conn.execute('SELECT code FROM lots').fetchone()[0]}").get_data(as_text=True)
+    assert "No Power" in page_lot and page_lot.count('class="intertitre"') == 5 and "· 2 Mac" in page_lot
+    assert "grade fournisseur : Grade D" in client.get(f"/macs/{a1708['code']}").get_data(as_text=True)
+    # Recherche produit : traçabilité de la facture (n°, date, palette, prix, lien vers le PDF)
+    carte = client.get(f"/recherche-produit?code={a1708['code']}").get_data(as_text=True)
+    assert "Traçabilité — facture d&#39;achat" in carte or "Traçabilité — facture d'achat" in carte
+    assert "n° 9900123" in carte and "02/12/2026" in carte and "45,05 €" in carte and "PI-9900123.pdf" in carte
+    assert (a1708["ram_go"], a1708["ssd_go"], a1708["clavier"]) == (8, 256, "QWERTY (Scandinave)")
+    assert a1708["processeur_id"] is not None          # seul i5 du A1708 2016 dans la base Apple
+    assert "Fonctionnement : No Power" in no_power["notes"] and "LCD fault" in no_power["notes"]
     lot = conn.execute("SELECT * FROM lots").fetchone()
     assert lot["facture"] == "9900123" and lot["prix_achat"] == 360.2 and lot["quantite_annoncee"] == 6
     frais = conn.execute("SELECT type, libelle, montant, date FROM frais_lots").fetchall()

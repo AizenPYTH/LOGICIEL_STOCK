@@ -37,6 +37,9 @@
         <thead><tr><th class="case"><input type="checkbox" data-tout-cocher aria-label="Tout cocher"></th><th>Mac</th><th>Modèle</th><th>Couleur</th><th>Grade</th><th>N° de série</th><th>Étape</th><th>Diagnostic</th><th class="droite">Pièces</th><th></th></tr></thead>
         <tbody>
         {% for m in macs %}
+          {% set g = groupe_mac(m) %}{% if loop.changed(g) %}
+          <tr class="intertitre"><td colspan="10"><strong>{{ g }}</strong> <span class="doux">· {{ groupes_macs.get(g, 0) }} Mac</span></td></tr>
+          {% endif %}
           <tr>
             <td class="case"><input type="checkbox" name="codes" value="{{ m.code }}"></td>
             <td><a class="code" href="{{ url_for('stock.mac', code=m.code) }}">{{ m.code }}</a></td>

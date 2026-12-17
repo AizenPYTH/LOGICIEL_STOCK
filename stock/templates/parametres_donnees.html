@@ -41,11 +41,20 @@
         <label class="champ"><span>État eBay du {{ GRADES[g] }}</span>
           <select name="ebay_etat_grade_{{ g }}">{% for k, v in etats %}<option value="{{ k }}" {{ 'selected' if (p['ebay_etat_grade_' ~ g] or defauts[g]) == k }}>{{ v }}</option>{% endfor %}</select></label>
         {% endfor %}
+        <label class="case-ligne"><input type="checkbox" name="pieces_original_par_defaut" value="1" {{ 'checked' if p.pieces_original_par_defaut != '0' }}>
+          Pièces démontées en « Original Apple » par défaut <small class="doux">(mention ORIGINAL dans les titres eBay)</small></label>
         <label class="champ"><span>Couleurs dans les titres eBay</span>
           <select name="titre_couleur_langue"><option value="en" {{ 'selected' if p.titre_couleur_langue != 'fr' }}>En anglais (Silver, Space Gray…)</option>
             <option value="fr" {{ 'selected' if p.titre_couleur_langue == 'fr' }}>En français (Argent, Gris sidéral…)</option></select></label>
       </div>
       <div class="carte-pied"><button type="submit" class="secondaire">{{ icone('valider') }}Enregistrer</button></div>
+    </form>
+    <form method="post" class="carte" data-confirmer="Passer {{ nb_non_originales }} pièce(s) en Original Apple ?" data-confirmer-bouton="Passer en Original"
+          data-confirmer-detail="Une copie de sécurité est faite avant. Les pièces vendues, réservées ou en annonce eBay en ligne ne sont pas touchées.">
+      <input type="hidden" name="action" value="tout_original">
+      <div class="carte-tete"><h2>{{ icone('bouclier') }}Toutes les pièces en Original Apple</h2></div>
+      <div class="carte-corps"><p class="doux">{{ nb_non_originales }} pièce(s) en stock ne sont pas encore notées « Original Apple ».</p></div>
+      <div class="carte-pied"><button type="submit" class="secondaire" {{ 'disabled' if not nb_non_originales }}>{{ icone('bouclier') }}Passer toutes les pièces en Original Apple</button></div>
     </form>
     <form method="post" class="carte">
       <div class="carte-tete"><h2>{{ icone('plus') }}Nouveau type de pièce</h2></div>

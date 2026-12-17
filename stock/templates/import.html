@@ -52,11 +52,14 @@
   <div class="carte-tete"><h2>{{ icone('liste') }}Lignes lues</h2>
     <div class="actions"><span class="doux petit">Corrigez directement dans le tableau, puis « Vérifier à nouveau ».</span></div></div>
   <div class="tableau-conteneur"><table class="tableau compact">
-    <thead><tr><th>#</th><th>Lu dans la source</th><th style="width:96px">Référence</th><th style="width:150px">Année / modèle</th>
+    <thead><tr><th title="N° de ligne dans la facture ou la liste">{{ 'Ligne' if facture else '#' }}</th><th>Lu dans la source</th><th style="width:96px">Référence</th><th style="width:150px">Année / modèle</th>
       <th style="width:160px">Couleur</th><th style="width:110px">Grade</th><th style="width:72px">Qté</th><th style="width:150px">N° de série</th><th>Contrôle</th><th class="centre">Ignorer</th></tr></thead>
     <tbody>
     {% for x in lignes %}
       {% set i = loop.index0 %}
+      {% if groupes %}{% set g = titre_groupe(x) %}{% if loop.changed(g) %}
+      <tr class="intertitre"><td colspan="10"><strong>{{ g }}</strong> <span class="doux">· {{ groupes.get(g, 0) }} Mac</span></td></tr>
+      {% endif %}{% endif %}
       <tr class="{{ 'ligne-ignoree' if x.ignoree else ('ligne-erreur' if x.erreurs else ('ligne-attention' if x.avertissements else '')) }}">
         <td class="doux nombre">{{ x.n }}</td>
         <td class="sous" style="max-width:320px;min-width:240px">{% if x.produit_facture %}<strong>{{ x.produit_facture }}</strong><br>{{ x.details_facture|map('last')|join(' · ') }}{% if x.prix_unitaire is not none %} · <strong class="nombre">{{ '%.2f'|format(x.prix_unitaire)|replace('.', ',') }} €</strong>{% endif %}

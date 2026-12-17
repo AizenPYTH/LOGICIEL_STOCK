@@ -18,6 +18,7 @@ Ce qui est lu est seulement ce que la facture écrit :
 from __future__ import annotations
 
 import io
+import json
 import re
 
 from . import apple
@@ -388,6 +389,9 @@ def lire(conn, contenu: bytes) -> dict | None:
         lignes.append(ligne)
     if not lignes:
         return None
+    # Rangées par modèle puis couleur (pas dans l'ordre de la facture) : les Mac créés se suivent
+    # par modèle et couleur. Le n° de ligne de la facture (« n ») reste affiché.
+    lignes.sort(key=cle_modele_couleur)
     frais = _frais(tableaux, texte)
     facture = {**infos, "frais": frais, "total_unites": total_unites,
                "unites": sum(x["quantite"] for x in lignes),
@@ -395,6 +399,28 @@ def lire(conn, contenu: bytes) -> dict | None:
                "colonnes": sorted(colonnes)}
     facture["controles"] = controler(facture, lignes)
     return {"facture": facture, "lignes": lignes}
+
+
+def cle_modele_couleur(x: dict) -> tuple:
+    """Ordre de rangement : modèle (nom de la facture, puis référence), couleur, puis ligne de la facture."""
+    nom = re.sub(r"\s+", " ", (x.get("produit_facture") or "").lower())
+    return (nom, x.get("reference") or "~", x.get("couleur") or x.get("couleur_brute") or "~", x.get("n") or 0)
+
+
+def groupes_modele_couleur(lignes: list[dict]) -> dict:
+    """Nombre de Mac par (modèle, couleur) pour les intertitres de l'aperçu."""
+    from collections import Counter
+    n = Counter()
+    for x in lignes:
+        if not x.get("ignoree"):
+            n[titre_groupe(x)] += int(x.get("quantite") or 0)
+    return dict(n)
+
+
+def titre_groupe(x: dict) -> str:
+    modele = x.get("produit_facture") or x.get("modele_libelle") or x.get("reference") or "Modèle à préciser"
+    couleur = x.get("couleur") or x.get("couleur_brute") or "couleur à préciser"
+    return f"{modele} — {couleur}"
 
 
 def controler(facture: dict, lignes: list[dict]) -> list[dict]:
@@ -463,3 +489,45 @@ def verifier_exe(chemin_pdf: str, chemin_rapport: str) -> int:
         rapport["erreur"] = f"{type(exc).__name__}: {exc}"
     Path(chemin_rapport).write_text(json.dumps(rapport, ensure_ascii=False, indent=2), encoding="utf-8")
     return 0 if rapport["ok"] else 1
+
+
+def tracabilite(conn: sqlite3.Connection, lot_id: int, mac=None, piece=None) -> dict:
+    """D'où vient l'objet, d'après la facture : fournisseur, n° et date de facture, réception, prix payé.
+
+    Tout vient de la base (palette, import validé, fiche du Mac) ; rien n'est déduit.
+    """
+    from . import services
+    lot = conn.execute("SELECT * FROM lots WHERE id = ?", (lot_id,)).fetchone()
+    if not lot:
+        return {"lignes": [], "document_id": None}
+    facture = None
+    for imp in conn.execute("SELECT facture FROM imports WHERE lot_id = ? AND facture IS NOT NULL"
+                            " ORDER BY (statut = 'valide') DESC, id DESC", (lot_id,)):
+        try:
+            facture = json.loads(imp["facture"])
+            break
+        except (TypeError, ValueError):
+            continue
+    numero = lot["facture"] or (facture or {}).get("numero")
+    lignes = [("Fournisseur", lot["fournisseur"])]
+    if numero:
+        lignes.append(("Facture", f"n° {numero}" + (" (pro forma)" if (facture or {}).get("pro_forma") else "")))
+    if facture and facture.get("date"):
+        lignes.append(("Date de facture", services.date_fr(facture["date"])))
+    lignes.append(("Palette", f"{lot['code']} — reçue le {services.date_fr(lot['date_reception'])}"))
+    if mac is not None:
+        produit = (mac["notes"] or "").split(" · ")[0]
+        if produit.startswith("Facture") and " : " in produit:
+            lignes.append(("Ligne de facture", produit.split(" : ", 1)[1]))
+        if mac["grade_fournisseur"]:
+            lignes.append(("Grade fournisseur", mac["grade_fournisseur"]))
+        if mac["prix_achat"] is not None:
+            lignes.append(("Prix payé pour le Mac", f"{mac['prix_achat']:.2f} €".replace(".", ",")))
+        if mac["demonte_le"]:
+            lignes.append(("Démonté le", services.date_fr(mac["demonte_le"])))
+    if piece is not None and piece["cree_le"]:
+        lignes.append(("Pièce créée le", services.date_fr(piece["cree_le"]) + (f" par {piece['cree_par']}" if piece["cree_par"] else "")))
+    docs = conn.execute("SELECT id, nom_origine FROM documents WHERE lot_id = ? ORDER BY id", (lot_id,)).fetchall()
+    doc = next((d for d in docs if numero and str(numero) in d["nom_origine"]), None) \
+        or next((d for d in docs if d["nom_origine"].lower().endswith(".pdf")), None)
+    return {"lignes": lignes, "document_id": doc["id"] if doc else None, "document_nom": doc["nom_origine"] if doc else None}

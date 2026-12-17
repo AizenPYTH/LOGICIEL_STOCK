@@ -29,38 +29,42 @@
 
 <form method="post" id="form-demontage" data-demontage>
 <section class="carte">
-  <div class="carte-tete"><h2>{{ icone('couches') }}Pièces récupérables{% if modele %} — nomenclature {{ modele.reference }}{% endif %}</h2>
-    <div class="actions"><span class="doux petit">Une pièce « dans l'ensemble » reste montée et se vend avec lui ; elle garde son propre QR code.</span></div></div>
-  <div class="arbre">
-    {% for l in plan %}
+  <div class="carte-tete"><h2>{{ icone('couches') }}Pièces{% if modele %} — {{ modele.reference }}{% endif %}</h2>
+    <div class="actions">
+      <label class="champ-en-ligne petit">Origine de toutes les pièces
+        <select data-origine-globale style="width:auto">{% for k, v in ORIGINES.items() %}<option value="{{ k }}" {{ 'selected' if k == ('apple' if preuve_defaut else 'inconnue') }}>{{ v }}</option>{% endfor %}</select></label>
+    </div></div>
+  <div class="arbre arbre-simple">
+    {% for l in ordre_affichage(plan) %}
     {% set enfant = l.parent is not none %}
     <div class="noeud {{ 'ensemble' if l.role == 'ensemble' }} {{ 'enfant' if enfant }} {{ 'defaut-diag' if l.etat in ('defectueux', 'absent') }} {{ 'inactif' if l.decision not in ('vente', 'ensemble', 'interne') }}"
          data-noeud data-code="{{ l.code }}" data-parent="{{ l.parent or '' }}" data-faible="{{ 1 if l.code in ('DISS','NAPE','NAPT','NAPB','MIC','ANT','NAP','AUT','ALI','CHA') else 0 }}">
       <div class="nom">
         <strong>{{ l.nom }}</strong>
-        <span class="etat-diag">
-          {% if l.etat != 'non_teste' %}{{ badge(l.etat, ETATS) }} <span class="doux">{{ l.point }}{{ ' — ' ~ l.commentaire if l.commentaire }}</span>
-          {% else %}<span class="tres-doux">non testé</span>{% endif %}
-          {% if l.role == 'ensemble' %}<span class="badge contour">ensemble</span>{% endif %}
-        </span>
+        {% if l.etat in ('defectueux', 'absent') %}<span class="etat-diag">{{ badge(l.etat, ETATS) }}{% if l.commentaire %} <span class="doux">{{ l.commentaire }}</span>{% endif %}</span>{% endif %}
       </div>
       {% if l.verrouillee %}
-        <div><span class="badge reservee">{{ DECISIONS[l.decision] }}</span><div class="sous">pièce réservée ou vendue : verrouillée</div></div>
+        <div><span class="badge reservee">{{ DECISIONS[l.decision] }}</span> <span class="sous">réservée ou vendue : verrouillée</span></div>
         <input type="hidden" name="decision_{{ l.id }}" value="{{ l.decision }}"><input type="hidden" name="grade_{{ l.id }}" value="{{ l.grade or '' }}">
         <input type="hidden" name="origine_{{ l.id }}" value="{{ l.origine or 'inconnue' }}"><input type="hidden" name="quantite_{{ l.id }}" value="{{ l.quantite }}">
         <div></div>
       {% else %}
       <div class="segmente petit" role="radiogroup" aria-label="Décision pour {{ l.nom }}">
         {% for k in (['ensemble'] if enfant else []) + ['vente', 'interne', 'inutilisable', 'non_recupere', 'absent'] %}
-          <label><input type="radio" name="decision_{{ l.id }}" value="{{ k }}" {{ 'checked' if l.decision == k }}><span class="s-{{ k }}">{{ {'ensemble': "Dans l'ensemble", 'vente': 'Vendre', 'interne': 'Garder', 'inutilisable': 'Inutilisable', 'non_recupere': 'Non récupérée', 'absent': 'Absente'}[k] }}</span></label>
+          <label title="{{ DECISIONS[k] }}"><input type="radio" name="decision_{{ l.id }}" value="{{ k }}" {{ 'checked' if l.decision == k }}><span class="s-{{ k }}">{{ {'ensemble': 'Ensemble', 'vente': 'Vendre', 'interne': 'Garder', 'inutilisable': 'HS', 'non_recupere': 'Non récup.', 'absent': 'Absente'}[k] }}</span></label>
         {% endfor %}
       </div>
       <div class="reglages">
-        <select name="grade_{{ l.id }}" title="Grade" aria-label="Grade">{% for k, v in GRADES.items() %}<option value="{{ k }}" {{ 'selected' if l.grade == k }}>{{ 'Grade ' ~ k if k != 'HS' else 'HS' }}</option>{% endfor %}</select>
-        <select name="origine_{{ l.id }}" title="Origine" aria-label="Origine" data-origine>{% for k, v in ORIGINES.items() %}<option value="{{ k }}" {{ 'selected' if (l.origine or 'inconnue') == k }}>{{ v }}</option>{% endfor %}</select>
-        <input type="number" name="quantite_{{ l.id }}" value="{{ l.quantite }}" min="1" max="20" title="Quantité" aria-label="Quantité" style="width:80px">
-        <label class="case-ligne petit" title="Défaut particulier : la pièce forme son propre produit"><input type="checkbox" name="dommage_{{ l.id }}" value="1" data-dommage>Défaut</label>
-        <input type="text" name="dommage_note_{{ l.id }}" placeholder="Défaut…" class="note-defaut" hidden>
+        <select name="grade_{{ l.id }}" title="Grade" aria-label="Grade">{% for k, v in GRADES.items() %}<option value="{{ k }}" {{ 'selected' if l.grade == k }}>{{ k }}</option>{% endfor %}</select>
+        <details class="plus-reglages">
+          <summary title="Origine, quantité, défaut">{{ icone('reglages') }}</summary>
+          <div class="plus-reglages-corps">
+            <select name="origine_{{ l.id }}" title="Origine" aria-label="Origine" data-origine>{% for k, v in ORIGINES.items() %}<option value="{{ k }}" {{ 'selected' if (l.origine or 'inconnue') == k }}>{{ v }}</option>{% endfor %}</select>
+            <label class="petit">Qté <input type="number" name="quantite_{{ l.id }}" value="{{ l.quantite }}" min="1" max="20" aria-label="Quantité" style="width:64px"></label>
+            <label class="case-ligne petit" title="Défaut particulier : la pièce forme son propre produit"><input type="checkbox" name="dommage_{{ l.id }}" value="1" data-dommage>Défaut</label>
+            <input type="text" name="dommage_note_{{ l.id }}" placeholder="Défaut…" class="note-defaut" hidden>
+          </div>
+        </details>
       </div>
       {% endif %}
       <div class="pieces-deja">
@@ -71,15 +75,13 @@
   </div>
 </section>
 
-<section class="carte" style="margin-top:18px" data-bloc-preuve>
-  <div class="carte-tete"><h2>{{ icone('bouclier') }}Origine Apple</h2></div>
+<details class="carte plus-carte" style="margin-top:14px" data-bloc-preuve>
+  <summary class="carte-tete"><h2>{{ icone('bouclier') }}Preuve d'origine Apple</h2><span class="doux petit">{{ 'Remplie automatiquement' if preuve_defaut else 'Obligatoire pour « Original Apple »' }}</span></summary>
   <div class="carte-corps formulaire">
-    <p class="doux">« Original Apple » (et la mention ORIGINAL dans les titres eBay) n'est accepté qu'avec une preuve constatée sur ce Mac.
-      Sans preuve, choisissez « Origine inconnue ».</p>
-    <label class="champ"><span>Preuve constatée <small>(obligatoire si une pièce est « Original Apple »)</small></span>
-      <input type="text" name="preuve_origine" value="{{ preuve }}" placeholder="Ex. : Mac jamais ouvert, vis et étiquettes d'origine, numéros Apple sur les pièces"></label>
+    <label class="champ"><span>Preuve constatée</span>
+      <input type="text" name="preuve_origine" value="{{ preuve or preuve_defaut }}" placeholder="Ex. : Mac jamais ouvert, vis et étiquettes d'origine, numéros Apple sur les pièces"></label>
   </div>
-</section>
+</details>
 
 <div class="barre-collante">
   <span class="resume" data-resume-demontage></span>
