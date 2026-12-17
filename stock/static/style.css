@@ -826,3 +826,126 @@ body[data-demo] .carre-marque { background: #f79009; box-shadow: none; }
 .verdict-message { margin-top: 4px; font-size: 15px; }
 .verdict-scanne { margin-top: 6px; font-size: 13px; opacity: .8; }
 .scan-grand { font-size: 20px; height: 48px; }
+
+/* ==========================================================================
+   Refonte 1.2 — simple d'abord : une action principale, le reste à la demande
+   ========================================================================== */
+
+/* Plus d'air, hiérarchie plus nette */
+.contenu { padding: 32px 40px 96px; max-width: 1360px; }
+.tete-page { margin-bottom: 26px; align-items: center; }
+.tete-page h1 { font-size: 26px; letter-spacing: -.02em; }
+.sous-titre { font-size: 14.5px; }
+.carte + .carte, .carte + .repli, .repli + .carte, .repli + .repli, .parcours + .carte, .parcours + .grille,
+.cles + .carte, .cles + .grille, .grille + .carte, .grille + .repli, .carte + .grille, form + .repli, .repli + form,
+section + .repli, .repli + section { margin-top: 20px; }
+.carte-tete { padding: 16px 20px; }
+.carte-corps { padding: 20px; }
+.grille, .pile { gap: 20px; }
+.rail-lien { padding: 8px 10px; }
+.rail-section { margin-top: 18px; }
+
+/* Section repliable (détails, historique, réglages avancés…) */
+.repli > summary { list-style: none; cursor: pointer; user-select: none; border-bottom: 1px solid transparent; border-radius: var(--rayon); }
+.repli > summary::-webkit-details-marker { display: none; }
+.repli[open] > summary { border-bottom-color: var(--bord); border-radius: var(--rayon) var(--rayon) 0 0; }
+.repli > summary:hover { background: var(--surface-2); }
+.repli > summary h2 { font-size: 15px; }
+.repli-droite { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.chevron-repli { color: var(--tres-doux); transition: transform var(--transition); }
+.repli[open] .chevron-repli { transform: rotate(90deg); }
+.compte-repli { margin-left: 4px; min-width: 22px; padding: 0 8px; height: 20px; border-radius: 10px; background: var(--fond-2); color: var(--texte-2);
+  font-size: 12px; font-weight: 600; display: inline-grid; place-items: center; font-variant-numeric: tabular-nums; }
+.repli-corps > .carte-corps:first-child, .repli-corps > .tableau-conteneur:first-child { border-top: 0; }
+.repli.discrete { background: transparent; box-shadow: none; border-style: dashed; }
+
+/* Menu « Plus » : les actions secondaires, rangées */
+.menu-plus { position: relative; display: inline-block; }
+.menu-plus > summary { list-style: none; }
+.menu-plus > summary::-webkit-details-marker { display: none; }
+.menu-plus[open] > summary { background: var(--fond-2); }
+.menu-plus-liste { position: absolute; right: 0; top: calc(100% + 6px); z-index: 50; min-width: 270px; max-width: 340px; padding: 6px;
+  background: var(--surface); border: 1px solid var(--bord); border-radius: 12px; box-shadow: var(--ombre-haute); display: grid; gap: 1px; }
+.menu-plus-liste > a, .menu-plus-liste > form > button, .menu-plus-liste > button, .menu-plus-liste > form.en-ligne > button {
+  display: flex; align-items: center; gap: 10px; width: 100%; height: auto; min-height: 36px; padding: 8px 10px; border: 0; border-radius: 8px;
+  background: transparent; box-shadow: none; color: var(--texte); font: inherit; font-weight: 500; text-align: left; cursor: pointer; white-space: normal; }
+.menu-plus-liste > a:hover, .menu-plus-liste button:hover { background: var(--fond); color: var(--texte); }
+.menu-plus-liste .ico { color: var(--doux); }
+.menu-plus-liste > form { display: block; }
+.menu-plus-liste hr { margin: 4px 6px; }
+.menu-plus-liste .danger, .menu-plus-liste .danger .ico { color: var(--danger) !important; }
+.menu-plus-liste .titre-menu { padding: 6px 10px 2px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--tres-doux); }
+
+/* Parcours guidé : étapes + prochaine action */
+.parcours { background: var(--surface); border: 1px solid var(--bord); border-radius: var(--rayon); box-shadow: var(--ombre); margin-bottom: 22px; }
+.etapes-parcours { list-style: none; margin: 0; padding: 18px 20px 14px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; counter-reset: e; }
+.etape { position: relative; display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; align-items: center; min-width: 0; }
+.etape:not(:last-child)::after { content: ""; position: absolute; left: 38px; right: 4px; top: 50%; height: 0; }
+.etape-num { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px;
+  background: var(--fond-2); color: var(--doux); border: 1px solid var(--bord); }
+.etape-num .ico { width: 15px; height: 15px; }
+.etape-texte { display: grid; min-width: 0; }
+.etape-texte strong { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--texte-2); }
+.etape-texte small { font-size: 12px; color: var(--tres-doux); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.etape.fait .etape-num { background: var(--ok-doux); color: var(--ok); border-color: var(--ok-bord); }
+.etape.fait strong { color: var(--texte-2); }
+.etape.encours .etape-num { background: var(--accent); color: #fff; border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-doux); }
+.etape.encours strong { color: var(--texte); }
+.etape.encours small { color: var(--accent-fonce); }
+.prochaine { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 20px; border-top: 1px solid var(--bord);
+  background: linear-gradient(90deg, var(--accent-doux), var(--surface) 70%); border-radius: 0 0 var(--rayon) var(--rayon); flex-wrap: wrap; }
+.prochaine > div { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.prochaine strong { font-size: 15px; }
+.prochaine-label { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); }
+.prochaine-label.ok { color: var(--ok); }
+@media (max-width: 1100px) { .etapes-parcours { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Chiffres clés d'une fiche */
+.cles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--bord); border: 1px solid var(--bord);
+  border-radius: var(--rayon); overflow: hidden; box-shadow: var(--ombre); margin-bottom: 20px; }
+.cle { background: var(--surface); padding: 14px 18px; display: grid; gap: 4px; min-width: 0; }
+.cle > span { font-size: 12px; color: var(--doux); font-weight: 500; }
+.cle > strong { font-size: 16px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+
+/* Listes d'actions du tableau de bord */
+.a-faire { display: grid; }
+.a-faire > a { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto auto; gap: 14px; align-items: center; padding: 14px 20px;
+  border-top: 1px solid var(--bord); color: var(--texte); transition: background var(--transition); }
+.a-faire > a:first-child { border-top: 0; }
+.a-faire > a:hover { background: var(--surface-2); color: var(--texte); }
+.a-faire .pastille-ico { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: var(--fond); color: var(--doux); }
+.a-faire .pastille-ico .ico { width: 19px; height: 19px; }
+.a-faire strong { display: block; font-size: 14.5px; }
+.a-faire small { color: var(--doux); font-size: 12.5px; }
+.a-faire .nombre-grand { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.a-faire .ico-fleche { color: var(--tres-doux); }
+.a-faire > a.chaud .pastille-ico { background: var(--accent-doux); color: var(--accent); }
+.a-faire > a.alerte .pastille-ico { background: var(--danger-doux); color: var(--danger); }
+.a-faire > a.calme { color: var(--doux); }
+.a-faire > a.calme .nombre-grand { color: var(--tres-doux); }
+
+/* Barre d'outils de liste : recherche + filtres, sur une ligne */
+.outils-liste { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 14px 20px; border-bottom: 1px solid var(--bord); }
+.outils-liste input[type=search] { flex: 1 1 260px; max-width: 420px; }
+.outils-liste select { width: auto; }
+.grille.haut { align-items: start; }
+button.texte-danger, .bouton.texte-danger { color: var(--danger); }
+button.texte-danger:hover { background: var(--danger-doux); color: var(--danger); }
+.compte-repli { vertical-align: middle; }
+
+/* Dépliant dans un formulaire : options rarement utiles, fermées par défaut */
+.depliant { border: 1px dashed var(--bord-fort, var(--bord)); border-radius: 10px; padding: 0 14px; }
+.depliant > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 11px 0; color: var(--texte-2); font-weight: 500; user-select: none; }
+.depliant > summary::-webkit-details-marker { display: none; }
+.depliant > summary .chevron-repli { margin-left: auto; }
+.depliant[open] > summary .chevron-repli { transform: rotate(90deg); }
+.depliant[open] { padding-bottom: 14px; display: grid; gap: 12px; }
+.depliant > summary:hover { color: var(--texte); }
+.page-etroite { max-width: 920px; }
+.page-etroite > * + * { margin-top: 20px; }
+.fiche-piece .apercu-etiquette img { max-width: 190px; height: auto; }
+.repli-actions { display: flex; gap: 8px; align-items: center; justify-content: flex-end; padding: 10px 20px 0; flex-wrap: wrap; }
+.point-ligne .segmente { flex-wrap: nowrap; }
+.point-ligne { grid-template-columns: minmax(150px, 1fr) auto minmax(160px, 1.2fr); }
+.filtres .case-ligne { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; width: auto; }
+.filtres input[type=checkbox] { width: 16px; height: 16px; flex: none; }

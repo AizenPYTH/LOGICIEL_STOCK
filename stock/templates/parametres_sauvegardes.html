@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import tete, onglets_parametres, vide with context %}
+{% from "macros.html" import tete, onglets_parametres, vide, repli with context %}
 {% block titre %}Sauvegardes et fiabilité{% endblock %}
 {% block fil %}<a href="{{ url_for('stock.parametres') }}">Paramètres</a><span class="sep">/</span><strong>Sauvegardes &amp; fiabilité</strong>{% endblock %}
 {% block contenu %}
@@ -101,18 +101,19 @@
       <div class="carte-pied"><button type="submit" class="secondaire">{{ icone('valider') }}Enregistrer</button></div>
     </form>
 
-    <form method="post" class="carte" enctype="multipart/form-data">
+    {% call repli("Restaurer depuis une clé USB", "upload", cle="sauv-restaurer") %}
+    <form method="post" enctype="multipart/form-data">
       <input type="hidden" name="action" value="importer">
-      <div class="carte-tete"><h2>{{ icone('upload') }}Restaurer depuis une clé USB</h2></div>
       <div class="carte-corps formulaire">
         <label class="champ"><span>Archive de sauvegarde (.zip)</span><input type="file" name="archive" accept=".zip,application/zip"></label>
         <p class="aide">L'archive est d'abord vérifiée puis ajoutée à l'historique ; rien n'est remplacé tant que vous n'avez pas cliqué sur « Restaurer… » et confirmé.</p>
       </div>
       <div class="carte-pied"><button type="submit" class="secondaire">{{ icone('upload') }}Vérifier et ajouter</button></div>
     </form>
+    {% endcall %}
 
-    <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('alerte') }}Journal des erreurs</h2><span class="doux petit">{{ journal_erreurs|length }} ligne(s)</span></div>
+    {% call repli("Journal des erreurs", "alerte", cle="sauv-erreurs") %}
+      <div class="repli-actions"><span class="doux petit">{{ journal_erreurs|length }} ligne(s)</span></div>
       {% if erreurs_recentes %}
       <ul class="liste-controles">{% for e in erreurs_recentes[:5] %}<li class="controle erreur"><span class="pastille-controle">{{ icone('alerte') }}</span><div><strong>Réf. {{ e.reference }}</strong> — {{ e.page }}<div class="sous">{{ e.quand|date_fr }} · {{ e.message }}</div></div></li>{% endfor %}</ul>
       {% endif %}
@@ -122,14 +123,13 @@
       {% else %}
         <div class="carte-corps"><p class="doux">Aucune erreur notée. Les erreurs et avertissements sont gardés dans <code>erreurs.log</code> (dossier des données).</p></div>
       {% endif %}
-    </section>
+    {% endcall %}
 
-    <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('historique') }}Événements importants</h2></div>
+    {% call repli("Événements importants", "historique", cle="sauv-evenements") %}
       {% if evenements %}
       <ul class="journal-liste">{% for e in evenements %}<li><strong>{{ e.action }}</strong> <span class="doux">— {{ e.details or '' }}</span><div class="sous">{{ e.quand|date_fr }}{{ ' · ' ~ e.operateur if e.operateur }}</div></li>{% endfor %}</ul>
       {% else %}<div class="carte-corps"><p class="doux">Sauvegardes, restaurations, réparations et changements de réglages apparaîtront ici.</p></div>{% endif %}
-    </section>
+    {% endcall %}
   </div>
 </div>
 {% endblock %}

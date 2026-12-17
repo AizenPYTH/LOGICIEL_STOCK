@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% from "macros.html" import tete, vide, badge, grade, origine with context %}
-{% block titre %}Pièces physiques{% endblock %}
-{% block fil %}<a href="{{ url_for('stock.produits') }}">Produits récupérés</a><span class="sep">/</span><strong>Pièces physiques</strong>{% endblock %}
+{% block titre %}Pièces une par une{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.produits') }}">Pièces à vendre</a><span class="sep">/</span><strong>Une par une</strong>{% endblock %}
 {% block contenu %}
-{% call tete("Pièces physiques", "Chaque pièce démontée, avec son QR code, son Mac d'origine et son emplacement.") %}
-  <a class="bouton secondaire" href="{{ url_for('stock.produits') }}">{{ icone('boite') }}Vue par produit</a>
+{% call tete("Pièces une par une", "Chaque pièce démontée avec son QR code, son Mac d'origine et son emplacement.") %}
+  <a class="bouton secondaire" href="{{ url_for('stock.produits') }}">{{ icone('boite') }}Regroupées par produit</a>
 {% endcall %}
 <section class="carte">
   <form class="filtres" method="get">

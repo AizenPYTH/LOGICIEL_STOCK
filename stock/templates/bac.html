@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% from "macros.html" import tete, vide, badge, grade, origine, journal, bouton_imprimer with context %}
+{% from "macros.html" import tete, vide, badge, grade, origine, journal, bouton_imprimer, repli with context %}
 {% block titre %}{{ bac.code }}{% endblock %}
-{% block fil %}<a href="{{ url_for('stock.bacs') }}">Stock et rangement</a><span class="sep">/</span><strong>{{ bac.code }}</strong>{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.bacs') }}">Rangement</a><span class="sep">/</span><strong>{{ bac.code }}</strong>{% endblock %}
 {% block contenu %}
 {% call tete(bac.categorie or "Bac mixte", (bac.emplacement or "Emplacement non défini") ~ (" — zone " ~ bac.zone if bac.zone else ""), surtitre="Bac", code=bac.code) %}
   {{ bouton_imprimer(bac.code, "Étiquette du bac") }}
@@ -26,8 +26,8 @@
     {% endif %}
   </section>
   <div class="pile">
-    <form class="carte" method="post" action="{{ url_for('stock.bac_deplacer', code=bac.code) }}">
-      <div class="carte-tete"><h2>{{ icone('deplacer') }}Déplacer le bac</h2></div>
+    {% call repli("Déplacer le bac", "deplacer", cle="bac-deplacer") %}
+    <form method="post" action="{{ url_for('stock.bac_deplacer', code=bac.code) }}">
       <div class="carte-corps formulaire">
         <label class="champ"><span>Zone</span><input type="text" name="zone" value="{{ bac.zone or '' }}"></label>
         <label class="champ"><span>Emplacement</span><input type="text" name="emplacement" value="{{ bac.emplacement or '' }}" list="liste-emplacements" required></label>
@@ -36,10 +36,10 @@
       </div>
       <div class="carte-pied"><button type="submit" class="secondaire">{{ icone('deplacer') }}Déplacer</button></div>
     </form>
-    <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('historique') }}Historique</h2></div>
+    {% endcall %}
+    {% call repli("Historique", "historique", cle="bac-historique") %}
       <div class="carte-corps serre">{{ journal(historique) }}</div>
-    </section>
+    {% endcall %}
   </div>
 </div>
 {% endblock %}

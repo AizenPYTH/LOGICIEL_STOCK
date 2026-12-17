@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import tete, badge with context %}
+{% from "macros.html" import tete, badge, repli with context %}
 {% block titre %}Diagnostic {{ mac.code }}{% endblock %}
 {% block fil %}<a href="{{ url_for('stock.diagnostic_liste') }}">Diagnostics</a><span class="sep">/</span><a href="{{ url_for('stock.mac', code=mac.code) }}">{{ mac.code }}</a><span class="sep">/</span><strong>Diagnostic</strong>{% endblock %}
 {% block contenu %}
@@ -36,22 +36,20 @@
   </section>
 
   <div class="pile">
-    <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('portable') }}Ce Mac</h2></div>
+    {% call repli("Ce Mac", "portable", ouvert=not (mac.reference and mac.couleur and mac.modele_id), resume=(mac.reference or '') ~ (' · ' ~ mac.couleur if mac.couleur else '')) %}
       <div class="carte-corps formulaire">
         {% include "_identification.html" %}
         <label class="champ"><span>Notes</span><textarea name="notes" rows="2">{{ mac.notes or '' }}</textarea></label>
       </div>
-    </section>
-    <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('info') }}Résultat global</h2></div>
+    {% endcall %}
+    {% call repli("Résultat global", "info", cle="diag-global", resume='automatique') %}
       <div class="carte-corps formulaire">
         <label class="champ"><span>Calculé à partir des points (un défaut = Mac défectueux)</span>
           <select name="global"><option value="">Automatique</option>
             {% for k in ('ok', 'defectueux', 'non_teste') %}<option value="{{ k }}">Forcer : {{ RESULTATS[k] }}</option>{% endfor %}</select></label>
         <p class="aide">Les pièces liées à un point défectueux ou absent ne seront jamais proposées à la vente au démontage.</p>
       </div>
-    </section>
+    {% endcall %}
   </div>
 </div>
 

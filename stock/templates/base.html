@@ -27,23 +27,22 @@
       <span><strong>Stock Mac</strong><small>Pièces détachées MacBook</small></span>
     </a>
     <nav aria-label="Menu principal">
-      {{ lien('stock.accueil', ('stock.accueil', 'stock.historique', 'stock.recherche'), 'Tableau de bord', 'tableau') }}
+      {{ lien('stock.accueil', ('stock.accueil', 'stock.historique', 'stock.recherche'), "Aujourd'hui", 'tableau') }}
       <div class="rail-section">Atelier</div>
-      {{ lien('stock.reception', ('stock.reception', 'stock.import_apercu'), 'Réception des palettes', 'camion') }}
-      {{ lien('stock.lots', ('stock.lots', 'stock.lot', 'stock.fournisseur'), 'Fournisseurs et lots', 'fournisseur') }}
+      {{ lien('stock.lots', ('stock.lots', 'stock.lot', 'stock.fournisseur', 'stock.reception', 'stock.import_apercu', 'stock.lot_identifier'), 'Palettes', 'palette') }}
       {{ lien('stock.macs', ('stock.macs', 'stock.mac'), 'MacBook', 'portable', nav.macs) }}
-      {{ lien('stock.diagnostic_liste', ('stock.diagnostic_liste', 'stock.mac_diagnostic'), 'Diagnostics', 'diagnostic', nav.a_diagnostiquer, True) }}
-      {{ lien('stock.demontage_liste', ('stock.demontage_liste', 'stock.mac_demontage', 'stock.demontage_masse'), 'Démontage', 'cle', nav.a_demonter, True) }}
+      {{ lien('stock.diagnostic_liste', ('stock.diagnostic_liste', 'stock.mac_diagnostic'), 'Diagnostic', 'diagnostic', nav.a_diagnostiquer, True) }}
+      {{ lien('stock.demontage_liste', ('stock.demontage_liste', 'stock.mac_demontage', 'stock.demontage_masse', 'stock.demontage_modifier_piece'), 'Démontage', 'cle', nav.a_demonter, True) }}
       <div class="rail-section">Stock</div>
-      {{ lien('stock.recherche_produit', ('stock.recherche_produit',), 'Recherche produit', 'recherche') }}
-      {{ lien('stock.produits', ('stock.produits', 'stock.produit', 'stock.pieces', 'stock.piece', 'stock.phototheque', 'stock.photos_manquantes'), 'Produits récupérés', 'boite', nav.produits) }}
-      {{ lien('stock.bacs', ('stock.bacs', 'stock.bac'), 'Stock et rangement', 'bac', nav.a_ranger, True) }}
+      {{ lien('stock.recherche_produit', ('stock.recherche_produit',), 'Scanner / chercher', 'scan') }}
+      {{ lien('stock.produits', ('stock.produits', 'stock.produit', 'stock.pieces', 'stock.piece', 'stock.phototheque', 'stock.photos_manquantes'), 'Pièces', 'boite', nav.produits) }}
+      {{ lien('stock.bacs', ('stock.bacs', 'stock.bac'), 'Rangement', 'bac', nav.a_ranger, True) }}
       <div class="rail-section">Vente</div>
       {{ lien('stock.ebay_annonces', ('stock.ebay_annonces', 'stock.piece_ebay', 'stock.ebay_preparer', 'stock.ebay_revue', 'stock.ebay_fiches', 'stock.ebay_fiche', 'stock.ebay_apercu', 'stock.produit_ebay'), 'Annonces eBay', 'ebay', nav.ebay_en_ligne) }}
-      {{ lien('stock.ventes', ('stock.ventes',), 'Ventes eBay', 'euro', nav.ventes_a_expedier, True) }}
+      {{ lien('stock.ventes', ('stock.ventes', 'stock.vente_controle'), 'Ventes', 'euro', nav.ventes_a_expedier, True) }}
       {{ lien('stock.rentabilite', ('stock.rentabilite',), 'Rentabilité', 'graphique') }}
-      <div class="rail-section">Référentiel</div>
-      {{ lien('stock.apple', ('stock.apple', 'stock.apple_modele'), 'Base de données Apple', 'base') }}
+      <div class="rail-section">Réglages</div>
+      {{ lien('stock.apple', ('stock.apple', 'stock.apple_modele'), 'Base Apple', 'base') }}
       {{ lien('stock.parametres', ('stock.parametres', 'stock.parametres_ebay', 'stock.parametres_zebra', 'stock.parametres_donnees', 'stock.impressions', 'stock.parametres_sauvegardes', 'stock.sauvegarde_restaurer'), 'Paramètres', 'reglages', nav.impressions_erreur or None, True) }}
     </nav>
     <div class="rail-pied" id="etat-systeme" data-url="{{ url_for('stock.api_etat') }}">
@@ -104,15 +103,15 @@
   </div>
 </div>
 {% set actions_rapides = [
-  ('Tableau de bord', url_for('stock.accueil'), 'Aller à', 'accueil', 'g t'),
+  ("Aujourd'hui (tableau de bord)", url_for('stock.accueil'), 'Aller à', 'accueil tableau de bord', 'g t'),
   ('Réception des palettes', url_for('stock.reception'), 'Aller à', 'palette import fournisseur', 'g r'),
-  ('Fournisseurs et lots', url_for('stock.lots'), 'Aller à', 'palettes achats', 'g l'),
+  ('Palettes (fournisseurs et lots)', url_for('stock.lots'), 'Aller à', 'palettes achats lots fournisseurs', 'g l'),
   ('MacBook', url_for('stock.macs'), 'Aller à', 'mac liste', 'g m'),
   ('Diagnostics', url_for('stock.diagnostic_liste'), 'Aller à', 'tester', 'g d'),
   ('Démontage', url_for('stock.demontage_liste'), 'Aller à', 'demonter', 'g x'),
-  ('Produits récupérés', url_for('stock.produits'), 'Aller à', 'groupes pieces identiques', 'g p'),
-  ('Pièces physiques', url_for('stock.pieces'), 'Aller à', 'stock qr', 'g i'),
-  ('Stock et rangement', url_for('stock.bacs'), 'Aller à', 'bacs ranger emplacement', 'g s'),
+  ('Pièces (produits récupérés)', url_for('stock.produits'), 'Aller à', 'groupes pieces identiques produits', 'g p'),
+  ('Pièces une par une (QR)', url_for('stock.pieces'), 'Aller à', 'stock qr pièces physiques', 'g i'),
+  ('Rangement (bacs)', url_for('stock.bacs'), 'Aller à', 'stock bacs ranger emplacement', 'g s'),
   ('Annonces eBay', url_for('stock.ebay_annonces'), 'Aller à', 'ebay en ligne', 'g a'),
   ('Ventes eBay', url_for('stock.ventes'), 'Aller à', 'commandes expedier', 'g v'),
   ('Rentabilité', url_for('stock.rentabilite'), 'Aller à', 'marge palettes chiffres', 'g f'),

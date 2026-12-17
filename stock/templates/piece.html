@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import tete, vide, badge, grade, origine, couleur, journal, chaine, photos as galerie with context %}
+{% from "macros.html" import tete, vide, badge, grade, origine, couleur, journal, chaine, photos as galerie, repli with context %}
 {% block titre %}{{ piece.code }}{% endblock %}
 {% block fil %}<a href="{{ url_for('stock.pieces') }}">Pièces</a><span class="sep">/</span>{% if piece.produit_code %}<a href="{{ url_for('stock.produit', code=piece.produit_code) }}">{{ piece.produit_code }}</a><span class="sep">/</span>{% endif %}<strong>{{ piece.code }}</strong>{% endblock %}
 {% block contenu %}
@@ -43,8 +43,8 @@
     </section>
 
     {% if piece.statut != 'vendue' %}
-    <form class="carte" method="post">
-      <div class="carte-tete"><h2>{{ icone('etoile') }}Grade, origine et défaut</h2></div>
+    {% call repli("Grade, origine et défaut", "etoile", cle="piece-modifier") %}
+    <form method="post">
       <div class="carte-corps formulaire">
         <div class="ligne-champs">
           <label class="champ"><span>Grade</span><select name="grade">{% for k, v in GRADES.items() %}<option value="{{ k }}" {{ 'selected' if piece.grade == k }}>{{ v }}</option>{% endfor %}</select></label>
@@ -59,6 +59,7 @@
       <div class="carte-pied"><button type="submit" class="secondaire">{{ icone('valider') }}Enregistrer</button>
         <span class="doux petit">La pièce change de produit si son grade, son origine ou son défaut change.</span></div>
     </form>
+    {% endcall %}
     {% endif %}
 
     {% if composants %}
@@ -75,22 +76,20 @@
     </section>
     {% endif %}
 
-    <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('diagnostic') }}Diagnostic du Mac d'origine</h2></div>
+    {% call repli("Diagnostic du Mac d'origine", "diagnostic", cle="piece-diagnostic") %}
       {% if diagnostic %}
       <div class="tableau-conteneur"><table class="tableau compact"><tbody>
         {% for d in diagnostic %}<tr><td>{{ d.point }}</td><td>{{ badge(d.etat, ETATS) }}</td><td class="doux">{{ d.commentaire or '' }}</td></tr>{% endfor %}
       </tbody></table></div>
       {% else %}<div class="carte-corps"><p class="doux">Aucun résultat de diagnostic pour cette pièce.</p></div>{% endif %}
-    </section>
+    {% endcall %}
 
-    <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('photo') }}Photos de cette pièce</h2></div>
+    {% call repli("Photos de cette pièce", "photo", cle="piece-photos") %}
       <div class="carte-corps">
         <p class="doux petit" style="margin-bottom:10px">Pour une pièce avec un défaut. Les photos communes se mettent sur le produit.</p>
         {{ galerie(photos_piece, url_for('stock.piece_photos', code=piece.code)) }}
       </div>
-    </section>
+    {% endcall %}
   </div>
 
   <div class="pile">
@@ -123,20 +122,17 @@
     {% endif %}
 
     {% if impressions %}
-    <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('imprimante') }}Étiquettes imprimées</h2></div>
+    {% call repli("Étiquettes imprimées", "imprimante", cle="piece-etiquettes") %}
       <div class="tableau-conteneur"><table class="tableau compact"><tbody>
         {% for i in impressions %}<tr><td>{{ badge(i.statut, STATUTS_IMPRESSION) }}</td><td class="doux">{{ (i.imprime_le or i.cree_le)|date_fr }}</td><td class="doux">{{ i.rouleau or '' }}</td></tr>{% endfor %}
       </tbody></table></div>
-    </section>
+    {% endcall %}
     {% endif %}
 
-    <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('historique') }}Historique</h2></div>
+    {% call repli("Historique", "historique", cle="piece-historique") %}
       <div class="carte-corps serre">{{ journal(historique) }}</div>
-    </section>
-    <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('corbeille') }}Supprimer cette pièce</h2></div>
+    {% endcall %}
+    {% call repli("Supprimer cette pièce", "corbeille", id="supprimer", classe="discrete") %}
       <div class="carte-corps">
       {% if bilan_suppression.bloquants %}
         <p class="doux petit">Suppression impossible pour l'instant :</p>
@@ -150,7 +146,7 @@
         </form>
       {% endif %}
       </div>
-    </section>
+    {% endcall %}
   </div>
 </div>
 {% endblock %}

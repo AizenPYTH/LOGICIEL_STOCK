@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import tete, onglets_parametres with context %}
+{% from "macros.html" import tete, onglets_parametres, repli with context %}
 {% block titre %}eBay{% endblock %}
 {% block fil %}<a href="{{ url_for('stock.parametres') }}">Paramètres</a><span class="sep">/</span><strong>eBay</strong>{% endblock %}
 {% block contenu %}
@@ -78,8 +78,9 @@
     </section>
     {% endif %}
 
-    <form method="post" class="carte">
-      <div class="carte-tete"><h2>{{ icone('reglages') }}Identifiants de l'application</h2><span class="label">developer.ebay.com</span></div>
+    {% call repli("Identifiants de l'application", "reglages", cle="ebay-identifiants") %}
+      <div class="repli-actions"><span class="label">developer.ebay.com</span></div>
+    <form method="post">
       <div class="carte-corps">
         <div class="ligne-form">
           <div style="flex:2 1 260px"><label for="ebay_client_id" style="margin-top:0">Client ID (App ID)</label><input id="ebay_client_id" type="text" name="ebay_client_id" value="{{ r.ebay_client_id }}" class="code" autocomplete="off"></div>
@@ -98,6 +99,7 @@
         <div class="actions"><button type="submit">{{ icone('valider') }}Enregistrer</button></div>
       </div>
     </form>
+    {% endcall %}
   </div>
 
   <div class="pile">
@@ -139,8 +141,8 @@
     </form>
 
     {% if etat_ebay.connecte %}
-    <form method="post" action="{{ url_for('stock.ebay_emplacement') }}" class="carte">
-      <div class="carte-tete"><h2>{{ icone('lieu') }}Créer un emplacement d'expédition</h2></div>
+    {% call repli("Créer un emplacement d'expédition", "lieu", cle="ebay-emplacement") %}
+    <form method="post" action="{{ url_for('stock.ebay_emplacement') }}">
       <div class="carte-corps">
         <div class="ligne-form">
           <div><label for="cle" style="margin-top:0">Identifiant</label><input id="cle" type="text" name="cle" placeholder="entrepot-marseille-13001" class="code" required></div>
@@ -155,6 +157,7 @@
         <div class="actions"><button type="submit" class="secondaire">{{ icone('plus') }}Créer chez eBay</button></div>
       </div>
     </form>
+    {% endcall %}
     {% endif %}
   </div>
 </div>

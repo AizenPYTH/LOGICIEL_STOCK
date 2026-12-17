@@ -1,20 +1,35 @@
 {% extends "base.html" %}
-{% from "macros.html" import tete, vide, badge, journal, couleur, grade, origine, bouton_imprimer, photos as galerie with context %}
+{% from "macros.html" import tete, vide, badge, journal, couleur, grade, origine, bouton_imprimer, photos as galerie, repli, plus, etapes, cles with context %}
 {% block titre %}{{ mac.code }}{% endblock %}
 {% block fil %}<a href="{{ url_for('stock.macs') }}">MacBook</a><span class="sep">/</span><a href="{{ url_for('stock.lot', code=mac.lot_code) }}">{{ mac.lot_code }}</a><span class="sep">/</span><strong>{{ mac.code }}</strong>{% endblock %}
 {% block contenu %}
 {% call tete(mac.modele or mac.reference or "MacBook à identifier", (mac.couleur or "couleur non précisée") ~ (" · grade fournisseur : " ~ mac.grade_fournisseur if mac.grade_fournisseur else "") ~ " — palette " ~ mac.lot_code ~ " (" ~ mac.fournisseur ~ ")", surtitre="MacBook", code=mac.code) %}
-  {{ bouton_imprimer(mac.code, "Étiquette du Mac") }}
-  {% if mac.statut in ('a_diagnostiquer', 'diagnostique', 'demonte') %}
-  <a class="bouton secondaire" href="{{ url_for('stock.mac_diagnostic', code=mac.code) }}">{{ icone('diagnostic') }}{{ 'Diagnostiquer' if mac.statut == 'a_diagnostiquer' else 'Revoir le diagnostic' }}</a>
-  <a class="bouton {{ 'primaire' if mac.statut == 'diagnostique' else 'secondaire' }}" href="{{ url_for('stock.mac_demontage', code=mac.code) }}">{{ icone('cle') }}{{ 'Démonter' if mac.statut != 'demonte' else 'Revoir le démontage' }}</a>
-  {% endif %}
+  {% call plus() %}
+    {{ bouton_imprimer(mac.code, "Étiquette du Mac") }}
+    <a href="#identification">{{ icone('portable') }}Modifier l'identification</a>
+    {% if mac.statut in ('a_diagnostiquer', 'diagnostique', 'demonte') %}
+    <a href="{{ url_for('stock.mac_diagnostic', code=mac.code) }}">{{ icone('diagnostic') }}{{ 'Diagnostiquer' if mac.statut == 'a_diagnostiquer' else 'Revoir le diagnostic' }}</a>
+    <a href="{{ url_for('stock.mac_demontage', code=mac.code) }}">{{ icone('cle') }}{{ 'Démonter' if mac.statut != 'demonte' else 'Revoir le démontage' }}</a>
+    {% endif %}
+    <a href="#details">{{ icone('reglages') }}Changer le statut</a>
+    <hr><a class="danger" href="#supprimer">{{ icone('corbeille') }}Supprimer ce Mac</a>
+  {% endcall %}
 {% endcall %}
 
+{{ etapes(parcours, "Où en est ce Mac ?") }}
+
+{{ cles([
+  ("Étape", badge(mac.statut, STATUTS_MAC)),
+  ("Grade", grade(mac.grade) ~ ((" · " ~ mac.grade_fournisseur) if mac.grade_fournisseur else "")),
+  ("Couleur", couleur(mac.couleur)),
+  ("Mémoire / SSD", ((mac.ram_go ~ " Go") if mac.ram_go else "?") ~ " / " ~ ((mac.ssd_go ~ " Go") if mac.ssd_go else "?")),
+  ("Pièces", pieces|length),
+  ("Prix d'achat", mac.prix_achat|euros if mac.prix_achat is not none else "—"),
+]) }}
+
 {% if plan_vente %}
-<form class="carte vendre-mac" method="post" action="{{ url_for('stock.mac_vendre', code=mac.code) }}">
-  <div class="carte-tete"><h2>{{ icone('ebay') }}Vendre les pièces de ce Mac</h2>
-    <span class="doux petit">Cochez ce que vous vendez → un clic : pièces créées, toutes les étiquettes imprimées, annonces prêtes dans l'atelier</span></div>
+{% call repli("Vendre les pièces de ce Mac", "ebay", cle="mac-vendre", resume="sans démontage détaillé : cocher → étiquettes + annonces") %}
+<form class="vendre-mac" method="post" action="{{ url_for('stock.mac_vendre', code=mac.code) }}">
   <div class="tableau-conteneur"><table class="tableau compact">
     <thead><tr><th class="case"><input type="checkbox" data-tout-cocher="vendre" title="Tout cocher"></th><th>Pièce</th><th>Test</th><th style="width:96px">Grade</th><th>Déjà créée</th></tr></thead>
     <tbody>
@@ -38,41 +53,12 @@
   <div class="carte-pied"><button type="submit" class="primaire">{{ icone('imprimante') }}Vendre la sélection : étiquettes + atelier d'annonces</button>
     <span class="doux petit">Les pièces déjà créées sont mises à jour, jamais en double. Rien n'est publié sur eBay à cette étape.</span></div>
 </form>
+{% endcall %}
 {% endif %}
 
-<div class="grille g-principal">
-  <div class="pile">
-    <form class="carte" method="post">
-      <div class="carte-tete"><h2>{{ icone('portable') }}Identification et configuration</h2>
-        <div class="actions">{{ badge(mac.statut, STATUTS_MAC) }}</div></div>
-      <div class="carte-corps formulaire">
-        {% include "_identification.html" %}
-        <label class="champ"><span>Notes</span><textarea name="notes" rows="2">{{ mac.notes or '' }}</textarea></label>
-        <label class="champ"><span>Prix d'achat de ce Mac (€) <small>— seulement s'il figure sur la facture ; sinon laissez vide</small></span>
-          <input type="text" name="prix_achat" inputmode="decimal" value="{{ mac.prix_achat|string|replace('.', ',') if mac.prix_achat is not none else '' }}" style="max-width:160px"></label>
-      </div>
-      <div class="carte-pied"><button type="submit" class="primaire">{{ icone('valider') }}Enregistrer</button>
-        <span class="doux petit">Les pièces déjà créées suivent automatiquement (couleur, configuration).</span></div>
-    </form>
-
-    <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('diagnostic') }}Diagnostic</h2>
-        <div class="actions">{% if mac.diagnostic_le %}<span class="doux petit">{{ mac.diagnostic_le|date_fr }}{{ ' · ' ~ mac.diagnostic_par if mac.diagnostic_par }}</span>{% endif %}</div></div>
-      {% if mac.diagnostic_le %}
-      <div class="grille-points">
-        {% for pt in points %}
-          <div class="point-diag {{ pt.etat }}"><span>{{ pt.nom }}</span>{{ badge(pt.etat, ETATS) }}
-            {% if pt.commentaire %}<small>{{ pt.commentaire }}</small>{% endif %}</div>
-        {% endfor %}
-      </div>
-      {% else %}
-      <div class="carte-corps">{{ vide("Pas encore diagnostiqué", "Le diagnostic se fait Mac allumé ; ses résultats sont repris au démontage.", "diagnostic") }}</div>
-      {% endif %}
-    </section>
-
-    <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('piece') }}Pièces récupérées</h2><span class="doux petit">{{ pieces|length }}</span></div>
-      {% if pieces %}
+{% if pieces %}
+<section class="carte">
+  <div class="carte-tete"><h2>{{ icone('piece') }}Pièces récupérées<span class="compte-repli">{{ pieces|length }}</span></h2></div>
       <form method="post" action="{{ url_for('stock.etiquettes_imprimer') }}">
       <input type="hidden" name="retour" value="{{ request.full_path }}">
       <div class="tableau-conteneur"><table class="tableau compact">
@@ -97,15 +83,41 @@
         <button type="submit" class="secondaire petit" name="tout_le_mac" value="1" data-cocher-tout-avant>{{ icone('imprimante') }}Imprimer toutes les étiquettes (QR + libellé)</button>
         <span class="doux petit">Scanner le QR d'une pièce affiche son libellé et son emplacement.</span></div>
       </form>
-      {% else %}
-      <div class="carte-corps">{{ vide("Aucune pièce", "Les pièces sont créées au démontage.", "piece") }}</div>
-      {% endif %}
-    </section>
-  </div>
+</section>
+{% endif %}
 
+<div class="grille g2 haut">
   <div class="pile">
-    <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('info') }}Fiche</h2></div>
+    {% call repli("Identification et configuration", "portable", ouvert=not (mac.reference and mac.couleur and mac.modele_id), id="identification", resume=(mac.reference or "") ~ (" · " ~ mac.couleur if mac.couleur else "")) %}
+    <form method="post">
+      <div class="carte-corps formulaire">
+        {% include "_identification.html" %}
+        <label class="champ"><span>Notes</span><textarea name="notes" rows="2">{{ mac.notes or '' }}</textarea></label>
+        <label class="champ"><span>Prix d'achat de ce Mac (€) <small>— seulement s'il figure sur la facture ; sinon laissez vide</small></span>
+          <input type="text" name="prix_achat" inputmode="decimal" value="{{ mac.prix_achat|string|replace('.', ',') if mac.prix_achat is not none else '' }}" style="max-width:160px"></label>
+      </div>
+      <div class="carte-pied"><button type="submit" class="primaire">{{ icone('valider') }}Enregistrer</button>
+        <span class="doux petit">Les pièces déjà créées suivent automatiquement (couleur, configuration).</span></div>
+    </form>
+    {% endcall %}
+    {% call repli("Diagnostic", "diagnostic", cle="mac-diagnostic", resume=(mac.diagnostic_le|date_fr) if mac.diagnostic_le else "pas encore fait") %}
+      {% if mac.diagnostic_le %}
+      <div class="grille-points">
+        {% for pt in points %}
+          <div class="point-diag {{ pt.etat }}"><span>{{ pt.nom }}</span>{{ badge(pt.etat, ETATS) }}
+            {% if pt.commentaire %}<small>{{ pt.commentaire }}</small>{% endif %}</div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="carte-corps">{{ vide("Pas encore diagnostiqué", "Le diagnostic se fait Mac allumé ; ses résultats sont repris au démontage.", "diagnostic") }}</div>
+      {% endif %}
+    {% endcall %}
+    {% call repli("Historique", "historique", cle="mac-historique", compte=historique|length) %}
+      <div class="carte-corps serre">{{ journal(historique) }}</div>
+    {% endcall %}
+  </div>
+  <div class="pile">
+    {% call repli("Détails techniques et statut", "info", cle="mac-details", id="details") %}
       <div class="carte-corps">
         <dl class="fiche">
           <dt>Code</dt><dd class="code">{{ mac.code }}</dd>
@@ -121,17 +133,11 @@
         <select name="statut" style="flex:1">{% for k, v in STATUTS_MAC.items() %}<option value="{{ k }}" {{ 'selected' if mac.statut == k }}>{{ v }}</option>{% endfor %}</select>
         <button type="submit" class="secondaire">Changer</button>
       </form>
-    </section>
-    <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('photo') }}Photos du Mac</h2></div>
+    {% endcall %}
+    {% call repli("Photos du Mac", "photo", cle="mac-photos", compte=photos_mac|length) %}
       <div class="carte-corps">{{ galerie(photos_mac, url_for('stock.mac_photos', code=mac.code)) }}</div>
-    </section>
-    <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('historique') }}Historique</h2></div>
-      <div class="carte-corps serre">{{ journal(historique) }}</div>
-    </section>
-    <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('corbeille') }}Supprimer ce Mac</h2></div>
+    {% endcall %}
+    {% call repli("Supprimer ce Mac", "corbeille", id="supprimer", classe="discrete") %}
       <div class="carte-corps">
       {% if bilan_suppression.bloquants %}
         <p class="doux petit">Suppression impossible pour l'instant :</p>
@@ -145,7 +151,7 @@
         </form>
       {% endif %}
       </div>
-    </section>
+    {% endcall %}
   </div>
 </div>
 {% endblock %}

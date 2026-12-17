@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% from "macros.html" import tete, vide, grade, origine, couleur, badge, journal, bouton_imprimer, photos as galerie with context %}
+{% from "macros.html" import tete, vide, grade, origine, couleur, badge, journal, bouton_imprimer, photos as galerie, repli with context %}
 {% block titre %}{{ pr.code }}{% endblock %}
-{% block fil %}<a href="{{ url_for('stock.produits') }}">Produits récupérés</a><span class="sep">/</span><strong>{{ pr.code }}</strong>{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.produits') }}">Pièces à vendre</a><span class="sep">/</span><strong>{{ pr.code }}</strong>{% endblock %}
 {% block contenu %}
 {% call tete(pr.libelle, pr.categorie ~ " — " ~ pr.disponibles ~ " disponible(s)" ~ (", " ~ pr.reservees ~ " réservée(s)" if pr.reservees else ""), surtitre="Produit commercial", code=pr.code) %}
   {% if pieces %}{{ bouton_imprimer(pieces|map(attribute='code')|list, "Réimprimer les " ~ pieces|length ~ " QR") }}{% endif %}
@@ -86,10 +86,9 @@
       </div>
     </section>
 
-    <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('historique') }}Historique des pièces</h2></div>
+    {% call repli("Historique des pièces", "historique", cle="produit-historique") %}
       <div class="carte-corps serre">{{ journal(historique, avec_objet=True) }}</div>
-    </section>
+    {% endcall %}
   </div>
 
   <div class="pile">
@@ -107,22 +106,22 @@
         </dl>
       </div>
     </section>
-    <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('liste') }}Caractéristiques</h2></div>
+    {% call repli("Caractéristiques", "liste", cle="produit-caracteristiques") %}
       <div class="carte-corps">
         <dl class="fiche">{% for nom, valeur in caracteristiques %}<dt>{{ nom }}</dt><dd>{{ valeur }}</dd>{% endfor %}</dl>
         <p class="aide" style="margin-top:10px">Issues de la base Apple et de la fiche du Mac : rien n'est inventé. Une information inconnue n'apparaît pas.</p>
       </div>
-    </section>
-    <form class="carte" method="post">
+    {% endcall %}
+    {% call repli("Prix et notes", "euro", cle="produit-prix") %}
+    <form method="post">
       <input type="hidden" name="action" value="notes">
-      <div class="carte-tete"><h2>{{ icone('euro') }}Prix et notes</h2></div>
       <div class="carte-corps formulaire">
         <label class="champ"><span>Prix de vente conseillé (€)</span><input type="text" name="prix" value="{{ pr.prix or '' }}" inputmode="decimal"></label>
         <label class="champ"><span>Notes</span><textarea name="notes" rows="2">{{ pr.notes or '' }}</textarea></label>
       </div>
       <div class="carte-pied"><button type="submit" class="secondaire">{{ icone('valider') }}Enregistrer</button></div>
     </form>
+    {% endcall %}
   </div>
 </div>
 {% endblock %}

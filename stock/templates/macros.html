@@ -8,7 +8,7 @@
 
 {% macro origine(o, court=False) -%}
   {%- if o == 'apple' -%}<span class="original" title="Origine Apple confirmée">ORIGINAL</span>
-  {%- elif court -%}<span class="tres-doux">{{ ORIGINES.get(o or 'inconnue') }}</span>
+  {%- elif court -%}<span class="tres-doux" style="white-space:nowrap">{{ ORIGINES.get(o or 'inconnue') }}</span>
   {%- else -%}<span class="badge gris">{{ ORIGINES.get(o or 'inconnue') }}</span>{%- endif -%}
 {%- endmacro %}
 
@@ -76,12 +76,12 @@
 
 {% macro onglets_parametres(actif) -%}
   <nav class="onglets" aria-label="Rubriques des paramètres">
-    <a href="{{ url_for('stock.parametres') }}" class="{{ 'actif' if actif == 'imprimante' }}">{{ icone('imprimante') }}Imprimante DYMO &amp; étiquettes</a>
+    <a href="{{ url_for('stock.parametres') }}" class="{{ 'actif' if actif == 'imprimante' }}">{{ icone('imprimante') }}Imprimante</a>
     <a href="{{ url_for('stock.impressions') }}" class="{{ 'actif' if actif == 'file' }}">{{ icone('liste') }}File d'impression{% if nav.impressions_attente or nav.impressions_erreur %} <span class="compteur">{{ nav.impressions_attente + nav.impressions_erreur }}</span>{% endif %}</a>
-    <a href="{{ url_for('stock.parametres_zebra') }}" class="{{ 'actif' if actif == 'zebra' }}">{{ icone('telephone') }}Téléphone Zebra</a>
+    <a href="{{ url_for('stock.parametres_zebra') }}" class="{{ 'actif' if actif == 'zebra' }}">{{ icone('telephone') }}Zebra</a>
     <a href="{{ url_for('stock.parametres_ebay') }}" class="{{ 'actif' if actif == 'ebay' }}">{{ icone('ebay') }}eBay</a>
-    <a href="{{ url_for('stock.parametres_donnees') }}" class="{{ 'actif' if actif == 'donnees' }}">{{ icone('sauvegarde') }}Pièces, grades &amp; données</a>
-    <a href="{{ url_for('stock.parametres_sauvegardes') }}" class="{{ 'actif' if actif == 'sauvegardes' }}">{{ icone('bouclier') }}Sauvegardes &amp; fiabilité</a>
+    <a href="{{ url_for('stock.parametres_donnees') }}" class="{{ 'actif' if actif == 'donnees' }}">{{ icone('sauvegarde') }}Pièces &amp; données</a>
+    <a href="{{ url_for('stock.parametres_sauvegardes') }}" class="{{ 'actif' if actif == 'sauvegardes' }}">{{ icone('bouclier') }}Sauvegardes</a>
     <a href="{{ url_for('stock.historique') }}" class="{{ 'actif' if actif == 'historique' }}">{{ icone('historique') }}Historique</a>
   </nav>
 {%- endmacro %}
@@ -101,4 +101,66 @@
     <label class="ajout-photo">{{ icone('photo') }}<span>{{ texte }}</span>
       <input type="file" accept="image/*" multiple data-envoi-photos></label>
   </div>
+{%- endmacro %}
+
+{# ---------- Composants de la refonte : simple d'abord, le reste à la demande ---------- #}
+
+{# Section repliable : fermée par défaut (sauf ouvert=True) ; l'état ouvert/fermé est retenu (data-repli). #}
+{% macro repli(titre, ico="liste", ouvert=False, compte=None, cle=None, resume=None, id=None, classe="") -%}
+  <details class="carte repli {{ classe }}" {{ 'open' if ouvert }} {% if cle %}data-repli="{{ cle }}"{% endif %} {% if id %}id="{{ id }}"{% endif %}>
+    <summary class="carte-tete">
+      <h2>{{ icone(ico) }}{{ titre }}{% if compte is not none %}<span class="compte-repli">{{ compte }}</span>{% endif %}</h2>
+      <span class="repli-droite">{% if resume %}<span class="doux petit">{{ resume }}</span>{% endif %}{{ icone('chevron', classe='chevron-repli') }}</span>
+    </summary>
+    <div class="repli-corps">{{ caller() }}</div>
+  </details>
+{%- endmacro %}
+
+{# Actions secondaires rangées dans un menu « Plus » : une seule action principale reste visible. #}
+{% macro plus(texte="Plus") -%}
+  <details class="menu-plus">
+    <summary class="bouton secondaire" title="Autres actions">{{ icone('points') }}<span>{{ texte }}</span></summary>
+    <div class="menu-plus-liste" role="menu">{{ caller() }}</div>
+  </details>
+{%- endmacro %}
+
+{# Bouton (lien ou impression d'étiquettes) de la prochaine étape. #}
+{% macro bouton_etape(action, classe="primaire") -%}
+  {%- if action and action.codes -%}
+  <form action="{{ url_for('stock.etiquettes_imprimer') }}" method="post" class="en-ligne">
+    <input type="hidden" name="codes" value="{{ action.codes|join(',') }}">
+    <input type="hidden" name="retour" value="{{ request.full_path }}">
+    <button type="submit" class="{{ classe }}">{{ icone('imprimante') }}{{ action.texte }}</button>
+  </form>
+  {%- elif action -%}
+  <a class="bouton {{ classe }}" href="{{ action.url }}">{{ action.texte }}{{ icone('fleche') }}</a>
+  {%- endif -%}
+{%- endmacro %}
+
+{# Parcours guidé : les étapes (faites, en cours, à faire) et la prochaine action, bien visible. #}
+{% macro etapes(p, titre="Où en est-on ?") -%}
+  <section class="parcours" aria-label="{{ titre }}">
+    <ol class="etapes-parcours">
+      {% for e in p.etapes %}
+        <li class="etape {{ e.etat }}" {% if e.etat == 'encours' %}aria-current="step"{% endif %}>
+          <span class="etape-num">{% if e.etat == 'fait' %}{{ icone('coche') }}{% else %}{{ loop.index }}{% endif %}</span>
+          <span class="etape-texte"><strong>{{ e.titre }}</strong><small>{{ e.detail }}</small></span>
+        </li>
+      {% endfor %}
+    </ol>
+    <div class="prochaine">
+      {% if p.prochaine %}
+        <div><span class="prochaine-label">Prochaine étape</span><strong>{{ p.prochaine.titre }}</strong>
+          <span class="doux">{{ p.prochaine.detail }}</span></div>
+        {{ bouton_etape(p.prochaine.action) }}
+      {% else %}
+        <div><span class="prochaine-label ok">{{ icone('coche') }}Terminé</span><strong>Toutes les étapes sont faites.</strong></div>
+      {% endif %}
+    </div>
+  </section>
+{%- endmacro %}
+
+{# Chiffres clés en haut d'une fiche : libellé discret, valeur bien lisible. #}
+{% macro cles(liste) -%}
+  <div class="cles">{% for k, v in liste %}<div class="cle"><span>{{ k }}</span><strong>{{ v }}</strong></div>{% endfor %}</div>
 {%- endmacro %}

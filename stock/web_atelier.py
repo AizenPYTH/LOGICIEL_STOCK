@@ -10,7 +10,7 @@ from pathlib import Path
 from flask import (abort, current_app, flash, jsonify, redirect, render_template, request, send_from_directory, url_for)
 from werkzeug.utils import secure_filename
 
-from . import apple, atelier, factures, impression, photos, produits, reception, services, suppression
+from . import apple, atelier, factures, impression, parcours, photos, produits, reception, services, suppression
 from .services import ErreurMetier
 from .web import _imprimer, bp, conn, ecrire, operateur, retour_sur
 
@@ -300,7 +300,7 @@ def lot(code):
     from . import rentabilite
     return render_template(
         "lot.html", lot=lot_, detail=detail, macs=macs, par_reference=par_reference, groupes_macs=groupes_macs,
-        groupe_mac=_groupe_mac,
+        groupe_mac=_groupe_mac, parcours=parcours.palette(c, lot_),
         bilan_suppression=suppression.bilan_lot(c, lot_),
         bilan=rentabilite.Calcul(c).bilan_lot(lot_["id"]), frais=rentabilite.frais_du_lot(c, lot_["id"]),
         TYPES_FRAIS=rentabilite.TYPES_FRAIS,
@@ -454,6 +454,7 @@ def mac(code):
     plan_vente = atelier.plan_demontage(c, m) if m["statut"] in ("a_diagnostiquer", "diagnostique", "demonte") else []
     return render_template(
         "mac.html", mac=m, points=atelier.points_du_mac(c, m), pieces=pieces, plan_vente=plan_vente,
+        parcours=parcours.mac(c, m),
         bilan_suppression=suppression.bilan_mac(c, m),
         photos_mac=photos.du_mac(c, m["id"]), historique=services.historique(c, m["code"], 50), **_contexte_mac(c, m),
     )

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "macros.html" import tete, vide, grade, origine with context %}
 {% block titre %}Photos manquantes{% endblock %}
-{% block fil %}<a href="{{ url_for('stock.produits') }}">Produits récupérés</a><span class="sep">/</span><a href="{{ url_for('stock.phototheque') }}">Photothèque</a><span class="sep">/</span><strong>Photos manquantes</strong>{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.produits') }}">Pièces à vendre</a><span class="sep">/</span><a href="{{ url_for('stock.phototheque') }}">Photothèque</a><span class="sep">/</span><strong>Photos manquantes</strong>{% endblock %}
 {% block contenu %}
 {% call tete("Photos manquantes", "Produits à vendre qui n'ont aucune photo utilisable : eBay refuse de les publier. Seules des photos strictement identiques (mêmes caractéristiques, même grade, même origine) peuvent être reprises d'un clic.", surtitre="Photos") %}
   {% if avec_identique %}<form method="post" class="en-ligne" data-confirmer="Reprendre les photos identiques pour {{ avec_identique }} produit(s) ?" data-confirmer-detail="Uniquement des photos de produits ou de jeux strictement identiques. Les autres produits restent à photographier." data-confirmer-bouton="Reprendre">

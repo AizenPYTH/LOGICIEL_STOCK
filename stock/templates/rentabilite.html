@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import tete, vide with context %}
+{% from "macros.html" import tete, vide, repli with context %}
 {% block titre %}Rentabilité{% endblock %}
 {% block fil %}<strong>Rentabilité</strong>{% endblock %}
 
@@ -29,7 +29,7 @@
 
 {% block contenu %}
 {% call tete("Rentabilité", "Ce que rapportent vos palettes. Les montants connus (saisis ou donnés par eBay) sont en clair ; les montants estimés sont précédés de « ≈ ». Le prix d'achat d'une palette n'est jamais réparti entre ses pièces.", surtitre="Gestion") %}
-  <a class="bouton secondaire" href="#reglages-calcul">{{ icone('reglages') }}Réglages du calcul</a>
+  <a class="bouton discret" href="#reglages-calcul">{{ icone('reglages') }}Réglages du calcul</a>
 {% endcall %}
 
 {% set t = total %}
@@ -141,8 +141,9 @@
 {% endif %}
 </section>
 
-<form method="post" class="carte" id="reglages-calcul" action="{{ url_for('stock.rentabilite', vue=vue) }}" style="margin-top:16px">
-  <div class="carte-tete"><h2>{{ icone('reglages') }}Réglages du calcul</h2><span class="doux petit">Ils ne changent que les montants estimés ; les montants connus restent tels quels.</span></div>
+{% call repli("Réglages du calcul", "reglages", cle="rentabilite-reglages", id="reglages-calcul", resume='frais eBay, envoi, répartition') %}
+  <div class="repli-actions"><span class="doux petit">Ils ne changent que les montants estimés ; les montants connus restent tels quels.</span></div>
+<form method="post" action="{{ url_for('stock.rentabilite', vue=vue) }}">
   <div class="carte-corps formulaire">
     <fieldset class="choix-methode"><legend>Répartition du coût d'une palette entre ses Mac (uniquement pour la vue « Par modèle »)</legend>
       {% for k, v in methodes.items() %}<label class="choix-radio"><input type="radio" name="methode" value="{{ k }}" {{ 'checked' if calc.reglages.methode == k }}><span>{{ v }}</span></label>{% endfor %}
@@ -159,4 +160,5 @@
   </div>
   <div class="carte-pied" style="display:flex;justify-content:flex-end"><button type="submit" class="primaire">{{ icone('valider') }}Enregistrer les réglages</button></div>
 </form>
+{% endcall %}
 {% endblock %}

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import tete, onglets_parametres with context %}
+{% from "macros.html" import tete, onglets_parametres, repli with context %}
 {% block titre %}Téléphone Zebra{% endblock %}
 {% block fil %}<a href="{{ url_for('stock.parametres') }}">Paramètres</a><span class="sep">/</span><strong>Téléphone Zebra</strong>{% endblock %}
 {% block contenu %}
@@ -26,20 +26,19 @@
       </div>
     </section>
 
-    <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('bouclier') }}Pare-feu Windows (une seule fois)</h2></div>
+    {% call repli("Pare-feu Windows (une seule fois)", "bouclier", cle="zebra-parefeu") %}
       <div class="carte-corps">
         <p class="doux">Si le téléphone n'arrive pas à ouvrir la page, autorisez le port {{ port }}. Dans « Invite de commandes » lancée <strong style="color:var(--texte)">en administrateur</strong> :</p>
         {% set cmd = 'netsh advfirewall firewall add rule name="Logiciel Stock Zebra" dir=in action=allow protocol=TCP localport=' ~ port %}
         <div class="commande"><code>{{ cmd }}</code><button type="button" class="secondaire petit" data-copier="{{ cmd }}">{{ icone('copier') }}Copier</button></div>
         <p class="aide">C'est la même règle que pour EBAY MANAGER (port 8787), avec le port de ce logiciel. Les deux logiciels peuvent tourner en même temps.</p>
       </div>
-    </section>
+    {% endcall %}
   </div>
 
   <div class="pile">
-    <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('scan') }}Réglage du scanner (DataWedge)</h2><span class="label">Comme EBAY MANAGER</span></div>
+    {% call repli("Réglage du scanner (DataWedge)", "scan", cle="zebra-datawedge") %}
+      <div class="repli-actions"><span class="label">Comme EBAY MANAGER</span></div>
       <div class="carte-corps">
         <ol class="etapes">
           <li><span>Ouvrez <strong>DataWedge</strong> sur le Zebra. Si vous avez déjà le profil d'EBAY MANAGER associé à <strong>Chrome</strong>, il convient tel quel : passez à l'étape 6.</span></li>
@@ -51,9 +50,8 @@
         </ol>
         <p class="aide" style="margin-top:14px">La page valide aussi seule après une courte pause (120 ms) si la touche Entrée n'est pas envoyée, et ignore un double scan du même code en moins de 0,8 s.</p>
       </div>
-    </section>
-    <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('wifi') }}Conseils</h2></div>
+    {% endcall %}
+    {% call repli("Conseils", "wifi", cle="zebra-conseils") %}
       <div class="carte-corps">
         <ul class="journal">
           <li><span class="quoi">Réservez une <strong>adresse IP fixe</strong> au PC dans la box (bail DHCP) : l'adresse du Zebra ne changera plus.</span></li>
@@ -61,7 +59,7 @@
           <li><span class="quoi">Une douchette USB branchée au PC fonctionne aussi : scannez sur n'importe quelle page pour ouvrir la fiche.</span></li>
         </ul>
       </div>
-    </section>
+    {% endcall %}
   </div>
 </div>
 {% endblock %}

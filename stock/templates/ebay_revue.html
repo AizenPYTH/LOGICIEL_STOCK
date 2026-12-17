@@ -1,10 +1,13 @@
 {% extends "base.html" %}
-{% from "macros.html" import badge, tete, vide, grade, origine with context %}
+{% from "macros.html" import badge, tete, vide, grade, origine, plus, cles with context %}
 {% block titre %}Atelier d'annonces{% endblock %}
 {% block fil %}<a href="{{ url_for('stock.ebay_annonces') }}">Annonces eBay</a><span class="sep">/</span><strong>Atelier d'annonces</strong>{% endblock %}
 {% block contenu %}
-{% call tete("Atelier d'annonces", "Toutes les annonces préparées : cochez un groupe, modifiez en une fois (prix, titres, fiche, catégorie, état, quantité), vérifiez l'aperçu, publiez. Rien n'est envoyé à eBay avant « Publier la sélection ».", surtitre="Vente") %}
-  <a class="bouton secondaire" href="{{ url_for('stock.ebay_fiches') }}">{{ icone('document') }}Fiches commerciales</a>
+{% call tete("Atelier d'annonces", "Cochez, corrigez (prix, titre, état), vérifiez l'aperçu, puis « Publier la sélection ». Rien n'est envoyé avant.", surtitre="Vente") %}
+  {% call plus() %}
+    <a href="{{ url_for('stock.ebay_fiches') }}">{{ icone('document') }}Fiches commerciales</a>
+    <a href="{{ url_for('stock.parametres_ebay') }}">{{ icone('reglages') }}Réglages eBay</a>
+  {% endcall %}
   <a class="bouton secondaire" href="{{ url_for('stock.ebay_annonces', onglet='a_vendre') }}">{{ icone('plus') }}Préparer d'autres produits</a>
 {% endcall %}
 
@@ -31,12 +34,12 @@
 {% if manque %}<div class="encart attention" style="margin-bottom:16px">{{ icone('alerte') }}<div>Pour publier, il manque : {{ manque|join(', ') }}. <a href="{{ url_for('stock.parametres_ebay') }}">Paramètres → eBay</a>. Vous pouvez tout préparer en attendant.</div></div>{% endif %}
 
 {% if revue %}
-<div class="grille g4" style="margin-bottom:16px">
-  <div class="carte kpi"><span class="kpi-titre">{{ icone('liste') }}Annonces préparées</span><span class="kpi-valeur">{{ revue|length }}</span><span class="kpi-sous">brouillons et erreurs</span></div>
-  <div class="carte kpi accent"><span class="kpi-titre">{{ icone('coche') }}Prêtes à publier</span><span class="kpi-valeur">{{ pretes }}</span><span class="kpi-sous">contrôle sans erreur</span></div>
-  <div class="carte kpi {{ 'attention' if revue|length - pretes }}"><span class="kpi-titre">{{ icone('alerte') }}À corriger</span><span class="kpi-valeur">{{ revue|length - pretes }}</span><span class="kpi-sous">voir la colonne « Contrôle »</span></div>
-  <div class="carte kpi"><span class="kpi-titre">{{ icone('boite') }}Pièces mises en vente</span><span class="kpi-valeur">{{ revue|sum(attribute='quantite_publiee') }}</span><span class="kpi-sous">quantité totale affichée</span></div>
-</div>
+{{ cles([
+  ("Annonces préparées", revue|length),
+  ("Prêtes à publier", pretes),
+  ("À corriger", revue|length - pretes),
+  ("Pièces mises en vente", revue|sum(attribute='quantite_publiee')),
+]) }}
 
 <form method="post" class="carte" action="{{ url_for('stock.ebay_revue', codes=filtre|join(',')) }}" id="atelier-annonces">
   <div class="carte-tete"><h2>{{ icone('liste') }}{{ revue|length }} annonce{{ 's' if revue|length > 1 }}</h2>

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "macros.html" import tete, vide, photos as galerie with context %}
 {% block titre %}Photothèque{% endblock %}
-{% block fil %}<a href="{{ url_for('stock.produits') }}">Produits récupérés</a><span class="sep">/</span><strong>Photothèque</strong>{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.produits') }}">Pièces à vendre</a><span class="sep">/</span><strong>Photothèque</strong>{% endblock %}
 {% block contenu %}
 {% call tete("Photothèque", "Photos réutilisables. Un jeu ne sert automatiquement qu'aux produits strictement identiques (type, référence, couleur, clavier, configuration, grade, origine) ; sinon il est seulement proposé sur la fiche du produit, avec ses différences.") %}
   <a class="bouton secondaire" href="{{ url_for('stock.photos_manquantes') }}">{{ icone('alerte') }}Photos manquantes</a>

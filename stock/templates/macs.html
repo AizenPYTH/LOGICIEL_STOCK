@@ -2,9 +2,8 @@
 {% from "macros.html" import tete, vide, badge, couleur, grade with context %}
 {% block titre %}MacBook{% endblock %}
 {% block contenu %}
-{% call tete("MacBook", "Tous les Mac reçus, de la palette au démontage.") %}
-  <a class="bouton secondaire" href="{{ url_for('stock.diagnostic_liste') }}">{{ icone('diagnostic') }}Diagnostics</a>
-  <a class="bouton primaire" href="{{ url_for('stock.reception') }}">{{ icone('plus') }}Réceptionner</a>
+{% call tete("MacBook", "Tous les Mac reçus. Cliquez sur un Mac pour voir sa prochaine étape.") %}
+  <a class="bouton primaire" href="{{ url_for('stock.reception') }}">{{ icone('camion') }}Réceptionner une palette</a>
 {% endcall %}
 
 <section class="carte">
@@ -30,20 +29,18 @@
   <form method="post" action="{{ url_for('stock.etiquettes_imprimer') }}">
     <input type="hidden" name="retour" value="{{ request.full_path }}">
     <div class="tableau-conteneur"><table data-triable class="tableau">
-      <thead><tr><th class="case"><input type="checkbox" data-tout-cocher aria-label="Tout cocher"></th><th>Mac</th><th>Modèle</th><th>Couleur</th><th>Grade</th><th>Configuration</th><th>N° de série</th><th>Palette</th><th>Étape</th><th>Diagnostic</th><th class="droite">Pièces</th></tr></thead>
+      <thead><tr><th class="case"><input type="checkbox" data-tout-cocher aria-label="Tout cocher"></th><th>Mac</th><th>Modèle</th><th>Couleur</th><th>Grade</th><th>Étape</th><th>Palette</th><th class="droite">Pièces</th></tr></thead>
       <tbody>
       {% for m in macs %}
         <tr>
           <td class="case"><input type="checkbox" name="codes" value="{{ m.code }}"></td>
-          <td><a class="code" href="{{ url_for('stock.mac', code=m.code) }}">{{ m.code }}</a></td>
-          <td class="titre-ligne">{% if m.modele or m.reference %}{{ m.modele or m.reference }}{% else %}<span class="inconnu">à identifier</span>{% endif %}</td>
+          <td><a class="code" href="{{ url_for('stock.mac', code=m.code) }}">{{ m.code }}</a>{% if m.numero_serie %}<div class="sous mono">{{ m.numero_serie }}</div>{% endif %}</td>
+          <td class="titre-ligne" style="min-width:260px">{% if m.modele or m.reference %}{{ m.modele or m.reference }}{% else %}<span class="inconnu">à identifier</span>{% endif %}
+            {% if m.processeur_nom or m.ram_go or m.ssd_go %}<div class="sous">{{ m.processeur_nom or '' }}{% if m.ram_go %} · {{ m.ram_go }} Go{% endif %}{% if m.ssd_go %} · {{ m.ssd_go }} Go SSD{% endif %}</div>{% endif %}</td>
           <td>{{ couleur(m.couleur) }}</td>
           <td>{{ grade(m.grade) }}{% if m.grade_fournisseur %}<div class="sous" title="Grade écrit par le fournisseur">{{ m.grade_fournisseur }}</div>{% endif %}</td>
-          <td class="sous">{% if m.processeur_nom %}{{ m.processeur_nom }}{% endif %}{% if m.ram_go %} · {{ m.ram_go }} Go{% endif %}{% if m.ssd_go %} · {{ m.ssd_go }} Go SSD{% endif %}{% if not m.processeur_nom and not m.ram_go %}—{% endif %}</td>
-          <td class="mono">{{ m.numero_serie or '—' }}</td>
+          <td>{{ badge(m.statut, STATUTS_MAC) }}{% if m.nb_defauts %} <span class="badge defectueux" title="{{ m.defauts }}">{{ m.nb_defauts }} défaut{{ 's' if m.nb_defauts > 1 }}</span>{% endif %}</td>
           <td><a class="code" href="{{ url_for('stock.lot', code=m.lot_code) }}">{{ m.lot_code }}</a></td>
-          <td>{{ badge(m.statut, STATUTS_MAC) }}</td>
-          <td>{% if m.nb_defauts %}<span class="badge defectueux" title="{{ m.defauts }}">{{ m.nb_defauts }} défaut{{ 's' if m.nb_defauts > 1 }}</span>{% elif m.diagnostic %}{{ badge(m.diagnostic, RESULTATS) }}{% else %}<span class="tres-doux">—</span>{% endif %}</td>
           <td class="droite nombre">{{ m.nb_pieces or '' }}</td>
         </tr>
       {% endfor %}
@@ -56,7 +53,6 @@
       <select name="gabarit" style="width:auto">{% for g in gabarits %}<option value="{{ g.id }}">{{ g.nom }}{{ ' (' ~ g.reference ~ ')' if g.reference }}</option>{% endfor %}</select>
       <button type="submit" class="secondaire petit" formaction="{{ url_for('stock.demontage_masse') }}" formmethod="get">{{ icone('couches') }}Démonter avec ce gabarit</button>
       {% else %}
-      <span class="tres-doux petit">Démontez un premier Mac puis « Valider et appliquer à d'autres Mac » pour démonter en masse.</span>
       {% endif %}
     </div>
   </form>

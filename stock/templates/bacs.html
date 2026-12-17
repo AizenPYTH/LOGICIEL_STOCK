@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% from "macros.html" import tete, vide, badge, grade with context %}
-{% block titre %}Stock et rangement{% endblock %}
+{% from "macros.html" import tete, vide, badge, grade, repli with context %}
+{% block titre %}Rangement{% endblock %}
 {% block contenu %}
-{% call tete("Stock et rangement", "Bacs étiquetés par zone et emplacement. Ranger se fait au Zebra : scanner le bac, puis les pièces.") %}
-  <a class="bouton secondaire" href="{{ url_for('stock.recherche_produit') }}">{{ icone('recherche') }}Recherche produit</a>
+{% call tete("Rangement", "Au Zebra : scannez le bac, puis les pièces.") %}
+  <a class="bouton secondaire" href="{{ url_for('stock.recherche_produit') }}">{{ icone('scan') }}Scanner / chercher</a>
 {% endcall %}
 
 <div class="grille g-principal">
@@ -52,8 +52,8 @@
     </section>
   </div>
 
-  <form class="carte" method="post">
-    <div class="carte-tete"><h2>{{ icone('plus') }}Nouveaux bacs</h2></div>
+  {% call repli("Nouveaux bacs", "plus", cle="bacs-nouveaux") %}
+  <form method="post">
     <div class="carte-corps formulaire">
       <label class="champ"><span>Type de pièce</span><select name="categorie_id"><option value="">Toutes pièces (bac mixte)</option>
         {% for c in categories %}<option value="{{ c.id }}">{{ c.nom }}</option>{% endfor %}</select></label>
@@ -68,5 +68,6 @@
     </div>
     <div class="carte-pied"><button type="submit" class="primaire">{{ icone('plus') }}Créer</button></div>
   </form>
+  {% endcall %}
 </div>
 {% endblock %}

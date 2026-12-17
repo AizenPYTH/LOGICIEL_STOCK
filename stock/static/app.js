@@ -264,6 +264,43 @@
     majDiag();
   }
 
+  // Sections repliables : l'état ouvert/fermé de chacune est retenu d'une visite à l'autre.
+  document.querySelectorAll('details[data-repli]').forEach(function (d) {
+    var cle = 'repli:' + d.getAttribute('data-repli');
+    try {
+      var memo = window.localStorage.getItem(cle);
+      if (memo === '1') { d.open = true; } else if (memo === '0') { d.open = false; }
+    } catch (e) { /* stockage indisponible : on garde l'état par défaut */ }
+    d.addEventListener('toggle', function () {
+      try { window.localStorage.setItem(cle, d.open ? '1' : '0'); } catch (e) { /* rien */ }
+    });
+  });
+
+  // Un lien vers une ancre (#rentabilite, #identification…) ouvre la section repliée qui la contient.
+  function ouvrirAncre() {
+    if (!window.location.hash) { return; }
+    var cible = document.getElementById(window.location.hash.slice(1));
+    if (!cible) { return; }
+    for (var n = cible; n; n = n.parentElement) { if (n.tagName === 'DETAILS') { n.open = true; } }
+    cible.scrollIntoView({ block: 'start' });
+  }
+  ouvrirAncre();
+  window.addEventListener('hashchange', ouvrirAncre);
+
+  // Menus « Plus » : un seul ouvert à la fois, fermés par un clic ailleurs ou Échap.
+  var menusPlus = Array.prototype.slice.call(document.querySelectorAll('details.menu-plus'));
+  menusPlus.forEach(function (m) {
+    m.addEventListener('toggle', function () {
+      if (m.open) { menusPlus.forEach(function (x) { if (x !== m) { x.open = false; } }); }
+    });
+  });
+  document.addEventListener('click', function (e) {
+    menusPlus.forEach(function (m) { if (m.open && !m.contains(e.target)) { m.open = false; } });
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { menusPlus.forEach(function (m) { m.open = false; }); }
+  });
+
   // Bouton « tout imprimer » : coche toutes les cases du formulaire avant l'envoi.
   document.querySelectorAll('[data-cocher-tout-avant]').forEach(function (b) {
     b.addEventListener('click', function () {

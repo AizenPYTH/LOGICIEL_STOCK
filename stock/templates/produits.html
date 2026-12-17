@@ -1,19 +1,23 @@
 {% extends "base.html" %}
-{% from "macros.html" import tete, vide, grade, origine, couleur, badge with context %}
-{% block titre %}Produits récupérés{% endblock %}
+{% from "macros.html" import tete, vide, grade, origine, couleur, badge, plus, cles with context %}
+{% block titre %}Pièces à vendre{% endblock %}
 {% block contenu %}
-{% call tete("Produits récupérés", "Les pièces identiques sont regroupées automatiquement : un produit = une annonce eBay avec une quantité. Chaque pièce garde son QR code.") %}
-  <a class="bouton secondaire" href="{{ url_for('stock.pieces') }}">{{ icone('piece') }}Pièces physiques</a>
-  <a class="bouton secondaire" href="{{ url_for('stock.photos_manquantes') }}">{{ icone('alerte') }}Photos manquantes</a>
-  <a class="bouton secondaire" href="{{ url_for('stock.phototheque') }}">{{ icone('image') }}Photothèque</a>
+{% call tete("Pièces à vendre", "Les pièces identiques sont regroupées : un produit = une annonce eBay avec une quantité.") %}
+  {% call plus() %}
+    <a href="{{ url_for('stock.pieces') }}">{{ icone('piece') }}Pièces une par une (QR code)</a>
+    <a href="{{ url_for('stock.photos_manquantes') }}">{{ icone('alerte') }}Photos manquantes</a>
+    <a href="{{ url_for('stock.phototheque') }}">{{ icone('image') }}Photothèque</a>
+    <a href="{{ url_for('stock.bacs') }}">{{ icone('bac') }}Rangement</a>
+  {% endcall %}
+  <a class="bouton primaire" href="{{ url_for('stock.ebay_revue') }}">{{ icone('ebay') }}Préparer les annonces</a>
 {% endcall %}
 
-<div class="grille g4" style="margin-bottom:18px">
-  <div class="carte kpi"><span class="kpi-titre">{{ icone('boite') }}Produits en stock</span><span class="kpi-valeur">{{ stats.produits }}</span><span class="kpi-sous">groupes de pièces identiques</span></div>
-  <div class="carte kpi"><span class="kpi-titre">{{ icone('piece') }}Pièces à vendre</span><span class="kpi-valeur">{{ stats.en_stock }}</span><span class="kpi-sous">{{ stats.reservees }} réservée{{ 's' if stats.reservees != 1 }} pour une vente</span></div>
-  <div class="carte kpi"><span class="kpi-titre">{{ icone('ebay') }}Pas encore en vente</span><span class="kpi-valeur">{{ stats.ebay_a_vendre }}</span><span class="kpi-sous">produit{{ 's' if stats.ebay_a_vendre != 1 }} sans annonce en ligne</span></div>
-  <div class="carte kpi"><span class="kpi-titre">{{ icone('bac') }}À ranger</span><span class="kpi-valeur">{{ stats.a_ranger }}</span><span class="kpi-sous">pièces sans bac</span></div>
-</div>
+{{ cles([
+  ("Produits en stock", stats.produits),
+  ("Pièces à vendre", stats.en_stock ~ ((" · " ~ stats.reservees ~ " réservée(s)") if stats.reservees else "")),
+  ("Pas encore en vente", stats.ebay_a_vendre),
+  ("À ranger", stats.a_ranger),
+]) }}
 
 <section class="carte">
   <form class="filtres" method="get">

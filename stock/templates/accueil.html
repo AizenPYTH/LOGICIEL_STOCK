@@ -1,108 +1,107 @@
 {% extends "base.html" %}
-{% from "macros.html" import journal, tete, vide with context %}
-{% block titre %}Tableau de bord{% endblock %}
+{% from "macros.html" import journal, tete, vide, repli, plus with context %}
+{% block titre %}Aujourd'hui{% endblock %}
 {% block contenu %}
-{% call tete("Tableau de bord", "De la palette à l'annonce eBay : chaque pièce garde son origine.", surtitre=aujourdhui) %}
-  <a class="bouton secondaire" href="{{ url_for('stock.recherche_produit') }}">{{ icone('recherche') }}Recherche produit</a>
+{% call tete("Aujourd'hui", "De la palette à l'annonce eBay : ce qu'il y a à faire, dans l'ordre.", surtitre=aujourdhui) %}
+  {% call plus() %}
+    <a href="{{ url_for('stock.recherche_produit') }}">{{ icone('scan') }}Scanner ou chercher une pièce</a>
+    <a href="{{ url_for('stock.demontage_liste') }}">{{ icone('couches') }}Démonter en série</a>
+    <a href="{{ url_for('stock.ebay_revue') }}">{{ icone('ebay') }}Préparer des annonces eBay</a>
+    <a href="{{ url_for('stock.historique') }}">{{ icone('historique') }}Historique complet</a>
+  {% endcall %}
   <a class="bouton primaire" href="{{ url_for('stock.reception') }}">{{ icone('camion') }}Réceptionner une palette</a>
 {% endcall %}
 
-<div class="etapes-flux carte">
-  <a class="etape-flux" href="{{ url_for('stock.lots') }}"><span class="n">1 · Réception</span><strong>{{ stats.macs }}</strong><span>Mac reçus · {{ stats.lots }} palette{{ 's' if stats.lots != 1 }}</span></a>
-  <a class="etape-flux" href="{{ url_for('stock.diagnostic_liste') }}"><span class="n">2 · Diagnostic</span><strong>{{ stats.a_diagnostiquer }}</strong><span>Mac à tester</span></a>
-  <a class="etape-flux" href="{{ url_for('stock.demontage_liste') }}"><span class="n">3 · Démontage</span><strong>{{ stats.a_demonter }}</strong><span>Mac à démonter</span></a>
-  <a class="etape-flux" href="{{ url_for('stock.bacs') }}"><span class="n">4 · Rangement</span><strong>{{ stats.a_ranger }}</strong><span>pièces à ranger</span></a>
-  <a class="etape-flux" href="{{ url_for('stock.produits') }}"><span class="n">5 · En vente</span><strong>{{ stats.produits }}</strong><span>produits · {{ stats.en_stock }} pièces</span></a>
-  <a class="etape-flux" href="{{ url_for('stock.ventes') }}"><span class="n">6 · Expédition</span><strong>{{ stats.ventes_a_expedier }}</strong><span>ventes à expédier</span></a>
-</div>
+{% set taches = [
+  (stats.ventes_a_expedier, 'ventes', 'Ventes à expédier', (a_preparer ~ " pièce(s) à mettre en colis") if a_preparer else "colis à préparer", 'euro', 'alerte'),
+  (stats.impressions_erreur, 'impressions', 'Étiquettes en erreur', "à relancer depuis la file d'impression", 'imprimante', 'alerte'),
+  (stats.a_diagnostiquer, 'diagnostic_liste', 'Mac à diagnostiquer', "tester avant de démonter", 'diagnostic', 'chaud'),
+  (stats.a_demonter, 'demontage_liste', 'Mac à démonter', "un par un ou en série", 'cle', 'chaud'),
+  (stats.a_ranger, 'bacs', 'Pièces à ranger', "scanner le bac puis la pièce", 'bac', 'chaud'),
+  (stats.ebay_a_vendre, 'ebay_revue', 'Produits pas encore en vente', "préparer et publier les annonces", 'ebay', ''),
+] %}
+{% set restantes = taches|selectattr(0)|list %}
 
-<div class="grille g4" style="margin-top:18px">
-  <a class="carte kpi" href="{{ url_for('stock.pieces') }}">
-    <span class="kpi-titre">{{ icone('piece') }}Pièces disponibles</span>
-    <span class="kpi-valeur">{{ stats.en_stock }}</span>
-    <span class="kpi-sous">{{ stats.integrees }} restées dans un ensemble</span>
-  </a>
-  <a class="carte kpi" href="{{ url_for('stock.ebay_annonces') }}">
-    <span class="kpi-titre">{{ icone('ebay') }}Annonces en ligne</span>
-    <span class="kpi-valeur">{{ stats.ebay_en_ligne }}</span>
-    <span class="kpi-sous">{{ stats.ebay_a_vendre }} produit{{ 's' if stats.ebay_a_vendre != 1 }} pas encore en vente</span>
-  </a>
-  <a class="carte kpi {{ 'accent' if a_preparer }}" href="{{ url_for('stock.ventes') }}">
-    <span class="kpi-titre">{{ icone('boite') }}À préparer</span>
-    <span class="kpi-valeur">{{ a_preparer }}</span>
-    <span class="kpi-sous">pièce{{ 's' if a_preparer != 1 }} réservée{{ 's' if a_preparer != 1 }} pour une vente</span>
-  </a>
-  <a class="carte kpi" href="{{ url_for('stock.impressions') }}">
-    <span class="kpi-titre">{{ icone('imprimante') }}Étiquettes</span>
-    <span class="kpi-valeur">{{ stats.impressions_attente }}</span>
-    <span class="kpi-sous">{% if stats.impressions_erreur %}<span style="color:var(--danger)">{{ stats.impressions_erreur }} en erreur</span>{% else %}en attente d'impression{% endif %}</span>
-  </a>
-</div>
-
-<div class="grille g-principal" style="margin-top:18px">
+<div class="grille g-principal">
   <div class="pile">
     <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('palette') }}Palettes en cours</h2>
-        <div class="actions"><a class="bouton discret petit" href="{{ url_for('stock.lots') }}">Toutes les palettes {{ icone('fleche') }}</a></div></div>
-      {% if lots_en_cours %}
-      <div class="tableau-conteneur"><table class="tableau">
-        <thead><tr><th>Palette</th><th>Fournisseur</th><th>Avancement</th><th class="droite">Pièces</th></tr></thead>
-        <tbody>
-        {% for l in lots_en_cours %}
-          {% set total = l.nb_macs or 0 %}
-          <tr>
-            <td><a class="code" href="{{ url_for('stock.lot', code=l.code) }}">{{ l.code }}</a><div class="sous">{{ l.date_reception|date_fr }}</div></td>
-            <td>{{ l.fournisseur }}</td>
-            <td style="min-width:220px">
-              <div class="progression"><i class="ok" style="width:{{ (l.nb_termines or 0)|pourcent(total) }}%"></i><i style="width:{{ (l.nb_a_demonter or 0)|pourcent(total) }}%"></i></div>
-              <div class="sous">{{ l.nb_termines or 0 }}/{{ total }} démontés · {{ l.nb_a_diagnostiquer or 0 }} à diagnostiquer · {{ l.nb_a_demonter or 0 }} à démonter</div>
-            </td>
-            <td class="droite nombre">{{ l.nb_pieces or 0 }}</td>
-          </tr>
+      <div class="carte-tete"><h2>{{ icone('eclair') }}À faire maintenant</h2>
+        {% if stats.impressions_attente %}<span class="doux petit">{{ stats.impressions_attente }} étiquette(s) en cours d'impression</span>{% endif %}</div>
+      {% if restantes %}
+      <div class="a-faire">
+        {% for n, cible, titre, aide, ico, ton in restantes %}
+          <a class="{{ ton }}" href="{{ url_for('stock.' ~ cible) }}">
+            <span class="pastille-ico">{{ icone(ico) }}</span>
+            <span><strong>{{ titre }}</strong><small>{{ aide }}</small></span>
+            <span class="nombre-grand">{{ n }}</span>
+            {{ icone('chevron', classe='ico-fleche') }}
+          </a>
         {% endfor %}
-        </tbody>
-      </table></div>
+      </div>
       {% else %}
-      <div class="carte-corps">{{ vide("Aucune palette en cours", "Toutes les palettes reçues sont démontées.", "palette") }}</div>
+      <div class="carte-corps">{{ vide("Tout est à jour", "Rien n'attend : réceptionnez une palette ou préparez des annonces.", "coche") }}</div>
       {% endif %}
     </section>
 
     <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('boite') }}Stock disponible par type de pièce</h2>
-        <div class="actions"><a class="bouton discret petit" href="{{ url_for('stock.produits') }}">Produits {{ icone('fleche') }}</a></div></div>
+      <div class="carte-tete"><h2>{{ icone('palette') }}Palettes en cours</h2>
+        <a class="bouton discret petit" href="{{ url_for('stock.lots') }}">Toutes {{ icone('fleche') }}</a></div>
+      {% if lots_en_cours %}
+      <div class="a-faire">
+        {% for l in lots_en_cours %}
+          {% set total = l.nb_macs or 0 %}
+          <a href="{{ url_for('stock.lot', code=l.code) }}">
+            <span class="pastille-ico">{{ icone('palette') }}</span>
+            <span><strong><span class="code">{{ l.code }}</span> · {{ l.fournisseur }}</strong>
+              <div class="progression" style="margin:6px 0 4px;max-width:420px"><i class="ok" style="width:{{ (l.nb_termines or 0)|pourcent(total) }}%"></i><i style="width:{{ (l.nb_a_demonter or 0)|pourcent(total) }}%"></i></div>
+              <small>{{ l.nb_termines or 0 }}/{{ total }} démontés · {{ l.nb_a_diagnostiquer or 0 }} à diagnostiquer · {{ l.nb_pieces or 0 }} pièces</small></span>
+            <span class="bouton secondaire petit">Continuer</span>
+            {{ icone('chevron', classe='ico-fleche') }}
+          </a>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="carte-corps">{{ vide("Aucune palette en cours", "Toutes les palettes reçues sont démontées.", "palette") }}</div>
+      {% endif %}
+    </section>
+  </div>
+
+  <div class="pile">
+    {% call repli("Le stock en chiffres", "graphique", cle="accueil-chiffres", resume=stats.en_stock ~ " pièces dispo") %}
       <div class="carte-corps">
+        <dl class="fiche">
+          <dt>Mac reçus</dt><dd>{{ stats.macs }} <span class="doux">· {{ stats.lots }} palette{{ 's' if stats.lots != 1 }}</span></dd>
+          <dt>Pièces disponibles</dt><dd>{{ stats.en_stock }} <span class="doux">· {{ stats.integrees }} dans un ensemble</span></dd>
+          <dt>Produits</dt><dd>{{ stats.produits }}</dd>
+          <dt>Annonces en ligne</dt><dd>{{ stats.ebay_en_ligne }}</dd>
+        </dl>
         {% if par_categorie %}
           {% set maxi = par_categorie[0].n %}
-          <div class="barres">
+          <div class="barres" style="margin-top:16px">
           {% for r in par_categorie %}
             <div class="barre-ligne"><span>{{ r.nom }}</span><div class="progression"><i style="width:{{ r.n|pourcent(maxi) }}%"></i></div><strong class="nombre">{{ r.n }}</strong></div>
           {% endfor %}
           </div>
-        {% else %}
-          {{ vide("Pas encore de pièce en stock", "Les pièces apparaissent ici après le démontage.", "piece") }}
         {% endif %}
       </div>
-    </section>
+    {% endcall %}
 
     {% if dernieres_ventes %}
-    <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('euro') }}Dernières ventes eBay</h2>
-        <div class="actions"><a class="bouton discret petit" href="{{ url_for('stock.ventes') }}">Ventes {{ icone('fleche') }}</a></div></div>
-      <div class="tableau-conteneur"><table class="tableau compact">
-        <tbody>
+    {% call repli("Dernières ventes", "euro", cle="accueil-ventes", compte=dernieres_ventes|length) %}
+      <div class="tableau-conteneur"><table class="tableau compact"><tbody>
         {% for v in dernieres_ventes %}
-          <tr><td class="titre-ligne">{{ v.titre }}</td><td>{% if v.piece_code %}<a class="code" href="{{ url_for('stock.piece', code=v.piece_code) }}">{{ v.piece_code }}</a>{% endif %}</td>
-            <td class="doux">{{ v.vendue_le|date_fr }}</td><td class="droite nombre">{{ v.montant|euros }}</td></tr>
+          <tr><td class="titre-ligne">{{ v.titre }}<span class="sous">{{ v.vendue_le|date_fr }}{% if v.piece_code %} · <a class="code" href="{{ url_for('stock.piece', code=v.piece_code) }}">{{ v.piece_code }}</a>{% endif %}</span></td>
+            <td class="droite nombre">{{ v.montant|euros }}</td></tr>
         {% endfor %}
-        </tbody>
-      </table></div>
-    </section>
+      </tbody></table></div>
+    {% endcall %}
     {% endif %}
-  </div>
 
-  <div class="pile">
-    <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('telephone') }}Téléphone Zebra</h2></div>
+    {% call repli("Activité récente", "historique", cle="accueil-activite") %}
+      <div class="carte-corps serre">{{ journal(recents, avec_objet=True) }}</div>
+    {% endcall %}
+
+    {% call repli("Téléphone Zebra", "telephone", cle="accueil-zebra", resume=etat.zebra.texte) %}
       <div class="carte-corps zebra-carte">
         {% if qr_adresse %}<div class="qr-boite">{{ qr_adresse|safe }}</div>{% endif %}
         <div>
@@ -111,12 +110,7 @@
           <span><i class="point {{ etat.zebra.classe }}"></i> {{ etat.zebra.texte }}</span>
         </div>
       </div>
-    </section>
-    <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('historique') }}Activité récente</h2>
-        <div class="actions"><a class="bouton discret petit" href="{{ url_for('stock.historique') }}">Tout {{ icone('fleche') }}</a></div></div>
-      <div class="carte-corps serre">{{ journal(recents, avec_objet=True) }}</div>
-    </section>
+    {% endcall %}
   </div>
 </div>
 {% endblock %}

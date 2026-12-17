@@ -2,7 +2,7 @@
 {% from "macros.html" import tete with context %}
 {% block titre %}Recherche produit{% endblock %}
 {% block contenu %}
-{% call tete("Recherche produit", "Scannez avec le Zebra (ou la douchette, ou tapez le code) : la pièce s'affiche ici.") %}{% endcall %}
+{% call tete("Scanner ou chercher", "Scannez avec le Zebra, la douchette, ou tapez le code : la pièce s’affiche ici.", surtitre="Recherche produit") %}{% endcall %}
 
 <form class="carte recherche-produit" method="get" action="{{ url_for('stock.recherche_produit') }}" autocomplete="off">
   <div class="carte-corps">

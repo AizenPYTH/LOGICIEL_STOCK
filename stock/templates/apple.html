@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import tete, vide, couleur, inconnu with context %}
+{% from "macros.html" import tete, vide, couleur, inconnu, repli with context %}
 {% block titre %}Base de données Apple{% endblock %}
 {% block contenu %}
 {% call tete("Base de données Apple", "Modèles, couleurs, processeurs, mémoire, stockage et cartes mères. Chaque information est vérifiée, possible ou inconnue, avec sa source et sa date : rien n'est inventé ni deviné.") %}
@@ -62,8 +62,7 @@
   </section>
 
   <div class="pile">
-    <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('info') }}Fiabilité des données</h2></div>
+    {% call repli("Fiabilité des données", "info", cle="apple-fiabilite") %}
       <div class="carte-corps">
         <ul class="legende-fiabilite">
           <li><i class="v"></i><div><strong>Vérifié</strong> — confirmé sur une source Apple ou constaté sur un Mac en main, avec la source et la date.</div></li>
@@ -76,11 +75,11 @@
       <form class="carte-pied" method="post" data-confirmer="Recharger la référence Apple livrée ?" data-confirmer-detail="Vos fiches modifiées sont conservées. Une information que vous aviez confirmée et que la référence change redevient « possible »." data-confirmer-bouton="Recharger">
         <input type="hidden" name="action" value="recharger"><button type="submit" class="discret petit">{{ icone('actualiser') }}Recharger la référence livrée</button>
       </form>
-    </section>
+    {% endcall %}
 
     {% if ecarts %}
-    <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('alerte') }}Écarts relevés sur vos Mac</h2><span class="badge attention">{{ ecarts|length }}</span></div>
+    {% call repli("Écarts relevés sur vos Mac", "alerte", cle="apple-ecarts") %}
+      <div class="repli-actions"><span class="badge attention">{{ ecarts|length }}</span></div>
       <div class="carte-corps"><p class="doux petit" style="margin-bottom:8px">Mémoire ou stockage saisi sur un Mac mais absent des options du modèle : soit le Mac est mal saisi, soit la fiche est incomplète.</p>
         <ul class="liste-ecarts">
         {% for e in ecarts[:12] %}
@@ -92,19 +91,18 @@
               <button type="submit" class="discret petit">Ajouter</button></form></li>
         {% endfor %}
         </ul></div>
-    </section>
+    {% endcall %}
     {% endif %}
 
     {% if absentes %}
-    <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('base') }}Références absentes de la base</h2></div>
+    {% call repli("Références absentes de la base", "base", cle="apple-absentes") %}
       <div class="carte-corps"><ul class="liste-ecarts">
         {% for r in absentes %}
           <li><div><span class="code">{{ r.reference }}</span> <span class="doux petit">{{ r.nb }} Mac : {{ r.macs }}</span></div>
             <a class="bouton discret petit" href="{{ url_for('stock.apple_modele', reference=r.reference) }}">{{ icone('plus') }}Créer la fiche</a></li>
         {% endfor %}
       </ul></div>
-    </section>
+    {% endcall %}
     {% endif %}
 
     <form class="carte" method="post">

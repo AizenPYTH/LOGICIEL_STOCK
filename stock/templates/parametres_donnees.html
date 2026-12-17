@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import tete, onglets_parametres with context %}
+{% from "macros.html" import tete, onglets_parametres, repli with context %}
 {% block titre %}Pièces, grades et données{% endblock %}
 {% block fil %}<a href="{{ url_for('stock.parametres') }}">Paramètres</a><span class="sep">/</span><strong>Pièces, grades &amp; données</strong>{% endblock %}
 {% block contenu %}
@@ -49,15 +49,16 @@
       </div>
       <div class="carte-pied"><button type="submit" class="secondaire">{{ icone('valider') }}Enregistrer</button></div>
     </form>
-    <form method="post" class="carte" data-confirmer="Passer {{ nb_non_originales }} pièce(s) en Original Apple ?" data-confirmer-bouton="Passer en Original"
+    {% call repli("Toutes les pièces en Original Apple", "bouclier", cle="donnees-original") %}
+    <form method="post" data-confirmer="Passer {{ nb_non_originales }} pièce(s) en Original Apple ?" data-confirmer-bouton="Passer en Original"
           data-confirmer-detail="Une copie de sécurité est faite avant. Les pièces vendues, réservées ou en annonce eBay en ligne ne sont pas touchées.">
       <input type="hidden" name="action" value="tout_original">
-      <div class="carte-tete"><h2>{{ icone('bouclier') }}Toutes les pièces en Original Apple</h2></div>
       <div class="carte-corps"><p class="doux">{{ nb_non_originales }} pièce(s) en stock ne sont pas encore notées « Original Apple ».</p></div>
       <div class="carte-pied"><button type="submit" class="secondaire" {{ 'disabled' if not nb_non_originales }}>{{ icone('bouclier') }}Passer toutes les pièces en Original Apple</button></div>
     </form>
-    <form method="post" class="carte">
-      <div class="carte-tete"><h2>{{ icone('plus') }}Nouveau type de pièce</h2></div>
+    {% endcall %}
+    {% call repli("Nouveau type de pièce", "plus", cle="donnees-nouveau-type") %}
+    <form method="post">
       <div class="carte-corps formulaire">
         <div class="ligne-champs">
           <label class="champ"><span>Code</span><input type="text" name="nouveau_code" maxlength="5" placeholder="LEC" required class="mono"></label>
@@ -66,6 +67,7 @@
       </div>
       <div class="carte-pied"><button type="submit" class="secondaire">{{ icone('plus') }}Ajouter</button></div>
     </form>
+    {% endcall %}
     <section class="carte">
       <div class="carte-tete"><h2>{{ icone('sauvegarde') }}Données et sauvegarde</h2></div>
       <div class="carte-corps">
@@ -78,8 +80,8 @@
         {% if bureau %}<button type="button" class="secondaire" data-ouvrir-dossier hidden>Ouvrir le dossier</button>{% endif %}
       </div>
     </section>
-    <section class="carte" id="demonstration">
-      <div class="carte-tete"><h2>{{ icone('eclair') }}Mode démonstration</h2>{% if mode_demo %}<span class="badge attention">ouvert</span>{% endif %}</div>
+    {% call repli("Mode démonstration", "eclair", cle="donnees-demo", id="demonstration") %}
+      <div class="repli-actions">{% if mode_demo %}<span class="badge attention">ouvert</span>{% endif %}</div>
       <div class="carte-corps">
         {% if mode_demo %}
         <p>Vous êtes dans la <strong>démonstration</strong> : toutes les données affichées sont fictives et rangées à part
@@ -100,7 +102,7 @@
         <span class="aide">Aussi : raccourci « Stock Mac DÉMONSTRATION » livré avec l'exe.</span>
       </form>
       {% endif %}
-    </section>
+    {% endcall %}
   </div>
 </div>
 {% endblock %}

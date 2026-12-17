@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import tete, onglets_parametres, badge with context %}
+{% from "macros.html" import tete, onglets_parametres, badge, repli with context %}
 {% block titre %}Paramètres{% endblock %}
 {% block fil %}<a href="{{ url_for('stock.parametres') }}">Paramètres</a><span class="sep">/</span><strong>Imprimante DYMO &amp; étiquettes</strong>{% endblock %}
 {% block contenu %}
@@ -41,8 +41,7 @@
       </div>
     </section>
 
-    <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('etiquette') }}Rouleaux de la DYMO 450 Twin Turbo</h2></div>
+    {% call repli("Rouleaux de la DYMO 450 Twin Turbo", "etiquette", cle="param-rouleaux", resume='format, décalage, test') %}
       <div class="carte-corps formulaire">
         {% set gauche_seul = (p.dymo_rouleaux or 'gauche') != 'deux' %}
         <div class="champ"><span>Rouleaux utilisés</span>
@@ -117,7 +116,7 @@
         {% endif %}
         {% if sources %}<p class="aide">Sources de papier annoncées par le pilote : {{ sources|join(', ') }}.</p>{% endif %}
       </div>
-    </section>
+    {% endcall %}
 
     <details class="carte">
       <summary class="carte-tete"><h2>{{ icone('reglages') }}Réglages Zebra (ZPL)</h2></summary>
@@ -156,8 +155,7 @@
       </div>
       <div class="carte-pied"><button type="submit" class="primaire">{{ icone('valider') }}Enregistrer les réglages</button></div>
     </section>
-    <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('info') }}Installer la DYMO</h2></div>
+    {% call repli("Installer la DYMO", "info", cle="param-installer") %}
       <div class="carte-corps">
         <ol class="etapes-texte">
           <li>Installez le pilote DYMO pour Windows (DYMO Connect for Desktop, ou DYMO Label Software 8.7 qui prend en charge la 450 Twin Turbo).</li>
@@ -168,7 +166,7 @@
         <p class="aide">Le logiciel imprime par le pilote Windows (comme n'importe quel programme), sans le SDK des DYMO récentes : c'est ce qui fonctionne avec la 450 Twin Turbo.</p>
       </div>
       <div class="carte-pied"><a href="{{ url_for('stock.impressions') }}">{{ icone('liste') }}File d'impression{% if nav.impressions_attente %} ({{ nav.impressions_attente }} en attente){% endif %}</a></div>
-    </section>
+    {% endcall %}
   </div>
 </form>
 {% endblock %}

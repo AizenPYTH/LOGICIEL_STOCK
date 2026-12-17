@@ -1,17 +1,16 @@
 {% extends "base.html" %}
-{% from "macros.html" import tete, vide with context %}
-{% block titre %}Fournisseurs et lots{% endblock %}
+{% from "macros.html" import tete, vide, repli with context %}
+{% block titre %}Palettes{% endblock %}
 {% block contenu %}
-{% call tete("Fournisseurs et lots", "Chaque palette garde son fournisseur, son prix d'achat et ses documents ; chaque pièce remonte jusqu'à elle.") %}
-  <a class="bouton primaire" href="{{ url_for('stock.reception') }}">{{ icone('plus') }}Nouvelle palette</a>
+{% call tete("Palettes", "Ouvrez une palette pour voir où elle en est et la prochaine étape.") %}
+  <a class="bouton primaire" href="{{ url_for('stock.reception') }}">{{ icone('camion') }}Réceptionner une palette</a>
 {% endcall %}
 
-<div class="grille g-principal">
   <section class="carte">
-    <div class="carte-tete"><h2>{{ icone('palette') }}Palettes</h2><span class="doux petit">{{ lots|length }} au total</span></div>
+    <div class="carte-tete"><h2>{{ icone('palette') }}Palettes<span class="compte-repli">{{ lots|length }}</span></h2></div>
     {% if lots %}
     <div class="tableau-conteneur"><table data-triable class="tableau">
-      <thead><tr><th>Palette</th><th>Fournisseur</th><th>Reçue le</th><th class="droite">Prix d'achat</th><th>Avancement</th><th class="droite">Pièces</th><th class="droite">Vendues</th></tr></thead>
+      <thead><tr><th>Palette</th><th>Fournisseur</th><th>Reçue le</th><th class="droite">Prix d'achat</th><th>Avancement</th><th class="droite">Pièces</th><th class="droite">Vendues</th><th></th></tr></thead>
       <tbody>
       {% for l in lots %}
         {% set total = l.nb_macs or 0 %}
@@ -26,6 +25,7 @@
           </td>
           <td class="droite nombre">{{ l.nb_pieces or 0 }}</td>
           <td class="droite nombre">{{ l.nb_vendues or 0 }}</td>
+          <td class="droite"><a class="bouton secondaire petit" href="{{ url_for('stock.lot', code=l.code) }}">Ouvrir</a></td>
         </tr>
       {% endfor %}
       </tbody>
@@ -35,8 +35,7 @@
     {% endif %}
   </section>
 
-  <section class="carte">
-    <div class="carte-tete"><h2>{{ icone('fournisseur') }}Fournisseurs</h2></div>
+  {% call repli("Fournisseurs", "fournisseur", cle="lots-fournisseurs", compte=fournisseurs|length) %}
     {% if fournisseurs %}
     <div class="tableau-conteneur"><table class="tableau compact">
       <thead><tr><th>Nom</th><th class="droite">Lots</th><th class="droite">Mac</th><th class="droite">Achats</th></tr></thead>
@@ -51,6 +50,5 @@
     {% else %}
     <div class="carte-corps">{{ vide("Aucun fournisseur", "Il est créé avec la première palette.", "fournisseur") }}</div>
     {% endif %}
-  </section>
-</div>
+  {% endcall %}
 {% endblock %}

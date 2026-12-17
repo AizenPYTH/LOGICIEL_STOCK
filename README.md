@@ -81,26 +81,48 @@ l'exe dans `shell:startup` pour un démarrage automatique.
 
 ## Les sections du logiciel
 
-| Section | À quoi elle sert |
+| Menu | À quoi il sert |
 |---|---|
-| **Tableau de bord** | Où en est l'atelier : Mac à tester, à démonter, pièces à ranger, annonces, ventes à préparer, état de l'imprimante |
-| **Réception des palettes** | Nouvelle palette : fournisseur, date, prix d'achat, documents, liste des Mac (texte, Excel, CSV, PDF) |
-| **Fournisseurs et lots** | Toutes les palettes, par fournisseur, avec ce qu'elles ont rapporté |
-| **MacBook** | Tous les Mac : référence, année, couleur, configuration, état d'avancement |
-| **Diagnostics** | Les Mac à tester et le diagnostic point par point |
-| **Démontage** | Démontage d'un Mac ou de plusieurs à la fois, guidé par la nomenclature du modèle |
-| **Produits récupérés** | Les pièces regroupées en produits commerciaux (une annonce par produit) et chaque pièce physique |
-| **Stock et rangement** | Bacs, emplacements, zones ; pièces à ranger |
+| **Aujourd'hui** | Ce qu'il y a à faire maintenant, dans l'ordre (ventes à expédier, étiquettes en erreur, Mac à diagnostiquer, à démonter, pièces à ranger, annonces à préparer) et les palettes en cours ; le reste (chiffres, dernières ventes, activité, QR du Zebra) est replié |
+| **Palettes** | Toutes les palettes et leurs fournisseurs ; « Réceptionner une palette » (facture PDF, Excel, CSV ou liste collée) ; la fiche d'une palette montre son **parcours guidé** |
+| **MacBook** | Tous les Mac ; la fiche d'un Mac montre son parcours (identifier → diagnostiquer → démonter → étiqueter → ranger) |
+| **Diagnostic** | Les Mac à tester et le diagnostic point par point |
+| **Démontage** | Démontage d'un Mac, ou de plusieurs Mac identiques en série (gabarits) |
+| **Scanner / chercher** | La page « Recherche produit » : scannez une pièce avec le Zebra, sa fiche et sa traçabilité s'affichent sur le PC |
+| **Pièces** | Les pièces à vendre regroupées en produits (une annonce par produit) ; « Plus » → pièces une par une, photos |
+| **Rangement** | Bacs, emplacements, zones ; pièces à ranger |
 | **Annonces eBay** | Préparer, relire, publier en masse ; annonces en ligne ; quantités |
-| **Ventes eBay** | Commandes à préparer, pièces réservées et leur emplacement |
+| **Ventes** | Commandes à préparer, pièces réservées et leur emplacement, contrôle du colis au scan |
 | **Rentabilité** | Ce que chaque palette a rapporté : achat, frais, ventes, frais eBay ; montants connus et estimés séparés |
-| **Base de données Apple** | Modèles, années, couleurs, processeurs, RAM, SSD, cartes mères — modifiable sans code |
-| **Paramètres** | Imprimante DYMO, téléphone Zebra, eBay, sauvegardes, file d'impression |
+| **Base Apple** | Modèles, années, couleurs, processeurs, RAM, SSD, cartes mères — modifiable sans code |
+| **Paramètres** | Imprimante DYMO, file d'impression, Zebra, eBay, pièces et données, sauvegardes, historique |
 
 Partout : la **recherche** en haut (n'importe quel code, n° de série, référence),
 et une douchette USB branchée au PC ouvre directement la fiche scannée.
 
 ## Nouveautés de la version 1.1
+
+### Interface simplifiée (toutes les pages)
+
+Chaque page montre d'abord l'essentiel et **une seule action principale** (le bouton bleu).
+Le reste n'a pas disparu, il est rangé :
+
+- **Sections repliables** (flèche ›) : historique, documents, détails techniques, photos,
+  réglages avancés, suppression… Cliquez sur le titre pour ouvrir ; le logiciel se souvient
+  de ce que vous laissez ouvert.
+- **Menu « Plus »** (•••) en haut à droite d'une fiche : les actions secondaires
+  (étiquette, identification, statut, supprimer…).
+- **Parcours guidé** sur la fiche d'une palette : 1. Réceptionner · 2. Identifier les Mac ·
+  3. Vérifier · 4. Diagnostiquer · 5. Démonter · 6. Étiqueter · 7. Ranger. Les étapes faites
+  sont cochées, l'étape en cours est en bleu, et le bandeau **Prochaine étape** donne le bouton
+  à cliquer (par exemple « Démonter MAC-908 » ou « Imprimer 22 étiquette(s) »).
+  La fiche d'un Mac a le même parcours, en 5 étapes.
+- **Aujourd'hui** remplace le tableau de bord : une liste « À faire maintenant », chaque ligne
+  mène à la bonne page.
+
+Noms du menu : *Tableau de bord* → **Aujourd'hui** ; *Fournisseurs et lots* et *Réception*
+→ **Palettes** ; *Recherche produit* → **Scanner / chercher** ; *Produits récupérés* →
+**Pièces** ; *Stock et rangement* → **Rangement**. Les raccourcis clavier ne changent pas.
 
 Rien de ce qui marchait en 1.0 n'a été retiré ; vos données sont reprises telles
 quelles (voir [Mise à jour](#mise-à-jour-depuis-la-version-10-ou-03)).
@@ -497,7 +519,7 @@ Tout est rappelé dans **Paramètres → Téléphone Zebra** (QR code de l'adres
 
 ### Recherche produit (sur le PC)
 
-Menu **Stock → Recherche produit** : scannez une étiquette avec le Zebra (page
+Menu **Stock → Scanner / chercher** (page « Recherche produit ») : scannez une étiquette avec le Zebra (page
 scanner ouverte sur le téléphone) et la fiche de la pièce **s'affiche aussitôt sur
 le PC** : nom, libellé, grade, bac, photos, annonce, Mac d'origine, avec « Ouvrir la fiche »
 et « Réimprimer l'étiquette ». La partie **Traçabilité — facture d'achat** donne le
@@ -556,7 +578,7 @@ paiement, retour et l'emplacement d'expédition.
 
 1. **Annonces eBay → À mettre en vente** : les produits en stock sans annonce.
    Cochez-en autant que vous voulez (« tout cocher ») → **Préparer la sélection**
-   (ou depuis **Produits récupérés** → **Préparer les annonces**).
+   (ou depuis **Pièces** → **Préparer les annonces**).
 2. Le logiciel prépare chaque annonce **à partir des données enregistrées** :
    - **titre** de 80 caractères maximum, par exemple
      `ORIGINAL Apple MacBook Air A1466 Écran LCD Complet Silver Grade A` ;
@@ -779,7 +801,7 @@ exact et la page.
 ### 11. Ranger dans un bac (dans la démonstration)
 
 - **Faire** : imprimez l'étiquette du bac `BAC-BAT-91` (fiche du bac → **Étiquette du bac**) et celles des
-  batteries « à ranger » (**Stock et rangement**). Au Zebra, mode **Ranger** : scannez le
+  batteries « à ranger » (**Rangement**). Au Zebra, mode **Ranger** : scannez le
   bac, puis chaque batterie.
 - **Attendu** : chaque scan confirme « rangée dans BAC-BAT-91 » avec l'emplacement ; sur le
   PC, les batteries ne sont plus « à ranger ».
@@ -858,7 +880,7 @@ Trois niveaux, à ne pas confondre : des **tests automatiques**, des **simulatio
 faux eBay, fausse DYMO, faux Zebra) et des **tests sur votre vrai matériel**, que seul
 vous pouvez faire.
 
-**Tests automatiques** (refaits sur GitHub à chaque modification) — 291 tests :
+**Tests automatiques** (refaits sur GitHub à chaque modification) — 293 tests :
 
 - réception (texte, Excel, CSV, PDF, contrôles de couleur, doublons), diagnostic,
   démontage, ensembles, preuve d'origine, démontage en série avec écran de contrôle et

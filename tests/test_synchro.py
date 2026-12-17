@@ -280,7 +280,7 @@ def test_pages_ventes_et_annonces(client, conn, ebay, boutique):
     assert "nouvelles_ventes" not in etat  # plus d'alerte de vente à l'écran : seulement le compteur du menu
     assert etat["synchro"]["a_expedier"] == 2
     page = client.get("/").get_data(as_text=True)
-    assert '<span>Ventes eBay</span>\n    <span class="compteur chaud">2</span>' in page  # le compteur du menu reste
+    assert '<span>Ventes</span>\n    <span class="compteur chaud">2</span>' in page  # le compteur du menu reste
 
     html = client.get("/ventes").get_data(as_text=True)
     assert "BAC-ECR-01" in html and "Étagère A2" in html and "Clavier AZERTY" in html

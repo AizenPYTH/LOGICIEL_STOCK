@@ -1,90 +1,80 @@
 {% extends "base.html" %}
-{% from "macros.html" import tete, vide, badge with context %}
-{% block titre %}Réception des palettes{% endblock %}
+{% from "macros.html" import tete, vide, badge, repli with context %}
+{% block titre %}Réceptionner une palette{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.lots') }}">Palettes</a><span class="sep">/</span><strong>Réception</strong>{% endblock %}
 {% block contenu %}
-{% call tete("Réception des palettes", "Enregistrez la palette, puis la liste des Mac : rien n'est créé avant votre validation.") %}
-  <a class="bouton secondaire" href="{{ url_for('stock.lots') }}">{{ icone('fournisseur') }}Fournisseurs et lots</a>
-{% endcall %}
+{% call tete("Ajouter des Mac à " ~ lot_choisi.code if lot_choisi else "Réceptionner une palette",
+             "Déposez la facture ou la liste du fournisseur. Rien n'est créé avant votre vérification.") %}{% endcall %}
 
 {% if imports %}
-<div class="encart attention" style="margin-bottom:18px">{{ icone('alerte') }}
-  <div><strong>{{ imports|length }} import{{ 's' if imports|length > 1 }} à valider.</strong>
+<div class="encart attention" style="margin-bottom:20px">{{ icone('alerte') }}
+  <div><strong>{{ imports|length }} import{{ 's' if imports|length > 1 }} à valider :</strong>
     {% for i in imports %}<a class="code" href="{{ url_for('stock.import_apercu', import_id=i.id) }}">{{ i.lot_code }}</a> <span class="doux">({{ i.source }})</span>{{ ", " if not loop.last }}{% endfor %}
   </div>
 </div>
 {% endif %}
 
-<form method="post" enctype="multipart/form-data" class="grille g-principal" data-reception>
-  <div class="pile">
+<form method="post" enctype="multipart/form-data" class="page-etroite" data-reception>
+  <section class="carte">
     {% if lot_choisi %}
-    <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('palette') }}Ajouter des Mac à {{ lot_choisi.code }}</h2>
-        <div class="actions"><a class="bouton discret petit" href="{{ url_for('stock.reception') }}">Nouvelle palette plutôt</a></div></div>
-      <div class="carte-corps"><input type="hidden" name="lot" value="{{ lot_choisi.code }}">
-        <p class="doux">{{ lot_choisi.fournisseur }} — reçue le {{ lot_choisi.date_reception|date_fr }}</p></div>
-    </section>
-    {% else %}
-    <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('camion') }}1. La palette</h2></div>
-      <div class="carte-corps formulaire">
-        <div class="ligne-champs">
-          <label class="champ"><span>Fournisseur *</span>
-            <input type="text" name="fournisseur" list="liste-fournisseurs" autocomplete="off" placeholder="Nom du fournisseur (lu sur la facture PDF si vide)"></label>
-          <label class="champ"><span>Date de réception</span><input type="date" name="date_reception" value="{{ aujourdhui }}"></label>
-          <label class="champ"><span>Prix d'achat <small>(€, facultatif)</small></span><input type="text" name="prix_achat" inputmode="decimal" placeholder="2450"></label>
-        </div>
+    <div class="carte-tete"><h2>{{ icone('palette') }}{{ lot_choisi.code }} · {{ lot_choisi.fournisseur }}</h2>
+      <div class="actions"><span class="doux petit">reçue le {{ lot_choisi.date_reception|date_fr }}</span>
+        <a class="bouton discret petit" href="{{ url_for('stock.reception') }}">Nouvelle palette plutôt</a></div></div>
+    <input type="hidden" name="lot" value="{{ lot_choisi.code }}">
+    {% endif %}
+    <div class="carte-corps formulaire">
+      <label class="depot depot-principal">{{ icone('upload') }}<span><strong>Facture ou liste du fournisseur</strong> — cliquez ici, ou glissez le fichier dans la fenêtre<br>
+        <small>Facture PDF (modèle, couleur, grade et prix de chaque Mac), Excel, CSV ou liste .txt</small></span>
+        <input type="file" name="liste" accept=".xlsx,.csv,.txt,.pdf,.tsv" data-nom-fichiers data-depot-principal></label>
+
+      {% if not lot_choisi %}
+      <div class="ligne-champs">
+        <label class="champ"><span>Fournisseur</span>
+          <input type="text" name="fournisseur" list="liste-fournisseurs" autocomplete="off" placeholder="lu sur la facture PDF si vide"></label>
+        <label class="champ"><span>Reçue le</span><input type="date" name="date_reception" value="{{ aujourdhui }}"></label>
+        <label class="champ"><span>Prix d'achat (€)</span><input type="text" name="prix_achat" inputmode="decimal" placeholder="facultatif"></label>
+      </div>
+      <datalist id="liste-fournisseurs">{% for f in fournisseurs %}<option value="{{ f.nom }}">{% endfor %}</datalist>
+      {% endif %}
+
+      <details class="depliant">
+        <summary>{{ icone('liste') }}Pas de fichier ? Coller ou taper la liste{{ icone('chevron', classe='chevron-repli') }}</summary>
+        <label class="champ"><span>Une ligne par modèle ou par Mac</span>
+          <textarea name="texte" rows="6" class="mono" placeholder="15 × A1707 Silver&#10;8 x A1466 2017&#10;A2337 Gris sidéral C02XK1ZHJG5J&#10;C02YL0AJJHD2"></textarea></label>
+        <div class="aide">Exemples : <code>15 × A1707 Silver</code>, <code>A1466 x 8</code>, <code>Qté 25 A1932 Or</code>, un n° de série par ligne,
+          ou un tableau copié depuis Excel. Couleurs en français ou en anglais.</div>
+      </details>
+
+      {% if not lot_choisi %}
+      <details class="depliant">
+        <summary>{{ icone('reglages') }}Référence, nombre annoncé, notes, autres documents{{ icone('chevron', classe='chevron-repli') }}</summary>
         <div class="ligne-champs">
           <label class="champ"><span>Référence fournisseur <small>(facture, bon…)</small></span><input type="text" name="reference"></label>
-          <label class="champ"><span>Mac annoncés <small>(facultatif)</small></span><input type="number" name="quantite" min="0" max="5000"></label>
+          <label class="champ"><span>Mac annoncés</span><input type="number" name="quantite" min="0" max="5000"></label>
         </div>
         <label class="champ"><span>Notes</span><textarea name="notes" rows="2" placeholder="État de la palette, transporteur…"></textarea></label>
-        <label class="depot">{{ icone('document') }}<span><strong>Autres documents de la palette</strong><br><small>Bon de livraison, photos… (la facture à lire va plus bas, dans « 2. Les Mac de la palette »)</small></span>
+        <label class="depot">{{ icone('document') }}<span><strong>Autres documents</strong> <small>bon de livraison, photos…</small></span>
           <input type="file" name="documents" multiple data-nom-fichiers></label>
-        <datalist id="liste-fournisseurs">{% for f in fournisseurs %}<option value="{{ f.nom }}">{% endfor %}</datalist>
-      </div>
-    </section>
-    {% endif %}
+      </details>
+      {% endif %}
+    </div>
+    <div class="carte-pied" style="display:grid;gap:8px;justify-content:stretch">
+      <p class="petit" data-reception-message hidden style="margin:0;color:var(--danger);text-align:left;line-height:1.45"></p>
+      <button type="submit" class="primaire grand" style="width:100%" data-occupe="Lecture de la facture… (quelques secondes)">{{ icone('magie') }}Analyser la liste</button>
+      <p class="doux petit centre" style="margin:0">Étape suivante : vous vérifiez chaque ligne (référence, couleur, grade), puis vous créez les Mac.</p>
+    </div>
+  </section>
 
-    <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('upload') }}{{ '' if lot_choisi else '2. ' }}Les Mac de la palette</h2></div>
-      <div class="carte-corps formulaire">
-        <label class="depot depot-principal">{{ icone('upload') }}<span><strong>Facture ou liste du fournisseur</strong> — cliquez ici, ou glissez le fichier dans la fenêtre<br>
-          <small>Facture PDF (ex. Foxway : modèle, couleur, grade, défauts et prix de chaque Mac), Excel (.xlsx), CSV ou liste .txt</small></span>
-          <input type="file" name="liste" accept=".xlsx,.csv,.txt,.pdf,.tsv" data-nom-fichiers data-depot-principal></label>
-        <label class="champ"><span>Ou saisie directe / liste collée <small>— une ligne par modèle ou par Mac</small></span>
-          <textarea name="texte" rows="6" class="mono" placeholder="15 × A1707 Silver&#10;8 x A1466 2017&#10;A2337 Gris sidéral C02XK1ZHJG5J&#10;C02YL0AJJHD2"></textarea></label>
-        <div class="aide">Formats reconnus : <code>15 × A1707 Silver</code>, <code>A1466 x 8</code>, <code>Qté 25 A1932 Or</code>,
-          un numéro de série par ligne, ou un tableau copié depuis Excel. Couleurs en français ou en anglais.</div>
-      </div>
-    </section>
-  </div>
-
-  <div class="pile">
-    <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('info') }}Comment ça se passe</h2></div>
-      <div class="carte-corps">
-        <ol class="etapes-texte">
-          <li><strong>Analyse</strong> — le logiciel lit la liste et la contrôle avec la base Apple.</li>
-          <li><strong>Vérification</strong> — référence inconnue, couleur impossible pour le modèle, n° de série en double : tout est signalé.</li>
-          <li><strong>Validation</strong> — vous corrigez, puis les fiches Mac sont créées d'un coup.</li>
-        </ol>
-      </div>
-      <div class="carte-pied" style="display:grid;gap:8px">
-        <p class="petit" data-reception-message hidden style="margin:0;color:var(--danger);text-align:left;line-height:1.45"></p>
-        <button type="submit" class="primaire grand" style="width:100%" data-occupe="Lecture de la facture… (quelques secondes)">{{ icone('magie') }}Analyser la liste</button></div>
-    </section>
-    <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('palette') }}Dernières palettes</h2></div>
-      {% if lots_recents %}
-      <div class="tableau-conteneur"><table class="tableau compact"><tbody>
-        {% for l in lots_recents %}
-        <tr><td><a class="code" href="{{ url_for('stock.lot', code=l.code) }}">{{ l.code }}</a></td><td>{{ l.fournisseur }}</td>
-          <td class="droite nombre">{{ l.nb_macs }} Mac</td>
-          <td class="droite"><a class="bouton discret petit" href="{{ url_for('stock.reception', lot=l.code) }}" title="Ajouter des Mac à cette palette">{{ icone('plus') }}</a></td></tr>
-        {% endfor %}
-      </tbody></table></div>
-      {% else %}<div class="carte-corps">{{ vide("Aucune palette", "", "palette") }}</div>{% endif %}
-    </section>
-  </div>
+  {% if lots_recents and not lot_choisi %}
+  {% call repli("Ajouter des Mac à une palette existante", "palette", cle="reception-recents", compte=lots_recents|length) %}
+    <div class="tableau-conteneur"><table class="tableau compact"><tbody>
+      {% for l in lots_recents %}
+      <tr><td><a class="code" href="{{ url_for('stock.lot', code=l.code) }}">{{ l.code }}</a></td><td>{{ l.fournisseur }}</td>
+        <td class="droite nombre">{{ l.nb_macs }} Mac</td>
+        <td class="droite"><a class="bouton secondaire petit" href="{{ url_for('stock.reception', lot=l.code) }}">{{ icone('plus') }}Ajouter des Mac</a></td></tr>
+      {% endfor %}
+    </tbody></table></div>
+  {% endcall %}
+  {% endif %}
 </form>
 {% endblock %}

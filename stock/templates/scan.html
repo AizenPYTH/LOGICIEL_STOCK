@@ -20,7 +20,7 @@
   </header>
 
   {% if sur_pc %}<div class="scan-message" style="display:flex;gap:12px;align-items:center;justify-content:space-between">
-    <span>Cette page est faite pour le téléphone Zebra. Sur le PC, utilisez « Recherche produit ».</span>
+    <span>Cette page est faite pour le téléphone Zebra. Sur le PC, utilisez « Scanner / chercher ».</span>
     <a class="bouton primaire" href="{{ url_for('stock.recherche_produit') }}">← Retour au logiciel</a></div>{% endif %}
   {% if mode_demo %}<div class="bandeau-demo scan" role="note"><strong>MODE DÉMONSTRATION</strong><span>Données fictives — rien ne touche au vrai stock.</span></div>{% endif %}
   {% if not operateur %}<div class="scan-message">Indiquez votre prénom en haut à droite : il est noté dans l'historique.</div>{% endif %}
