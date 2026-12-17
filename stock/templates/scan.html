@@ -20,7 +20,7 @@
   </header>
 
   {% if sur_pc %}<div class="scan-message" style="display:flex;gap:12px;align-items:center;justify-content:space-between">
-    <span>Cette page est faite pour le téléphone Zebra. Sur le PC, utilisez « Scanner / chercher ».</span>
+    <span>Cette page est faite pour le téléphone (Zebra ou autre). Sur le PC, utilisez « Scanner / chercher ».</span>
     <a class="bouton primaire" href="{{ url_for('stock.recherche_produit') }}">← Retour au logiciel</a></div>{% endif %}
   {% if mode_demo %}<div class="bandeau-demo scan" role="note"><strong>MODE DÉMONSTRATION</strong><span>Données fictives — rien ne touche au vrai stock.</span></div>{% endif %}
   {% if not operateur %}<div class="scan-message">Indiquez votre prénom en haut à droite : il est noté dans l'historique.</div>{% endif %}
@@ -39,11 +39,13 @@
     <div class="champ-scan">
       {{ icone('scan') }}
       <input id="scan" name="code" type="text" inputmode="none" autocomplete="off" autocapitalize="characters"
-             spellcheck="false" placeholder="Appuyez sur la gâchette" aria-label="Code scanné">
+             spellcheck="false" placeholder="Gâchette du Zebra, ou appareil photo" aria-label="Code scanné">
     </div>
     <button type="button" id="clavier" class="secondaire icone-seule" title="Taper un code" aria-label="Clavier">{{ icone('clavier') }}</button>
     <button type="submit" class="primaire" aria-label="Valider">OK</button>
+    <button type="button" id="camera" class="bouton-camera">{{ icone('photo') }}<span>Scanner avec l'appareil photo</span></button>
   </form>
+  <input type="file" id="prise-qr" accept="image/*" capture="environment" hidden>
 
   <div id="panneau-deplacer" class="scan-panneau" hidden>
     <label class="champ"><span>Nouvel emplacement du bac <span id="bac-a-deplacer" class="code"></span></span>
@@ -75,6 +77,7 @@
   <script>
     window.STOCK = {
       apiScan: "{{ url_for('stock.api_scan') }}",
+      apiScanPhoto: "{{ url_for('stock.api_scan_photo') }}",
       apiDeplacer: "{{ url_for('stock.api_bac_deplacer') }}",
       apiImprimer: "{{ url_for('stock.api_imprimer') }}",
       apiAction: "{{ url_for('stock.api_piece_action') }}",

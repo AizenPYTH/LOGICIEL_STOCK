@@ -5,10 +5,10 @@
 (function () {
   'use strict';
 
-  function reduire(fichier) {
+  function reduire(fichier, maximum) {
     if (!window.createImageBitmap) { return Promise.resolve(fichier); }
     return createImageBitmap(fichier).then(function (img) {
-      var max = 1600, r = Math.min(1, max / Math.max(img.width, img.height));
+      var max = maximum || 1600, r = Math.min(1, max / Math.max(img.width, img.height));
       var c = document.createElement('canvas');
       c.width = Math.round(img.width * r);
       c.height = Math.round(img.height * r);

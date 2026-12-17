@@ -10,13 +10,13 @@
   <input type="hidden" name="action" value="poste">
   <div class="carte-tete"><h2>{{ icone('portable') }}Ce poste</h2></div>
   <div class="carte-corps formulaire">
-    <p class="aide" style="margin:0 0 6px">Pour un ordinateur sans compte eBay, sans imprimante d'étiquettes ou sans téléphone Zebra : ces parties sont masquées, tout le reste fonctionne.</p>
+    <p class="aide" style="margin:0 0 6px">Pour un ordinateur sans compte eBay, sans imprimante d'étiquettes ou sans téléphone pour scanner : ces parties sont masquées, tout le reste fonctionne.</p>
     <label class="case-ligne"><input type="checkbox" name="poste_ebay" value="1" {{ 'checked' if poste_ebay }}>
       <span><strong>Compte eBay utilisé sur ce poste</strong><br>Décoché : menus, boutons et annonces eBay masqués. Les ventes se notent en scannant la pièce (« Vendue »).</span></label>
     <label class="case-ligne"><input type="checkbox" name="poste_imprimante" value="1" {{ 'checked' if not (p.imprimante_mode == 'navigateur' and p.impression_auto == '0') }}>
       <span><strong>Imprimante d'étiquettes branchée</strong><br>Décoché : rien ne s'imprime tout seul ; « Imprimer » ouvre la fenêtre d'impression de Windows (n'importe quelle imprimante, ou PDF).</span></label>
     <label class="case-ligne"><input type="checkbox" name="poste_zebra" value="1" {{ 'checked' if poste_zebra }}>
-      <span><strong>Téléphone Zebra</strong><br>Décoché : l'état du Zebra n'est plus affiché. La douchette USB ou le clavier marchent toujours.</span></label>
+      <span><strong>Téléphone pour scanner (Zebra ou téléphone ordinaire)</strong><br>Décoché : l'état du téléphone n'est plus affiché dans la barre de gauche. La page de scan, la douchette USB et le clavier marchent toujours.</span></label>
   </div>
   <div class="carte-pied"><button type="submit" class="secondaire">{{ icone('valider') }}Enregistrer</button></div>
 </form>

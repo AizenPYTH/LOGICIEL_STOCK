@@ -404,7 +404,7 @@ a.maillon:hover { background: var(--surface-2); color: inherit; }
 .c-Minuit { background: #2e3642; } .c-Lumière-stellaire { background: #f0e4d3; } .c-Noir-sidéral { background: #2e2c2e; }
 
 /* Codes, QR sur la page d'accueil */
-.qr-boite { width: 132px; height: 132px; padding: 8px; border-radius: 10px; background: #fff; border: 1px solid var(--bord); }
+.qr-boite { flex: none; width: 150px; height: 150px; padding: 8px; border-radius: 10px; background: #fff; border: 1px solid var(--bord); }
 .qr-boite svg { width: 100%; height: 100%; }
 .adresse { font-family: var(--mono); font-size: 13px; padding: 6px 10px; border-radius: 7px; background: var(--fond-2); display: inline-block; }
 

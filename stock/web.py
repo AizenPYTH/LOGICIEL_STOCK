@@ -806,6 +806,23 @@ def _api_erreur(message, statut=400):
     return jsonify({"ok": False, "message": message}), statut
 
 
+@bp.route("/api/scan/photo", methods=["POST"])
+def api_scan_photo():
+    """Téléphone ordinaire : photo de l'étiquette → code(s) lu(s). Le scan lui-même passe ensuite par /api/scan."""
+    from . import lecture_codes
+    fichier = request.files.get("photo")
+    if not fichier:
+        return _api_erreur("Aucune photo reçue.")
+    try:
+        codes = lecture_codes.lire(fichier.read(lecture_codes.TAILLE_MAX + 1))
+    except lecture_codes.LectureImpossible as exc:
+        return _api_erreur(str(exc))
+    if not codes:
+        return _api_erreur("Aucun code lu sur la photo : approchez le téléphone à 10–15 cm de l'étiquette, bien à plat,"
+                           " avec de la lumière, et attendez que l'image soit nette.")
+    return jsonify({"ok": True, "codes": codes[:6]})
+
+
 @bp.route("/api/scan", methods=["POST"])
 def api_scan():
     donnees = request.get_json(silent=True) or {}

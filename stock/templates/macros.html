@@ -78,7 +78,7 @@
   <nav class="onglets" aria-label="Rubriques des paramètres">
     <a href="{{ url_for('stock.parametres') }}" class="{{ 'actif' if actif == 'imprimante' }}">{{ icone('imprimante') }}Imprimante</a>
     <a href="{{ url_for('stock.impressions') }}" class="{{ 'actif' if actif == 'file' }}">{{ icone('liste') }}File d'impression{% if nav.impressions_attente or nav.impressions_erreur %} <span class="compteur">{{ nav.impressions_attente + nav.impressions_erreur }}</span>{% endif %}</a>
-    <a href="{{ url_for('stock.parametres_zebra') }}" class="{{ 'actif' if actif == 'zebra' }}">{{ icone('telephone') }}Zebra</a>
+    <a href="{{ url_for('stock.parametres_zebra') }}" class="{{ 'actif' if actif == 'zebra' }}">{{ icone('telephone') }}Téléphone</a>
     <a href="{{ url_for('stock.parametres_ebay') }}" class="{{ 'actif' if actif == 'ebay' }}">{{ icone('ebay') }}eBay</a>
     <a href="{{ url_for('stock.parametres_donnees') }}" class="{{ 'actif' if actif == 'donnees' }}">{{ icone('sauvegarde') }}Pièces &amp; données</a>
     <a href="{{ url_for('stock.parametres_sauvegardes') }}" class="{{ 'actif' if actif == 'sauvegardes' }}">{{ icone('bouclier') }}Sauvegardes</a>

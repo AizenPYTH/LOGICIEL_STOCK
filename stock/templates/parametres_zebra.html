@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "macros.html" import tete, onglets_parametres, repli with context %}
-{% block titre %}Téléphone Zebra{% endblock %}
-{% block fil %}<a href="{{ url_for('stock.parametres') }}">Paramètres</a><span class="sep">/</span><strong>Téléphone Zebra</strong>{% endblock %}
+{% block titre %}Téléphone pour scanner{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.parametres') }}">Paramètres</a><span class="sep">/</span><strong>Téléphone pour scanner</strong>{% endblock %}
 {% block contenu %}
 {{ tete("Paramètres", "Imprimante d'étiquettes, téléphone Zebra, compte eBay et données.") }}
 {{ onglets_parametres('zebra') }}
@@ -9,13 +9,13 @@
 <div class="grille g2">
   <div class="pile">
     <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('telephone') }}Connexion du Zebra</h2>
+      <div class="carte-tete"><h2>{{ icone('telephone') }}Ouvrir la page de scan sur le téléphone</h2>
         <span class="statut-ligne"><i class="point {{ etat.zebra.classe }}" data-point="zebra"></i><span data-texte="zebra">{{ etat.zebra.texte }}</span></span></div>
       <div class="carte-corps">
         <div class="acces-zebra">
           {% if qr_adresse %}<div class="qr-boite" aria-hidden="true">{{ qr_adresse|safe }}</div>{% endif %}
           <div style="min-width:0">
-            <p class="doux" style="margin:0">Même principe qu'EBAY MANAGER : une page web dans Chrome, le scanner tape le code (sortie « clavier »). Sur le Zebra, scannez ce QR code ou ouvrez :</p>
+            <p class="doux" style="margin:0">Zebra <strong>ou</strong> téléphone ordinaire (iPhone, Android) : visez ce QR code avec le téléphone (gâchette du Zebra, ou appareil photo du téléphone) et touchez le lien, ou ouvrez :</p>
             {% for a in adresses %}
               <div class="adresse"><span>{{ a }}</span><button type="button" class="discret petit" data-copier="{{ a }}">{{ icone('copier') }}Copier</button></div>
             {% else %}<p class="muet">Aucune adresse réseau détectée : branchez le PC au Wi-Fi ou au réseau.</p>{% endfor %}
@@ -37,7 +37,19 @@
   </div>
 
   <div class="pile">
-    {% call repli("Réglage du scanner (DataWedge)", "scan", cle="zebra-datawedge") %}
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('photo') }}Téléphone ordinaire : scanner avec l'appareil photo</h2><span class="label">Rien à installer</span></div>
+      <div class="carte-corps">
+        <ol class="etapes">
+          <li><span>Le téléphone est sur le <strong>même Wi-Fi</strong> que ce PC.</span></li>
+          <li><span>Ouvrez l'<strong>appareil photo</strong> du téléphone, visez le QR code ci-contre, touchez le lien : la page <strong>Scanner</strong> s'ouvre.</span></li>
+          <li><span>Gardez-la sur l'écran d'accueil — iPhone (Safari) : <strong>Partager → Sur l'écran d'accueil</strong> ; Android (Chrome) : <strong>⋮ → Ajouter à l'écran d'accueil</strong>.</span></li>
+          <li><span>Pour scanner : bouton <strong>Scanner avec l'appareil photo</strong>, photographiez l'étiquette à 10–15 cm, bien nette : la fiche s'affiche (rechercher, ranger, commande, sortie : comme avec le Zebra).</span></li>
+        </ol>
+        <p class="aide" style="margin-top:12px">Si deux étiquettes sont sur la photo, le téléphone demande laquelle. Le Zebra garde sa gâchette ; il peut aussi utiliser le bouton appareil photo. Les deux peuvent servir en même temps.</p>
+      </div>
+    </section>
+    {% call repli("Réglage du Zebra (DataWedge)", "scan", cle="zebra-datawedge") %}
       <div class="repli-actions"><span class="label">Comme EBAY MANAGER</span></div>
       <div class="carte-corps">
         <ol class="etapes">

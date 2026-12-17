@@ -514,8 +514,29 @@ en USB (pilote ZDesigner), ou la fenêtre d'impression du navigateur (secours).
 
 ## Téléphone Zebra
 
-Tout est rappelé dans **Paramètres → Téléphone Zebra** (QR code de l'adresse,
+Tout est rappelé dans **Paramètres → Téléphone** (QR code de l'adresse,
 état de la connexion, commande du pare-feu).
+
+### Sans Zebra : un téléphone ordinaire (iPhone ou Android)
+
+Rien à installer, aucun réglage : le téléphone sert de scanner avec son appareil photo.
+Le Zebra et un téléphone ordinaire peuvent servir en même temps.
+
+1. Le téléphone est sur le **même Wi-Fi** que le PC.
+2. Ouvrez l'**appareil photo** du téléphone, visez le QR code de **Paramètres → Téléphone**
+   et touchez le lien : la page **Scanner** s'ouvre (la même que sur le Zebra).
+3. Gardez-la sur l'écran d'accueil : iPhone (Safari) **Partager → Sur l'écran d'accueil** ;
+   Android (Chrome) **⋮ → Ajouter à l'écran d'accueil**.
+4. Pour scanner : bouton **Scanner avec l'appareil photo**, photographiez l'étiquette à
+   10–15 cm, bien nette. Le PC lit le QR code (ou le code-barres) et la fiche s'affiche ;
+   les modes Rechercher, Ranger, Déplacer, Commande et Sortie marchent comme au Zebra.
+   S'il y a deux étiquettes sur la photo, le téléphone demande laquelle.
+
+C'est une photo par scan (le Zebra reste plus rapide pour ranger 50 pièces d'affilée).
+La vidéo en continu n'est pas possible ici : les navigateurs ne donnent l'accès à la caméra
+en direct qu'aux sites en HTTPS, alors que la photo marche sur le Wi-Fi local sans rien régler.
+
+### Le Zebra (DataWedge)
 
 1. Connectez le Zebra au **même Wi-Fi** que le PC.
 2. Scannez le QR code du tableau de bord, ou ouvrez Chrome à l'adresse indiquée

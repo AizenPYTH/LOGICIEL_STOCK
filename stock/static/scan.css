@@ -23,7 +23,7 @@ body.page-scan { background: var(--fond); padding: 0 0 calc(24px + env(safe-area
 .bac-actif.oui { border: 1px solid var(--ok-bord); background: var(--ok-doux); color: #0b5e42; font-weight: 600; }
 .bac-actif .code { font-size: 17px; }
 
-.zone-scan { display: flex; gap: 8px; padding: 12px; position: sticky; top: 55px; z-index: 9; background: var(--fond); }
+.zone-scan { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; position: sticky; top: 55px; z-index: 9; background: var(--fond); }
 .champ-scan { flex: 1; display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 52px; border-radius: 12px; background: var(--surface);
   border: 2px solid var(--accent-bord); }
 .champ-scan:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-doux); }
@@ -95,3 +95,11 @@ body.flash-ko .champ-scan { animation: flash-ko .6s ease; }
   .modes { grid-template-columns: repeat(3, 1fr); }
   .code-grand { font-size: 21px; }
 }
+
+/* Téléphone ordinaire : scan par l'appareil photo */
+.zone-scan .bouton-camera { flex-basis: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; height: 54px;
+  border-radius: 12px; border: 0; background: var(--texte); color: #fff; font-size: 17px; font-weight: 600; }
+.bouton-camera svg { width: 24px; height: 24px; }
+.bouton-camera:disabled { opacity: .6; }
+.choix-codes { display: flex; flex-direction: column; gap: 10px; padding: 16px; }
+.choix-codes .code { font-size: 18px; }

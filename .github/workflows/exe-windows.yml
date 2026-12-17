@@ -56,6 +56,7 @@ jobs:
           --hidden-import openpyxl
           --hidden-import pypdf
           --hidden-import pdfplumber
+          --hidden-import zxingcpp
           --collect-submodules pdfminer
           --collect-data pdfminer
           --hidden-import win32crypt
@@ -160,6 +161,17 @@ jobs:
           Get-Content $rapport
           $r = Get-Content $rapport -Raw | ConvertFrom-Json
           if (-not $r.ok) { Write-Error "Lecture de facture PDF en échec dans l'exe"; exit 1 }
+
+      # Téléphone ordinaire : lecture d'un QR sur une photo d'étiquette (photo de test) depuis l'exe.
+      - name: Vérifier la lecture des QR par photo depuis l'exe
+        shell: pwsh
+        run: |
+          $rapport = Join-Path $env:RUNNER_TEMP "qr.json"
+          $p = Start-Process -FilePath dist\LogicielStock.exe -ArgumentList "--verifier-qr", "tests\fixtures\qr_photo_exemple.jpg", $rapport -PassThru
+          if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; Write-Error "Lecture du QR bloquée"; exit 1 }
+          Get-Content $rapport
+          $r = Get-Content $rapport -Raw | ConvertFrom-Json
+          if (-not $r.ok -or $r.codes[0] -ne "P-004217") { Write-Error "Lecture du QR par photo en échec dans l'exe"; exit 1 }
 
       - name: Préparer le dossier à télécharger
         shell: pwsh

@@ -8,6 +8,11 @@
  *  - signal au PC toutes les 5 s : « Connecté au PC » / « PC déconnecté ».
  * Le champ est en inputmode="none" pour que le clavier virtuel ne cache pas
  * l'écran ; le bouton clavier permet de taper un code à la main.
+ *
+ * Téléphone ordinaire (sans Zebra) : « Scanner avec l'appareil photo » ouvre l'appareil
+ * photo du téléphone (champ fichier : marche en Wi-Fi local, sans HTTPS ni application),
+ * la photo est envoyée au PC qui lit le QR code / code-barres, puis le code suit le même
+ * chemin qu'un scan du Zebra.
  */
 (function () {
   'use strict';
@@ -397,6 +402,57 @@
   }
   setInterval(verifierLiaison, SIGNAL_MS);
   verifierLiaison();
+
+  // ---------- Téléphone ordinaire : scan par l'appareil photo ----------
+  var boutonCamera = document.getElementById('camera');
+  var priseQr = document.getElementById('prise-qr');
+  var texteCamera = boutonCamera.querySelector('span');
+
+  function choisirCode(codes) {
+    signal(true);
+    resultat.innerHTML = '<div class="choix-codes"><strong>Plusieurs étiquettes sur la photo : laquelle ?</strong>' +
+      codes.map(function (c) {
+        return '<button type="button" class="secondaire grand" data-code="' + echapper(c) + '"><span class="code">' + echapper(c) + '</span></button>';
+      }).join('') + '</div>';
+    resultat.querySelectorAll('[data-code]').forEach(function (b) {
+      b.addEventListener('click', function () { traiterCode(b.getAttribute('data-code')); });
+    });
+  }
+
+  boutonCamera.addEventListener('click', function () {
+    if (enCours) { return; }
+    priseQr.value = '';
+    priseQr.click();
+  });
+  priseQr.addEventListener('change', function () {
+    var fichier = priseQr.files && priseQr.files[0];
+    if (!fichier) { return; }
+    boutonCamera.disabled = true;
+    texteCamera.textContent = 'Lecture du code…';
+    var reduction = window.StockPhotos ? window.StockPhotos.reduire(fichier, 2000) : Promise.resolve(fichier);
+    reduction.then(function (image) {
+      var donnees = new FormData();
+      donnees.append('photo', image, 'scan.jpg');
+      return fetch(window.STOCK.apiScanPhoto, {
+        method: 'POST', body: donnees, credentials: 'same-origin',
+        headers: { 'Accept': 'application/json', 'X-Requested-With': 'fetch' }
+      }).then(function (r) {
+        return r.json().catch(function () { return { ok: false, message: 'Réponse illisible du logiciel (' + r.status + ')' }; });
+      });
+    }).catch(function () {
+      return { ok: false, message: 'Logiciel injoignable : vérifiez le Wi-Fi et que le PC est allumé.' };
+    }).then(function (r) {
+      boutonCamera.disabled = false;
+      texteCamera.textContent = "Scanner avec l'appareil photo";
+      if (!r.ok) {
+        signal(false);
+        afficherCarte(false, r.message || 'Erreur');
+        noter(false, r.message || 'Aucun code lu');
+        return;
+      }
+      if (r.codes.length === 1) { traiterCode(r.codes[0]); } else { choisirCode(r.codes); }
+    });
+  });
 
   afficherConsigne();
   champ.focus();

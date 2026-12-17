@@ -298,7 +298,7 @@ def _arguments_relance() -> list[str]:
     while i < len(args):
         a = args[i]
         if a.startswith("--verifier"):
-            i += 3 if a == "--verifier-facture" else 2
+            i += 3 if a in ("--verifier-facture", "--verifier-qr") else 2
             continue
         garder.append(a)
         i += 1

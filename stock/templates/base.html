@@ -50,7 +50,7 @@
         <i class="point {{ etat.imprimante.classe }}" data-point="imprimante"></i>Étiquettes
         <span data-texte="imprimante">{{ etat.imprimante.texte }}</span></a>
       {% if poste_zebra %}<a class="statut-ligne" href="{{ url_for('stock.parametres_zebra') }}">
-        <i class="point {{ etat.zebra.classe }}" data-point="zebra"></i>Zebra
+        <i class="point {{ etat.zebra.classe }}" data-point="zebra"></i>Téléphone
         <span data-texte="zebra">{{ etat.zebra.texte }}</span></a>{% endif %}
       {% if poste_ebay %}<a class="statut-ligne" href="{{ url_for('stock.parametres_ebay') }}">
         <i class="point {{ etat.ebay.classe }}" data-point="ebay"></i>eBay
@@ -139,7 +139,7 @@
   ('Sauvegardes', url_for('stock.parametres_sauvegardes'), 'Action', 'sauvegarder restaurer', ''),
   ('Mise à jour du logiciel', url_for('stock.mise_a_jour'), 'Action', 'nouvelle version installer maj', ''),
   ('Recherche produit (scan Zebra)', url_for('stock.recherche_produit'), 'Action', 'scanner zebra chercher piece', ''),
-  ('Téléphone Zebra', url_for('stock.parametres_zebra'), 'Action', 'scanner datawedge', ''),
+  ('Téléphone pour scanner (Zebra ou appareil photo)', url_for('stock.parametres_zebra'), 'Action', 'scanner datawedge zebra camera iphone android', ''),
   ('Compte eBay', url_for('stock.parametres_ebay'), 'Action', 'connexion', ''),
 ] %}
 <script type="application/json" id="actions-rapides" data-aller="{{ url_for('stock.aller') }}" data-recherche="{{ url_for('stock.recherche') }}">
