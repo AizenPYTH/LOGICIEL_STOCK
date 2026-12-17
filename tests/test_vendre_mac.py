@@ -75,3 +75,24 @@ def test_composant_vendu_a_part(client, conn):
     statuts = {r["categorie_id"]: r["statut"] for r in conn.execute("SELECT * FROM pieces WHERE mac_id = ?", (m["id"],))}
     assert statuts == {top["id"]: "en_stock", clavier["id"]: "en_stock"}
     assert conn.execute("SELECT COUNT(*) FROM impressions").fetchone()[0] == 2
+
+
+def test_recherche_produit_affiche_le_scan_du_zebra(client, conn):
+    m = _mac(conn)
+    premiere = atelier.plan_demontage(conn, m)[0]
+    client.post(f"/macs/{m['code']}/vendre", data={"vendre": [str(premiere["id"])]})
+    code = conn.execute("SELECT code FROM pieces WHERE mac_id = ?", (m["id"],)).fetchone()[0]
+    page = client.get("/recherche-produit").get_data(as_text=True)
+    assert "Recherche produit" in page and 'id="zebra-attente"' in page
+    dernier = int(page.split('data-dernier="')[1].split('"')[0])
+    assert client.get(f"/api/recherche-produit?apres={dernier}").get_json()["nouveau"] is False
+    # Le téléphone scanne la pièce : la page du PC la reçoit
+    assert client.post("/api/scan", json={"code": code, "mode": "rechercher"}).get_json()["ok"]
+    r = client.get(f"/api/recherche-produit?apres={dernier}").get_json()
+    assert r["nouveau"] and r["code"] == code and premiere["nom"] in r["html"] and "Ouvrir la fiche" in r["html"]
+    # Saisie au clavier / douchette, et code inconnu
+    assert premiere["nom"] in client.get(f"/recherche-produit?code={code}").get_data(as_text=True)
+    assert "Code inconnu" in client.get("/recherche-produit?code=ZZZ-1").get_data(as_text=True)
+    # La page scanner ouverte sur le PC propose de revenir au logiciel ; pas sur le téléphone
+    assert "Retour au logiciel" in client.get("/scan").get_data(as_text=True)
+    assert "Retour au logiciel" not in client.get("/scan", headers={"User-Agent": "Mozilla/5.0 (Linux; Android 11; TC52)"}).get_data(as_text=True)

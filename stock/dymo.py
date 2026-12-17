@@ -42,6 +42,8 @@ _MOTS_ROULEAU = {
     "gauche": ("left", "gauche", "links", "izquierd", "sinistr", "roll 1", "rouleau 1"),
     "droit": ("right", "droit", "rechts", "derech", "destr", "roll 2", "rouleau 2"),
 }
+# Sources « automatiques » du pilote Twin Turbo (passent d'un rouleau à l'autre) : jamais choisies.
+_MOTS_AUTO = ("auto", "both", "deux", "les 2", "beide", "ambos", "entramb", "entrambi", "continu", "any", "select")
 
 
 class ErreurDymo(Exception):
@@ -155,21 +157,41 @@ def formats(nom: str) -> list[str]:
 
 
 def _choisir_bac(noms: list[str], codes: list[int], rouleau: str | None) -> int | None:
+    """Source de papier du rouleau demandé, reconnue à son nom ; jamais une source automatique
+    (« Auto », « Both rolls »…) ni celle de l'autre rouleau."""
     if not rouleau or not codes:
         return None
     mots = _MOTS_ROULEAU.get(rouleau, ())
+    autres = [m for r, liste in _MOTS_ROULEAU.items() if r != rouleau for m in liste]
     for nom, code in zip(noms, codes):
-        if any(m in nom.lower() for m in mots):
+        n = (nom or "").lower()
+        if any(m in n for m in _MOTS_AUTO) or any(m in n for m in autres):
+            continue
+        if any(m in n for m in mots):
             return code
     return None
 
 
+def choisir_format(noms: list[str], voulu: str | None, indice: str | None = None) -> str | None:
+    """Format de papier du pilote : celui choisi dans Paramètres, sinon (indice « 11353 ») le format DYMO
+    dont le nom contient ce numéro. None = garder le format réglé dans le pilote."""
+    if voulu:
+        return voulu if voulu in noms else None
+    if indice:
+        return next((n for n in noms if indice in (n or "")), None)
+    return None
+
+
 def imprimer(nom: str, pages: list, rouleau: str | None = None, format_papier: str | None = None,
-             titre: str = "Etiquettes Stock Mac", fichier_sortie: str | None = None) -> dict:
-    """Envoie des étiquettes, une par page, dans un seul travail Windows.
+             titre: str = "Etiquettes Stock Mac", fichier_sortie: str | None = None, strict: bool = False,
+             format_auto: str | None = None) -> dict:
+    """Envoie des étiquettes (une page = une étiquette, ou une rangée de deux) dans un seul travail Windows.
 
     pages : fonctions dessiner(largeur_px, hauteur_px, dpi) -> image PIL, appelées une fois la taille
-    réelle de l'étiquette connue (lue dans le pilote). Renvoie {travail, rouleau, format, taille_mm}.
+    réelle de la page connue (lue dans le pilote). Renvoie {travail, rouleau, format, taille_mm}.
+    strict : le rouleau demandé doit être trouvé par son nom dans le pilote, sinon rien n'est imprimé
+    (pas de choix au hasard, jamais l'autre rouleau ni la source automatique).
+    format_auto : numéro de format DYMO (ex. « 11353 ») choisi si aucun format n'est réglé.
     """
     if not disponible():
         raise ErreurDymo("L'impression DYMO fonctionne sous Windows.")
@@ -190,24 +212,30 @@ def imprimer(nom: str, pages: list, rouleau: str | None = None, format_papier: s
         except Exception:
             noms_bacs, codes_bacs = [], []
         bac = _choisir_bac(noms_bacs, codes_bacs, rouleau)
+        if strict and rouleau and bac is None:
+            raise ErreurDymo(f"Rouleau {rouleau} introuvable dans le pilote de {nom} (sources : "
+                             f"{', '.join(noms_bacs) or 'aucune'}). Rien n'a été imprimé.")
         if rouleau and bac is None and len(codes_bacs) >= 2:
             bac = codes_bacs[0] if rouleau == "gauche" else codes_bacs[1]
         if bac is not None:
             devmode.DefaultSource = bac
             devmode.Fields |= _DM_DEFAULTSOURCE
             rouleau_utilise = noms_bacs[codes_bacs.index(bac)] if bac in codes_bacs else str(bac)
-        if format_papier:
+        if format_papier or format_auto:
             try:
                 noms_papiers = list(win32print.DeviceCapabilities(nom, port, _DC_PAPERNAMES, devmode))
                 codes_papiers = list(win32print.DeviceCapabilities(nom, port, _DC_PAPERS, devmode))
             except Exception:
                 noms_papiers, codes_papiers = [], []
-            if format_papier in noms_papiers:
-                devmode.PaperSize = codes_papiers[noms_papiers.index(format_papier)]
+            choisi = choisir_format(noms_papiers, format_papier, format_auto)
+            if choisi:
+                devmode.PaperSize = codes_papiers[noms_papiers.index(choisi)]
                 devmode.Fields |= _DM_PAPERSIZE
-                format_utilise = format_papier
-            else:
+                format_utilise = choisi
+            elif format_papier:
                 raise ErreurDymo(f"Format « {format_papier} » inconnu du pilote {nom} : choisissez-le à nouveau dans Paramètres.")
+    elif strict and rouleau:
+        raise ErreurDymo(f"Réglages du pilote de {nom} illisibles : rouleau {rouleau} impossible à garantir, rien n'a été imprimé.")
 
     hdc = win32gui.CreateDC("WINSPOOL", nom, devmode)
     dc = win32ui.CreateDCFromHandle(hdc)
@@ -342,6 +370,9 @@ def controle_direct() -> dict:
         sortie = str(Path(tempfile.mkdtemp(prefix="stockmac-")) / "controle.pdf")
         e = etiquettes.etiquette_test("TEST-GAUCHE")
         pages = [lambda L, H, dpi, m=m: etiquettes.image(e, L, H, dpi, m, True) for m in ("qr", "qr_code128")]
+        # Rangée DYMO 11353 (deux étiquettes 13 × 25 mm, deux QR différents) par le même chemin GDI
+        paire = [etiquettes.etiquette_test(c) for c in etiquettes.CODES_TEST_PAIRE]
+        pages.append(lambda L, H, dpi: etiquettes.image_rangee(paire, etiquettes.Rangee(), L, H, dpi))
         r = imprimer(cible, pages, rouleau="gauche", titre="Contrôle Stock Mac", fichier_sortie=sortie)
         resultat.update(r)
         taille, suivi = 0, {}

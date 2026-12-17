@@ -44,33 +44,78 @@
     <section class="carte">
       <div class="carte-tete"><h2>{{ icone('etiquette') }}Rouleaux de la DYMO 450 Twin Turbo</h2></div>
       <div class="carte-corps formulaire">
+        {% set gauche_seul = (p.dymo_rouleaux or 'gauche') != 'deux' %}
+        <div class="champ"><span>Rouleaux utilisés</span>
+          <div class="segmente">
+            <label><input type="radio" name="dymo_rouleaux" value="gauche" {{ 'checked' if gauche_seul }}><span>Rouleau gauche uniquement</span></label>
+            <label><input type="radio" name="dymo_rouleaux" value="deux" {{ 'checked' if not gauche_seul }}><span>Les deux rouleaux</span></label>
+          </div>
+          <small>Rouleau gauche uniquement : toutes les étiquettes y sortent, jamais sur le droit (même s'il reste des étiquettes),
+            et si le pilote ne trouve pas le rouleau gauche, rien n'est imprimé.</small></div>
+
+        {% macro format_pilote(r) %}
+          <label class="champ"><span>Format de papier du pilote</span>
+            {% if formats %}
+            <select name="dymo_{{ r }}_format"><option value="">{{ 'Automatique : format 11353 du pilote' if r == 'gauche' and (p.dymo_gauche_par_rangee or '1') == '2' else 'Format réglé dans le pilote' }}</option>
+              {% for f in formats %}<option {{ 'selected' if p['dymo_' ~ r ~ '_format'] == f }}>{{ f }}</option>{% endfor %}</select>
+            {% else %}
+            <input type="text" name="dymo_{{ r }}_format" value="{{ p['dymo_' ~ r ~ '_format'] }}" placeholder="{{ 'vide = 11353 trouvé automatiquement' if r == 'gauche' else 'ex. 11354 Multi-Purpose' }}">
+            {% endif %}</label>
+        {% endmacro %}
+        {% macro une_par_rangee(r) %}
+          <div class="ligne-champs">
+            <label class="champ"><span>Largeur (mm)</span><input type="number" step="0.5" min="10" name="dymo_{{ r }}_largeur_mm" value="{{ p['dymo_' ~ r ~ '_largeur_mm'] }}"></label>
+            <label class="champ"><span>Hauteur (mm)</span><input type="number" step="0.5" min="10" name="dymo_{{ r }}_hauteur_mm" value="{{ p['dymo_' ~ r ~ '_hauteur_mm'] }}"></label>
+          </div>
+          <label class="champ"><span>Code imprimé</span>
+            <select name="dymo_{{ r }}_code">{% for k, v in [('qr', 'QR code'), ('code128', 'Code-barres'), ('qr_code128', 'QR code + code-barres')] %}<option value="{{ k }}" {{ 'selected' if p['dymo_' ~ r ~ '_code'] == k }}>{{ v }}</option>{% endfor %}</select></label>
+          <div class="apercu-etiquette"><img src="{{ url_for('stock.etiquette_image', code='TEST-' ~ r|upper, rouleau=r) }}" alt="Aperçu rouleau {{ r }}" width="260"></div>
+        {% endmacro %}
+
+        <div class="rouleau">
+          <h3>{{ icone('etiquette') }}Rouleau gauche{% if not gauche_seul %} <span class="badge info">{{ 'pièces' if (p.dymo_rouleau_pieces or 'gauche') == 'gauche' else 'bacs, Mac, palettes' }}</span>{% endif %}</h3>
+          {% set paire = (p.dymo_gauche_par_rangee or '1') == '2' %}
+          <div class="champ"><span>Étiquettes par rangée</span>
+            <div class="segmente">
+              <label><input type="radio" name="dymo_gauche_par_rangee" value="2" {{ 'checked' if paire }}><span>2 côte à côte (DYMO 11353)</span></label>
+              <label><input type="radio" name="dymo_gauche_par_rangee" value="1" {{ 'checked' if not paire }}><span>1 par rangée</span></label>
+            </div></div>
+          <button type="submit" class="secondaire petit" name="modele_etiquette" value="11353">{{ icone('magie') }}Régler pour DYMO 11353 / S0722530 (13 × 25 mm, 2 par rangée)</button>
+          {{ format_pilote('gauche') }}
+          {% if paire %}
+          <div class="ligne-champs">
+            <label class="champ"><span>Une étiquette : largeur (mm)</span><input type="number" step="0.1" min="5" name="dymo_gauche_largeur_mm" value="{{ p.dymo_gauche_largeur_mm }}"></label>
+            <label class="champ"><span>Hauteur (mm)</span><input type="number" step="0.1" min="10" name="dymo_gauche_hauteur_mm" value="{{ p.dymo_gauche_hauteur_mm }}"></label>
+            <label class="champ"><span>Espace entre les 2 (mm)</span><input type="number" step="0.1" min="0" name="dymo_gauche_espace_mm" value="{{ p.dymo_gauche_espace_mm or 0 }}"></label>
+          </div>
+          <div class="ligne-champs">
+            <label class="champ"><span>Décalage horizontal (mm)</span><input type="number" step="0.1" name="dymo_gauche_decalage_x_mm" value="{{ p.dymo_gauche_decalage_x_mm or 0 }}"></label>
+            <label class="champ"><span>Décalage vertical (mm)</span><input type="number" step="0.1" name="dymo_gauche_decalage_y_mm" value="{{ p.dymo_gauche_decalage_y_mm or 0 }}"></label>
+            <label class="champ"><span>Sens dans la page du pilote</span>
+              <select name="dymo_gauche_disposition">{% for k, v in DISPOSITIONS.items() %}<option value="{{ k }}" {{ 'selected' if (p.dymo_gauche_disposition or 'auto') == k }}>{{ v }}</option>{% endfor %}</select></label>
+          </div>
+          <div class="apercu-etiquette"><img src="{{ url_for('stock.etiquette_rangee_image') }}" alt="Aperçu d'une rangée de deux étiquettes" width="260"></div>
+          <p class="aide">Chaque étiquette a son propre QR (une pièce = une étiquette) et le nom de la pièce en clair
+            (Ventilateur, Trackpad…). Nombre impair : la dernière place reste blanche. Le test imprime deux QR différents :
+            scannez-les avec le Zebra, chacun doit ouvrir sa propre fiche.</p>
+          {% else %}
+          {{ une_par_rangee('gauche') }}
+          {% endif %}
+          <button type="submit" class="secondaire" formaction="{{ url_for('stock.test_impression') }}" name="rouleau" value="gauche">{{ icone('imprimante') }}Enregistrer et imprimer un test{{ ' (2 QR différents)' if paire }}</button>
+        </div>
+
+        {% if not gauche_seul %}
         <div class="champ"><span>Rouleau des QR codes des pièces</span>
           <div class="segmente">{% for k, v in [('gauche', 'Rouleau gauche'), ('droit', 'Rouleau droit')] %}<label><input type="radio" name="dymo_rouleau_pieces" value="{{ k }}" {{ 'checked' if (p.dymo_rouleau_pieces or 'gauche') == k }}><span>{{ v }}</span></label>{% endfor %}</div>
           <small>L'autre rouleau sert aux bacs, Mac, palettes et étiquettes de test.</small></div>
-        <div class="rouleaux">
-          {% for r in ('gauche', 'droit') %}
-          {% set pieces_ici = (p.dymo_rouleau_pieces or 'gauche') == r %}
-          <div class="rouleau">
-            <h3>{{ icone('etiquette') }}Rouleau {{ r }} <span class="badge {{ 'ok' if pieces_ici else 'info' }}">{{ 'pièces' if pieces_ici else 'bacs, Mac, palettes' }}</span></h3>
-            <label class="champ"><span>Format de papier du pilote</span>
-              {% if formats %}
-              <select name="dymo_{{ r }}_format"><option value="">Format réglé dans le pilote</option>
-                {% for f in formats %}<option {{ 'selected' if p['dymo_' ~ r ~ '_format'] == f }}>{{ f }}</option>{% endfor %}</select>
-              {% else %}
-              <input type="text" name="dymo_{{ r }}_format" value="{{ p['dymo_' ~ r ~ '_format'] }}" placeholder="ex. 11354 Multi-Purpose">
-              {% endif %}</label>
-            <div class="ligne-champs">
-              <label class="champ"><span>Largeur (mm)</span><input type="number" step="0.5" min="10" name="dymo_{{ r }}_largeur_mm" value="{{ p['dymo_' ~ r ~ '_largeur_mm'] }}"></label>
-              <label class="champ"><span>Hauteur (mm)</span><input type="number" step="0.5" min="10" name="dymo_{{ r }}_hauteur_mm" value="{{ p['dymo_' ~ r ~ '_hauteur_mm'] }}"></label>
-            </div>
-            <label class="champ"><span>Code imprimé</span>
-              <select name="dymo_{{ r }}_code">{% for k, v in [('qr', 'QR code'), ('code128', 'Code-barres'), ('qr_code128', 'QR code + code-barres')] %}<option value="{{ k }}" {{ 'selected' if p['dymo_' ~ r ~ '_code'] == k }}>{{ v }}</option>{% endfor %}</select></label>
-            <div class="apercu-etiquette"><img src="{{ url_for('stock.etiquette_image', code='TEST-' ~ r|upper, rouleau=r) }}" alt="Aperçu rouleau {{ r }}" width="260"></div>
-            <button type="submit" class="secondaire" formaction="{{ url_for('stock.test_impression') }}" name="rouleau" value="{{ r }}">{{ icone('imprimante') }}Enregistrer et imprimer un test</button>
-          </div>
-          {% endfor %}
+        <div class="rouleau">
+          <h3>{{ icone('etiquette') }}Rouleau droit <span class="badge info">{{ 'pièces' if p.dymo_rouleau_pieces == 'droit' else 'bacs, Mac, palettes' }}</span></h3>
+          {{ format_pilote('droit') }}
+          {{ une_par_rangee('droit') }}
+          <button type="submit" class="secondaire" formaction="{{ url_for('stock.test_impression') }}" name="rouleau" value="droit">{{ icone('imprimante') }}Enregistrer et imprimer un test</button>
         </div>
-        {% if sources %}<p class="aide">Bacs annoncés par le pilote : {{ sources|join(', ') }}.</p>{% endif %}
+        {% endif %}
+        {% if sources %}<p class="aide">Sources de papier annoncées par le pilote : {{ sources|join(', ') }}.</p>{% endif %}
       </div>
     </section>
 
@@ -117,8 +162,8 @@
         <ol class="etapes-texte">
           <li>Installez le pilote DYMO pour Windows (DYMO Connect for Desktop, ou DYMO Label Software 8.7 qui prend en charge la 450 Twin Turbo).</li>
           <li>Branchez la DYMO en USB : elle apparaît dans « Imprimantes et scanners ».</li>
-          <li>Chargez les deux rouleaux, puis réglez leur format ici (par défaut 57 × 32 mm).</li>
-          <li>Imprimez un test sur chaque rouleau.</li>
+          <li>Chargez le rouleau d’étiquettes DYMO 11353 (13 × 25 mm, 2 par rangée) à <strong>gauche</strong> : le logiciel n’imprime que sur ce rouleau.</li>
+          <li>Imprimez le test (2 QR différents) et scannez chaque étiquette avec le Zebra : chacune doit ouvrir sa propre fiche. Si c’est décalé, corrigez le décalage (mm) puis refaites le test.</li>
         </ol>
         <p class="aide">Le logiciel imprime par le pilote Windows (comme n'importe quel programme), sans le SDK des DYMO récentes : c'est ce qui fonctionne avec la 450 Twin Turbo.</p>
       </div>

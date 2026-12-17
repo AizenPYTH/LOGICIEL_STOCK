@@ -28,6 +28,9 @@ journal = logging.getLogger("stock.impression")
 ESSAIS_MAX = 3
 LOT_MAX = 20            # étiquettes par travail Windows
 ROULEAUX = {"gauche": "Rouleau gauche", "droit": "Rouleau droit"}
+DISPOSITIONS = {"auto": "Automatique (d'après le pilote)", "horizontale": "Côte à côte dans la page",
+                "verticale": "L'une au-dessus de l'autre dans la page"}
+FORMAT_11353 = "11353"  # DYMO Multi-Purpose 13 × 25 mm, deux étiquettes par rangée
 CODES = {"qr": "QR code", "code128": "Code-barres", "qr_code128": "QR code + code-barres"}
 STATUTS = {"en_attente": "En attente", "envoyee": "Envoyée", "imprimee": "Imprimée", "erreur": "Erreur",
            "annulee": "Annulée"}
@@ -106,8 +109,15 @@ def envoyer_zpl(params: dict, texte_zpl: str) -> None:
 # Réglages
 # --------------------------------------------------------------------------
 
+def gauche_seul(params: dict) -> bool:
+    """Rouleau gauche uniquement (réglage par défaut) : jamais le rouleau droit, même s'il reste des étiquettes."""
+    return (params.get("dymo_rouleaux") or "gauche") != "deux"
+
+
 def rouleau_pour(params: dict, code: str) -> str:
-    """Rouleau de la DYMO : pièces sur l'un, tout le reste (bacs, Mac, palettes, tests) sur l'autre."""
+    """Rouleau de la DYMO : le gauche seul, ou (réglage « deux rouleaux ») pièces sur l'un, le reste sur l'autre."""
+    if gauche_seul(params):
+        return "gauche"
     pieces = params.get("dymo_rouleau_pieces") or "gauche"
     autres = params.get("dymo_rouleau_autres") or ("droit" if pieces == "gauche" else "gauche")
     return pieces if code.upper().startswith("P-") else autres
@@ -119,13 +129,43 @@ def reglages_rouleau(params: dict, rouleau: str) -> dict:
             return max(10.0, float(str(params.get(cle) or defaut).replace(",", ".")))
         except ValueError:
             return defaut
+    def mesure(cle, defaut=0.0):
+        try:
+            return float(str(params.get(cle) or defaut).replace(",", "."))
+        except ValueError:
+            return defaut
+    par_rangee = 2 if str(params.get(f"dymo_{rouleau}_par_rangee") or "1") == "2" else 1
+    disposition = params.get(f"dymo_{rouleau}_disposition") or "auto"
     return {
         "format": params.get(f"dymo_{rouleau}_format") or "",
-        "largeur_mm": nombre(f"dymo_{rouleau}_largeur_mm", 57),
+        "largeur_mm": nombre(f"dymo_{rouleau}_largeur_mm", 57) if par_rangee == 1 else max(5.0, mesure(f"dymo_{rouleau}_largeur_mm", 13)),
         "hauteur_mm": nombre(f"dymo_{rouleau}_hauteur_mm", 32),
         "code": params.get(f"dymo_{rouleau}_code") if params.get(f"dymo_{rouleau}_code") in CODES else "qr",
         "nom": params.get("impression_nom", "1") == "1",
+        "par_rangee": par_rangee,
+        "espace_mm": max(0.0, mesure(f"dymo_{rouleau}_espace_mm")),
+        "decalage_x_mm": mesure(f"dymo_{rouleau}_decalage_x_mm"),
+        "decalage_y_mm": mesure(f"dymo_{rouleau}_decalage_y_mm"),
+        "disposition": disposition if disposition in DISPOSITIONS else "auto",
     }
+
+
+def rangee(reglages: dict):
+    """Géométrie de la rangée (étiquettes 2 par 2) d'après les réglages d'un rouleau."""
+    from .etiquettes import Rangee
+    return Rangee(par_rangee=reglages["par_rangee"], largeur_mm=reglages["largeur_mm"], hauteur_mm=reglages["hauteur_mm"],
+                  espace_mm=reglages["espace_mm"], decalage_x_mm=reglages["decalage_x_mm"],
+                  decalage_y_mm=reglages["decalage_y_mm"], disposition=reglages["disposition"])
+
+
+def pages_en_rangees(etiqs: list, par_rangee: int) -> list[list]:
+    """Remplit les rangées dans l'ordre de la file : [a, b], [c, d]… ; s'il en reste une seule,
+    la place d'à côté reste vide (None) — jamais un identifiant inventé ou recopié."""
+    pages = []
+    for debut in range(0, len(etiqs), par_rangee):
+        page = list(etiqs[debut:debut + par_rangee])
+        pages.append(page + [None] * (par_rangee - len(page)))
+    return pages
 
 
 # --------------------------------------------------------------------------
@@ -149,7 +189,7 @@ def mettre_en_file(conn, codes: list[str], origine: str = "auto", operateur=None
         if origine == "auto" and conn.execute(
                 "SELECT 1 FROM impressions WHERE code = ? AND statut IN ('envoyee', 'imprimee')", (code,)).fetchone():
             continue
-        r = rouleau if rouleau in ROULEAUX else rouleau_pour(params, code)
+        r = "gauche" if gauche_seul(params) else (rouleau if rouleau in ROULEAUX else rouleau_pour(params, code))
         curseur = conn.execute(
             "INSERT OR IGNORE INTO impressions (code, rouleau, statut, origine, operateur, cree_le)"
             " VALUES (?, ?, 'en_attente', ?, ?, ?)", (code, r, origine, operateur, _maintenant()))
@@ -164,9 +204,31 @@ def reimprimer(conn, code: str, operateur=None) -> int:
 
 
 def imprimer_test(conn, rouleau: str, operateur=None) -> int:
+    from .services import parametres
     if rouleau not in ROULEAUX:
         raise ErreurImpression("Rouleau inconnu.")
+    params = parametres(conn)
+    if rouleau == "droit" and gauche_seul(params):
+        raise ErreurImpression("Le rouleau droit n'est pas utilisé (réglage « rouleau gauche uniquement »).")
+    if reglages_rouleau(params, rouleau)["par_rangee"] == 2:
+        return imprimer_test_paire(conn, operateur)
     return mettre_en_file(conn, [f"TEST-{rouleau.upper()}"], origine="test", operateur=operateur, rouleau=rouleau)
+
+
+def codes_test_paire(conn) -> list[str]:
+    """Deux identifiants différents pour le test de la rangée : les deux dernières pièces créées
+    (en les scannant, le Zebra doit ouvrir chacune sa propre fiche), sinon TEST-A et TEST-B."""
+    from .etiquettes import CODES_TEST_PAIRE
+    pieces = [r[0] for r in conn.execute("SELECT code FROM pieces WHERE statut != 'rebut' ORDER BY id DESC LIMIT 2")]
+    return list(reversed(pieces)) if len(pieces) == 2 else list(CODES_TEST_PAIRE)
+
+
+def imprimer_test_paire(conn, operateur=None) -> int:
+    """Une rangée de test sur le rouleau gauche : deux QR différents, un par étiquette."""
+    codes = codes_test_paire(conn)
+    for code in codes:  # un test redemandé repart même si ces étiquettes attendent déjà
+        conn.execute("DELETE FROM impressions WHERE code = ? AND statut = 'en_attente'", (code,))
+    return mettre_en_file(conn, codes, origine="test", operateur=operateur, rouleau="gauche")
 
 
 def relancer(conn, impression_id: int) -> None:
@@ -274,12 +336,26 @@ def _etiquettes(conn, lignes):
     return resultat
 
 
-def _envoyer_dymo(conn, params, nom, rouleau, lot):
-    from . import dymo, etiquettes
+def pages_dymo(params, rouleau, etiqs: list) -> list:
+    """Pages envoyées au pilote : une étiquette par page, ou une rangée de deux par page (11353)."""
+    from . import etiquettes
     reglages = reglages_rouleau(params, rouleau)
-    pages = [lambda L, H, dpi, e=e: etiquettes.image(e, L, H, dpi, reglages["code"], reglages["nom"]) for _, e in lot]
+    if reglages["par_rangee"] == 2:
+        r = rangee(reglages)
+        # Le nom de la pièce est toujours imprimé : sur 7 étiquettes d'un même Mac, on sait laquelle va où.
+        return [lambda L, H, dpi, page=page: etiquettes.image_rangee(page, r, L, H, dpi, True)
+                for page in pages_en_rangees(etiqs, 2)]
+    return [lambda L, H, dpi, e=e: etiquettes.image(e, L, H, dpi, reglages["code"], reglages["nom"]) for e in etiqs]
+
+
+def _envoyer_dymo(conn, params, nom, rouleau, lot):
+    from . import dymo
+    reglages = reglages_rouleau(params, rouleau)
+    pages = pages_dymo(params, rouleau, [e for _, e in lot])
     titre = f"Stock Mac — {lot[0][1].code}" + (f" (+{len(lot) - 1})" if len(lot) > 1 else "")
-    return dymo.imprimer(nom, pages, rouleau=rouleau, format_papier=reglages["format"] or None, titre=titre)
+    format_auto = FORMAT_11353 if reglages["par_rangee"] == 2 else None
+    return dymo.imprimer(nom, pages, rouleau=rouleau, format_papier=reglages["format"] or None, titre=titre,
+                         strict=gauche_seul(params), format_auto=format_auto)
 
 
 def _envoyer_zebra(conn, params, lot):
@@ -312,7 +388,9 @@ def traiter_file(conn) -> dict:
         return bilan
     par_rouleau: dict[str, list] = {}
     for ligne in attente:
-        par_rouleau.setdefault(ligne["rouleau"] or rouleau_pour(params, ligne["code"]), []).append(ligne)
+        # Rouleau gauche uniquement : même une étiquette mise en file pour le droit (avant ce réglage) part à gauche
+        r = "gauche" if gauche_seul(params) else (ligne["rouleau"] or rouleau_pour(params, ligne["code"]))
+        par_rouleau.setdefault(r, []).append(ligne)
     for rouleau, lignes in par_rouleau.items():
         for debut in range(0, len(lignes), LOT_MAX):
             lot = _etiquettes(conn, lignes[debut:debut + LOT_MAX])
@@ -378,7 +456,9 @@ def _suivre_travaux(conn, params) -> None:
         if suivi["etat"] == "imprime":
             conn.execute(f"UPDATE impressions SET statut = 'imprimee' WHERE id IN ({','.join('?' * len(ids))})", ids)
         elif suivi["etat"] == "bloque":
-            sorties = min(len(ids), suivi.get("pages") or 0)
+            # Une page = une rangée : en 2 par 2, chaque page sortie compte pour deux étiquettes
+            par_page = reglages_rouleau(params, lignes[0]["rouleau"] or "gauche")["par_rangee"]
+            sorties = min(len(ids), (suivi.get("pages") or 0) * par_page)
             try:
                 dymo.supprimer_travail(nom, travail)
             except Exception:  # noqa: BLE001
@@ -452,7 +532,10 @@ def controle_file(nom_imprimante: str) -> dict:
     dossier = Path(tempfile.mkdtemp(prefix="stockmac-file-"))
     conn = db.connecter(create_app(dossier).config["CHEMIN_DB"])
     try:
-        enregistrer_parametres(conn, {"imprimante_mode": "dymo", "dymo_imprimante": nom_imprimante})
+        # L'imprimante de contrôle (PDF) n'a pas de rouleau gauche : réglage « deux rouleaux » (choix non strict),
+        # rangée de deux (11353) à gauche, une étiquette par page à droite — les deux chemins du pilote.
+        enregistrer_parametres(conn, {"imprimante_mode": "dymo", "dymo_imprimante": nom_imprimante,
+                                      "dymo_rouleaux": "deux", "dymo_gauche_par_rangee": "2", "dymo_droit_par_rangee": "1"})
         imprimer_test(conn, "gauche")
         imprimer_test(conn, "droit")
         conn.commit()

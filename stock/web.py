@@ -8,10 +8,13 @@ celles d'eBay dans web_ebay (même blueprint).
 from __future__ import annotations
 
 import io
+import itertools
 import re
 import sqlite3
 import tempfile
+import threading
 import zipfile
+from collections import deque
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlparse
@@ -228,6 +231,7 @@ def _contexte():
         "STATUTS_ANNONCE": ebay_annonces.STATUTS_ANNONCE,
         "STATUTS_IMPRESSION": impression.STATUTS,
         "GRADES": produits.GRADES,
+        "DISPOSITIONS": impression.DISPOSITIONS,
         "ORIGINES": produits.ORIGINES,
         "version": current_app.config["VERSION"],
         "nav": stats,
@@ -411,6 +415,19 @@ def etiquette_image(code):
     return Response(contenu, mimetype="image/png", headers={"Cache-Control": "no-store"})
 
 
+@bp.route("/etiquettes/rangee.png")
+def etiquette_rangee_image():
+    """Aperçu exact d'une rangée DYMO 11353 (deux étiquettes côte à côte, bords en gris)."""
+    params = services.parametres(conn())
+    r = impression.reglages_rouleau(params, "gauche")
+    codes = [x for x in request.args.get("codes", "").split(",") if x][:2] or impression.codes_test_paire(conn())
+    etiqs = [etiquettes.etiquette_pour(conn(), x) for x in codes]
+    if any(e is None for e in etiqs):
+        abort(404)
+    contenu = etiquettes.png_rangee(impression.pages_en_rangees(etiqs, 2)[0], impression.rangee(r | {"par_rangee": 2}))
+    return Response(contenu, mimetype="image/png", headers={"Cache-Control": "no-store"})
+
+
 @bp.route("/etiquettes/zpl")
 def etiquettes_zpl():
     params = services.parametres(conn())
@@ -470,7 +487,11 @@ CLES_IMPRESSION = [
     "dymo_imprimante", "dymo_rouleau_pieces",
     "dymo_gauche_format", "dymo_gauche_largeur_mm", "dymo_gauche_hauteur_mm", "dymo_gauche_code",
     "dymo_droit_format", "dymo_droit_largeur_mm", "dymo_droit_hauteur_mm", "dymo_droit_code",
+    "dymo_rouleaux", "dymo_gauche_par_rangee", "dymo_gauche_espace_mm", "dymo_gauche_decalage_x_mm",
+    "dymo_gauche_decalage_y_mm", "dymo_gauche_disposition",
 ]
+REGLAGES_11353 = {"dymo_rouleaux": "gauche", "dymo_gauche_par_rangee": "2", "dymo_gauche_largeur_mm": "13",
+                  "dymo_gauche_hauteur_mm": "25", "dymo_gauche_espace_mm": "0", "dymo_gauche_disposition": "auto"}
 CASES_IMPRESSION = ["impression_auto", "impression_integrees", "impression_nom"]
 
 
@@ -479,6 +500,8 @@ def _enregistrer_reglages_impression(message=None):
     valeurs.update({k: "1" if request.form.get(k) == "1" else "0" for k in CASES_IMPRESSION})
     if valeurs.get("dymo_rouleau_pieces") in impression.ROULEAUX:
         valeurs["dymo_rouleau_autres"] = "droit" if valeurs["dymo_rouleau_pieces"] == "gauche" else "gauche"
+    if request.form.get("modele_etiquette") == "11353":  # bouton « DYMO 11353 » : réglages exacts du rouleau
+        valeurs.update(REGLAGES_11353)
     return ecrire(lambda c: services.enregistrer_parametres(c, valeurs), message)
 
 
@@ -581,7 +604,52 @@ def sauvegarde():
 
 @bp.route("/scan")
 def scan():
-    return render_template("scan.html", emplacements=services.emplacements_connus(conn()))
+    agent = (request.headers.get("User-Agent") or "").lower()
+    telephone = any(m in agent for m in ("android", "iphone", "mobile"))
+    return render_template("scan.html", emplacements=services.emplacements_connus(conn()), sur_pc=not telephone)
+
+
+# Derniers codes scannés par le téléphone Zebra : la page « Recherche produit » du PC les affiche aussitôt.
+_DERNIERS_SCANS: deque = deque(maxlen=30)
+_VERROU_SCANS = threading.Lock()
+_NUMERO_SCAN = itertools.count(1)
+
+
+def noter_scan(code: str, trouve: bool) -> None:
+    with _VERROU_SCANS:
+        _DERNIERS_SCANS.append({"id": next(_NUMERO_SCAN), "code": code, "trouve": trouve,
+                                "heure": datetime.now().strftime("%H:%M:%S")})
+
+
+def _page_carte(code: str) -> str:
+    """Fiche d'un code scanné (ou tapé) pour la page Recherche produit du PC."""
+    trouve = services.resoudre(conn(), code) if code else None
+    return render_template("_carte_recherche.html", carte=_carte(trouve) if trouve else None, saisie=code)
+
+
+@bp.route("/recherche-produit")
+def recherche_produit():
+    """Je scanne avec le Zebra (ou la douchette, ou je tape le code) : la pièce s'affiche ici."""
+    code = request.args.get("code", "").strip()
+    with _VERROU_SCANS:
+        dernier = _DERNIERS_SCANS[-1]["id"] if _DERNIERS_SCANS else 0
+        recents = list(reversed(_DERNIERS_SCANS))[:8]
+    return render_template("recherche_produit.html", saisie=code, carte_html=_page_carte(code) if code else "",
+                           dernier=dernier, recents=recents)
+
+
+@bp.route("/api/recherche-produit")
+def api_recherche_produit():
+    """Interrogée chaque seconde par la page Recherche produit : nouveau scan du Zebra ?"""
+    apres = request.args.get("apres", "0")
+    apres = int(apres) if apres.isdigit() else 0
+    with _VERROU_SCANS:
+        nouveaux = [x for x in _DERNIERS_SCANS if x["id"] > apres]
+    if not nouveaux:
+        return jsonify({"nouveau": False, "dernier": apres})
+    x = nouveaux[-1]
+    return jsonify({"nouveau": True, "dernier": x["id"], "code": x["code"], "heure": x["heure"],
+                    "html": _page_carte(x["code"])})
 
 
 def _diagnostic_piece(c, p) -> list[dict]:
@@ -694,6 +762,7 @@ def api_scan():
     if not saisie:
         return _api_erreur("Code vide.")
     trouve = services.resoudre(conn(), saisie)
+    noter_scan(trouve["code"] if trouve else saisie, bool(trouve))
     if not trouve:
         return _api_erreur(f"Code inconnu : {saisie}", 404)
     carte = _carte(trouve)

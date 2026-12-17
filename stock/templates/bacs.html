@@ -3,7 +3,7 @@
 {% block titre %}Stock et rangement{% endblock %}
 {% block contenu %}
 {% call tete("Stock et rangement", "Bacs étiquetés par zone et emplacement. Ranger se fait au Zebra : scanner le bac, puis les pièces.") %}
-  <a class="bouton secondaire" href="{{ url_for('stock.scan') }}">{{ icone('scan') }}Page Zebra</a>
+  <a class="bouton secondaire" href="{{ url_for('stock.recherche_produit') }}">{{ icone('recherche') }}Recherche produit</a>
 {% endcall %}
 
 <div class="grille g-principal">

@@ -10,18 +10,23 @@ from stock import dymo, impression, services
 
 
 class FauxPilote:
-    def __init__(self):
+    """file : travail -> état renvoyé par suivre() ; sortie_auto : les travaux quittent la file au premier suivi."""
+
+    def __init__(self, taille=(400, 220)):
+        self.taille = taille
         self.pret = True
         self.envois = []
-        self.file = {}          # travail -> état renvoyé par suivre()
+        self.file = {}
         self.supprimes = []
-        self.sortie_auto = False  # les travaux quittent la file Windows au premier suivi
+        self.sortie_auto = False
 
-    def imprimer(self, nom, pages, rouleau=None, format_papier=None, titre="", fichier_sortie=None):
-        images = [dessiner(400, 220, 300) for dessiner in pages]  # le dessin réel des étiquettes
-        assert all(img.size == (400, 220) for img in images)
+    def imprimer(self, nom, pages, rouleau=None, format_papier=None, titre="", fichier_sortie=None, strict=False,
+                 format_auto=None):
+        images = [dessiner(*self.taille, 300) for dessiner in pages]  # le dessin réel des étiquettes
+        assert all(img.size == self.taille for img in images)
         travail = 100 + len(self.envois)
-        self.envois.append({"nom": nom, "rouleau": rouleau, "pages": len(pages), "travail": travail})
+        self.envois.append({"nom": nom, "rouleau": rouleau, "pages": len(pages), "travail": travail, "images": images,
+                            "strict": strict, "format_auto": format_auto})
         self.file[travail] = {"etat": "en_cours", "pages": 0}
         return {"travail": travail, "rouleau": rouleau, "format": format_papier, "methode": "faux"}
 
@@ -49,11 +54,19 @@ def pilote(monkeypatch, conn):
     return faux
 
 
+@pytest.fixture
+def deux_rouleaux(conn):
+    """Réglage « deux rouleaux », une étiquette par page (fonctionnement de la version 1.0, toujours possible)."""
+    services.enregistrer_parametres(conn, {"dymo_rouleaux": "deux", "dymo_gauche_par_rangee": "1",
+                                           "dymo_gauche_largeur_mm": "57", "dymo_gauche_hauteur_mm": "32"})
+    conn.commit()
+
+
 def statuts(conn):
     return [r["statut"] for r in conn.execute("SELECT statut FROM impressions ORDER BY id")]
 
 
-def test_envoi_puis_suivi_du_travail_windows(conn, pilote):
+def test_envoi_puis_suivi_du_travail_windows(conn, pilote, deux_rouleaux):
     impression.imprimer_test(conn, "gauche")
     impression.imprimer_test(conn, "droit")
     bilan = impression.traiter_file(conn)
@@ -68,7 +81,7 @@ def test_envoi_puis_suivi_du_travail_windows(conn, pilote):
     assert len(pilote.envois) == 2                    # jamais renvoyées
 
 
-def test_dymo_debranchee_pendant_l_impression(conn, pilote, monkeypatch):
+def test_dymo_debranchee_pendant_l_impression(conn, pilote, deux_rouleaux, monkeypatch):
     monkeypatch.setattr(impression, "LOT_MAX", 3)
     for code in ("TEST-GAUCHE",):
         impression.imprimer_test(conn, "gauche")
@@ -101,5 +114,7 @@ def test_controle_de_fabrication_de_l_exe(pilote, tmp_path, monkeypatch):
     pilote.sortie_auto = True
     resultat = impression.controle_file("DYMO LabelWriter 450 Twin Turbo")
     assert resultat["ok"], resultat
-    assert [x["statut"] for x in resultat["lignes"]] == ["imprimee", "imprimee"]
-    assert {x["rouleau"] for x in resultat["lignes"]} == {"gauche", "droit"}
+    assert [x["statut"] for x in resultat["lignes"]] == ["imprimee"] * 3
+    assert [(x["code"], x["rouleau"]) for x in resultat["lignes"]] == [
+        ("TEST-A", "gauche"), ("TEST-B", "gauche"), ("TEST-DROIT", "droit")]
+    assert [e["pages"] for e in pilote.envois] == [1, 1]   # la paire tient sur une seule rangée

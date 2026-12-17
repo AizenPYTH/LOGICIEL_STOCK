@@ -11,7 +11,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-VERSION = 6
+VERSION = 7
 
 # Nomenclature des pièces MacBook : code, nom, parent (ensemble qui la contient),
 # rôle, attributs qui distinguent deux pièces commercialement différentes,
@@ -108,6 +108,10 @@ def appliquer(conn: sqlite3.Connection) -> int:
     if version < 6:
         _v6(conn)
         conn.execute("PRAGMA user_version = 6")
+        conn.commit()
+    if version < 7:
+        _v7(conn)
+        conn.execute("PRAGMA user_version = 7")
         conn.commit()
     from . import apple
     apple.charger_reference(conn)  # base Apple : ajoute les nouveautés sans toucher aux modifications
@@ -487,3 +491,23 @@ def _v6(conn: sqlite3.Connection) -> None:
     except Exception:
         conn.execute("ROLLBACK")
         raise
+
+
+# --------------------------------------------------------------------------
+# Version 7 : étiquettes DYMO 11353 (13 × 25 mm, deux par rangée) sur le rouleau gauche uniquement.
+# --------------------------------------------------------------------------
+
+def _v7(conn: sqlite3.Connection) -> None:
+    """Les dimensions du rouleau gauche ne changent que si elles étaient encore celles d'origine (57 × 32) :
+    un réglage fait à la main est gardé. Le rouleau droit garde ses réglages (utilisable en « deux rouleaux »)."""
+    for cle, valeur in {
+        "dymo_rouleaux": "gauche", "dymo_gauche_par_rangee": "2", "dymo_gauche_espace_mm": "0",
+        "dymo_gauche_decalage_x_mm": "0", "dymo_gauche_decalage_y_mm": "0", "dymo_gauche_disposition": "auto",
+        "dymo_droit_par_rangee": "1",
+    }.items():
+        conn.execute("INSERT OR IGNORE INTO parametres (cle, valeur) VALUES (?, ?)", (cle, valeur))
+    origine = {r[0]: r[1] for r in conn.execute(
+        "SELECT cle, valeur FROM parametres WHERE cle IN ('dymo_gauche_largeur_mm', 'dymo_gauche_hauteur_mm')")}
+    if origine.get("dymo_gauche_largeur_mm", "57") == "57" and origine.get("dymo_gauche_hauteur_mm", "32") == "32":
+        for cle, valeur in (("dymo_gauche_largeur_mm", "13"), ("dymo_gauche_hauteur_mm", "25")):
+            conn.execute("INSERT OR REPLACE INTO parametres (cle, valeur) VALUES (?, ?)", (cle, valeur))

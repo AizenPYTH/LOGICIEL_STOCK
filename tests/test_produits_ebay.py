@@ -161,7 +161,8 @@ def envois(monkeypatch):
 def test_file_sans_doublon_et_rouleaux(conn, envois):
     pr, codes = ecrans_identiques(conn, 2)
     # Paramètres : étiquettes des pièces sur le rouleau droit, le reste (Mac, bacs, palettes) sur le gauche.
-    services.enregistrer_parametres(conn, {"dymo_rouleau_pieces": "droit", "dymo_rouleau_autres": "gauche"})
+    services.enregistrer_parametres(conn, {"dymo_rouleaux": "deux", "dymo_gauche_par_rangee": "1",
+                                           "dymo_rouleau_pieces": "droit", "dymo_rouleau_autres": "gauche"})
     assert impression.mettre_en_file(conn, codes) == 2
     assert impression.mettre_en_file(conn, codes) == 0  # double validation : pas de doublon
     assert impression.mettre_en_file(conn, ["MAC-001"]) == 1
@@ -218,6 +219,9 @@ def test_choix_du_rouleau_par_le_pilote():
     assert dymo._choisir_bac(noms, codes, "droit") == 16
     assert dymo._choisir_bac(["Rouleau gauche", "Rouleau droit"], [1, 2], "droit") == 2
     assert dymo._choisir_bac(noms, codes, None) is None
-    params = {"dymo_rouleau_pieces": "gauche"}
+    # Par défaut : rouleau gauche uniquement, pour tout
+    assert impression.rouleau_pour({"dymo_rouleau_pieces": "droit"}, "P-000245") == "gauche"
+    assert impression.rouleau_pour({}, "BAC-ECR-01") == "gauche"
+    params = {"dymo_rouleaux": "deux", "dymo_rouleau_pieces": "gauche"}
     assert impression.rouleau_pour(params, "P-000245") == "gauche"
     assert impression.rouleau_pour(params, "BAC-ECR-01") == "droit"

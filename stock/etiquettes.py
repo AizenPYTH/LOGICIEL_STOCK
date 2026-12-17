@@ -150,7 +150,14 @@ def _etiquette_pour(conn, code: str) -> Etiquette | None:
     return None
 
 
+CODES_TEST_PAIRE = ("TEST-A", "TEST-B")
+
+
 def etiquette_test(code: str = "TEST") -> Etiquette:
+    if code in CODES_TEST_PAIRE:
+        # Test de la rangée de deux : deux QR différents, chacun avec son propre identifiant.
+        zone = "gauche" if code == "TEST-A" else "droite"
+        return Etiquette(code, f"Test {zone}", [f"Étiquette {zone} de la rangée"])
     rouleau = {"TEST-GAUCHE": "Rouleau gauche", "TEST-DROIT": "Rouleau droit"}.get(code, "Étiquette de test")
     return Etiquette("P-000245", "Écran complet", ["MacBook Air 13\" A1466", "Argent · Grade A", f"TEST — {rouleau}"])
 
@@ -488,6 +495,192 @@ def image(e: Etiquette, largeur_px: int, hauteur_px: int, dpi: int = 300, mode: 
 def png(e: Etiquette, largeur_mm: float, hauteur_mm: float, mode: str, avec_nom: bool = True, dpi: int = 300) -> bytes:
     """Aperçu : exactement l'image envoyée à l'imprimante."""
     img = image(e, round(largeur_mm / 25.4 * dpi), round(hauteur_mm / 25.4 * dpi), dpi, mode, avec_nom)
+    sortie = io.BytesIO()
+    img.save(sortie, format="PNG", dpi=(dpi, dpi))
+    return sortie.getvalue()
+
+
+# --------------------------------------------------------------------------
+# Petites étiquettes en rangée (DYMO 11353 : 13 × 25 mm, deux côte à côte)
+# --------------------------------------------------------------------------
+
+@dataclass
+class Rangee:
+    """Géométrie physique d'une rangée d'étiquettes sur le rouleau (en mm).
+
+    disposition : « auto » (d'après la page du pilote), « horizontale » (zones côte à côte
+    sur la largeur de la page) ou « verticale » (l'une au-dessus de l'autre sur la page).
+    """
+    par_rangee: int = 2
+    largeur_mm: float = 13.0      # une étiquette, sur la largeur du rouleau
+    hauteur_mm: float = 25.0      # une étiquette, dans le sens du défilement
+    espace_mm: float = 0.0        # entre les deux étiquettes d'une rangée
+    decalage_x_mm: float = 0.0
+    decalage_y_mm: float = 0.0
+    disposition: str = "auto"
+
+    @property
+    def largeur_totale_mm(self) -> float:
+        return self.par_rangee * self.largeur_mm + (self.par_rangee - 1) * self.espace_mm
+
+
+def zones_rangee(r: Rangee, largeur_px: int, hauteur_px: int, dpi: int) -> list[tuple[int, int, int, int]]:
+    """Rectangles (x, y, largeur, hauteur) en pixels de chaque étiquette dans la page du pilote.
+
+    Dimensions physiques exactes (jamais étirées) ; la rangée est centrée dans la page, puis décalée
+    du réglage d'étalonnage. Les zones ne se chevauchent jamais.
+    """
+    mm = dpi / 25.4
+    page_l, page_h = largeur_px / mm, hauteur_px / mm
+    sens = r.disposition
+    if sens not in ("horizontale", "verticale"):
+        ecart_h = abs(page_l - r.largeur_totale_mm) + abs(page_h - r.hauteur_mm)
+        ecart_v = abs(page_h - r.largeur_totale_mm) + abs(page_l - r.hauteur_mm)
+        sens = "horizontale" if ecart_h <= ecart_v else "verticale"
+    # Bords calculés en millimètres puis arrondis chacun au pixel : la somme des zones ne dépasse jamais la page
+    long_page = page_l if sens == "horizontale" else page_h
+    trav_page = page_h if sens == "horizontale" else page_l
+    debut_mm = (long_page - r.largeur_totale_mm) / 2 + (r.decalage_x_mm if sens == "horizontale" else r.decalage_y_mm)
+    haut_mm = (trav_page - r.hauteur_mm) / 2 + (r.decalage_y_mm if sens == "horizontale" else r.decalage_x_mm)
+    limite_long = largeur_px if sens == "horizontale" else hauteur_px
+    limite_trav = hauteur_px if sens == "horizontale" else largeur_px
+    a0, a1 = max(0, round(haut_mm * mm)), min(limite_trav, round((haut_mm + r.hauteur_mm) * mm))
+    zones = []
+    for i in range(r.par_rangee):
+        g = debut_mm + i * (r.largeur_mm + r.espace_mm)
+        b0, b1 = max(0, round(g * mm)), min(limite_long, round((g + r.largeur_mm) * mm))
+        if sens == "horizontale":
+            zones.append((b0, a0, max(0, b1 - b0), max(0, a1 - a0)))
+        else:  # étiquette couchée dans la page : largeur et hauteur échangées
+            zones.append((a0, b0, max(0, a1 - a0), max(0, b1 - b0)))
+    return zones
+
+
+def _lignes_courtes(e: Etiquette, avec_nom: bool) -> list[str]:
+    """Texte d'une petite étiquette : le nom, puis « A1466 · Grade A » et le Mac d'origine (ce qui tient)."""
+    import re
+    if not avec_nom:
+        return [MARQUE_DEMO] if e.titre.startswith(MARQUE_DEMO) else []
+    texte = " ".join(e.lignes)
+    reference = re.search(r"\bA\d{4}\b", texte)
+    grade = re.search(r"\bGrade [ABC]\b|\bHS\b", texte)
+    mac = re.search(r"\bMAC-\d+\b", texte)
+    note = grade.group(0).replace("Grade ", "Gr.") if grade else None
+    resume = " ".join(x for x in (reference.group(0) if reference else None, note) if x)
+    lignes = [e.titre] + ([resume] if resume else []) + ([mac.group(0)] if mac else [])
+    return lignes if len(lignes) > 1 else [e.titre] + list(e.lignes)
+
+
+def _couper_lignes(d, texte: str, police, largeur: int, maxi: int) -> list[str]:
+    """Coupe un texte en au plus « maxi » lignes qui tiennent dans la largeur (mots entiers si possible)."""
+    mots, lignes, courante = texte.split(), [], ""
+    for mot in mots:
+        essai = f"{courante} {mot}".strip()
+        if d.textlength(essai, font=police) <= largeur:
+            courante = essai
+            continue
+        if courante:
+            lignes.append(courante)
+        courante = mot
+        if len(lignes) == maxi:
+            break
+    if courante and len(lignes) < maxi:
+        lignes.append(courante)
+    if len(lignes) == maxi and " ".join(lignes) != " ".join(mots):
+        lignes[-1] = _couper_px(d, lignes[-1] + " …", police, largeur)
+    return [_couper_px(d, x, police, largeur) for x in lignes]
+
+
+def image_petite(e: Etiquette, largeur_px: int, hauteur_px: int, dpi: int = 300, avec_nom: bool = True):
+    """Petite étiquette (13 × 25 mm) : grand QR, identifiant en clair, nom de la pièce.
+
+    Debout (plus haute que large) : QR en haut sur toute la largeur, identifiant dessous, puis le nom.
+    Couchée : QR à gauche, identifiant et nom à droite. Rien ne dépasse de la zone.
+    """
+    from PIL import Image, ImageDraw
+
+    img = Image.new("1", (largeur_px, hauteur_px), 1)
+    d = ImageDraw.Draw(img)
+    mm = dpi / 25.4
+    m = max(3, round(0.7 * mm))                 # marge intérieure (zone de silence du QR comprise)
+    gros = "JetBrainsMono-ExtraBold.ttf"
+    lignes = _lignes_courtes(e, avec_nom)
+    if hauteur_px >= largeur_px:
+        cote = min(largeur_px - 2 * m, int(hauteur_px * 0.58))
+        reel = _dessiner_qr(d, e.code, (largeur_px - cote) // 2, m, cote)
+        y = m + (cote + reel) // 2 + max(2, round(0.4 * mm))
+        larg = largeur_px - 2 * m
+        h_id = round(2.6 * mm)
+        police = _ajuster(d, e.code, gros, h_id, larg, mini=6)
+        d.text((largeur_px // 2, y), e.code, font=police, fill=0, anchor="ma")
+        y += round(police.size * 1.15)
+        bas = hauteur_px - m
+        for i, texte in enumerate(lignes):
+            taille = round((1.9 if i == 0 else 1.6) * mm)
+            if y + taille > bas:
+                break
+            police = _police("DejaVuSans-Bold.ttf" if i == 0 else "DejaVuSans.ttf", taille)
+            place = max(1, (bas - y) // round(taille * 1.15))
+            for morceau in _couper_lignes(d, texte, police, larg, min(2 if i == 0 else 1, place)):
+                if y + taille > bas:
+                    break
+                d.text((largeur_px // 2, y), morceau, font=police, fill=0, anchor="ma")
+                y += round(taille * 1.15)
+        return img
+    cote = hauteur_px - 2 * m
+    reel = _dessiner_qr(d, e.code, m, m, cote)
+    x = m + reel + max(2, round(0.8 * mm))
+    larg = largeur_px - x - m
+    if larg < round(3 * mm):
+        return img
+    y = m
+    police = _ajuster(d, e.code, gros, round(2.4 * mm), larg, mini=6)
+    d.text((x, y), e.code, font=police, fill=0)
+    y += round(police.size * 1.2)
+    for i, texte in enumerate(lignes):
+        taille = round((1.7 if i == 0 else 1.5) * mm)
+        if y + taille > hauteur_px - m:
+            break
+        police = _police("DejaVuSans-Bold.ttf" if i == 0 else "DejaVuSans.ttf", taille)
+        d.text((x, y), _couper_px(d, texte, police, larg), font=police, fill=0)
+        y += round(taille * 1.15)
+    return img
+
+
+def image_rangee(etiqs: list, r: Rangee, largeur_px: int, hauteur_px: int, dpi: int = 300,
+                 avec_nom: bool = True, contours: bool = False):
+    """Une page du pilote = une rangée : chaque étiquette dans sa zone, une zone vide reste blanche.
+
+    etiqs : au plus r.par_rangee étiquettes, dans l'ordre gauche → droite ; None = zone laissée vide
+    (dernière rangée d'un nombre impair : aucun identifiant n'est inventé ni recopié).
+    contours : traits des bords des zones (aperçu à l'écran seulement, jamais imprimés).
+    """
+    from PIL import Image, ImageDraw
+
+    if len(etiqs) > r.par_rangee:
+        raise ValueError("Plus d'étiquettes que de places dans la rangée.")
+    codes = [e.code for e in etiqs if e is not None]
+    if len(codes) != len(set(codes)):
+        raise ValueError("Le même identifiant ne doit jamais être imprimé deux fois sur une rangée.")
+    page = Image.new("1", (largeur_px, hauteur_px), 1)
+    for e, (x, y, zl, zh) in zip(etiqs, zones_rangee(r, largeur_px, hauteur_px, dpi)):
+        if e is None:
+            continue
+        petite = image_petite(e, zl, zh, dpi, avec_nom)
+        page.paste(petite, (x, y))
+    if contours:
+        page = page.convert("L")
+        d = ImageDraw.Draw(page)
+        for x, y, zl, zh in zones_rangee(r, largeur_px, hauteur_px, dpi):
+            d.rectangle([x, y, x + zl - 1, y + zh - 1], outline=170)
+    return page
+
+
+def png_rangee(etiqs: list, r: Rangee, avec_nom: bool = True, dpi: int = 300) -> bytes:
+    """Aperçu d'une rangée à sa taille physique exacte (bords des zones en gris)."""
+    mm = dpi / 25.4
+    img = image_rangee(etiqs, r, round(r.largeur_totale_mm * mm), round(r.hauteur_mm * mm), dpi, avec_nom,
+                       contours=True)
     sortie = io.BytesIO()
     img.save(sortie, format="PNG", dpi=(dpi, dpi))
     return sortie.getvalue()

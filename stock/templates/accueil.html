@@ -3,7 +3,7 @@
 {% block titre %}Tableau de bord{% endblock %}
 {% block contenu %}
 {% call tete("Tableau de bord", "De la palette à l'annonce eBay : chaque pièce garde son origine.", surtitre=aujourdhui) %}
-  <a class="bouton secondaire" href="{{ url_for('stock.scan') }}">{{ icone('scan') }}Page Zebra</a>
+  <a class="bouton secondaire" href="{{ url_for('stock.recherche_produit') }}">{{ icone('recherche') }}Recherche produit</a>
   <a class="bouton primaire" href="{{ url_for('stock.reception') }}">{{ icone('camion') }}Réceptionner une palette</a>
 {% endcall %}
 

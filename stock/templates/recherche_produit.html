@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete with context %}
+{% block titre %}Recherche produit{% endblock %}
+{% block contenu %}
+{% call tete("Recherche produit", "Scannez avec le Zebra (ou la douchette, ou tapez le code) : la pièce s'affiche ici.") %}{% endcall %}
+
+<form class="carte recherche-produit" method="get" action="{{ url_for('stock.recherche_produit') }}" autocomplete="off">
+  <div class="carte-corps">
+    <label class="champ"><span>Code (P-000245, MAC-012, BAC-03, PR-…)</span>
+      <input type="text" name="code" value="{{ saisie }}" autofocus class="mono" placeholder="Scannez ou tapez le code puis Entrée" style="font-size:1.25rem"></label>
+    <p class="doux petit" id="zebra-attente" data-url="{{ url_for('stock.api_recherche_produit') }}" data-dernier="{{ dernier }}">
+      {{ icone('scan') }} Téléphone Zebra : ouvrez la page scanner sur le téléphone, puis scannez — la fiche apparaît ici toute seule.</p>
+  </div>
+</form>
+
+<div id="resultat-recherche">{{ carte_html|safe }}</div>
+
+{% if recents %}
+<section class="carte"><div class="carte-tete"><h2>{{ icone('historique') }}Derniers scans du Zebra</h2></div>
+  <div class="carte-corps"><p>{% for x in recents %}<a class="code" href="{{ url_for('stock.recherche_produit', code=x.code) }}">{{ x.code }}</a><span class="doux petit"> {{ x.heure }}{{ ' (inconnu)' if not x.trouve }}</span>{{ ' · ' if not loop.last }}{% endfor %}</p></div>
+</section>
+{% endif %}
+
+<script>
+(function () {
+  var etat = document.getElementById('zebra-attente');
+  var zone = document.getElementById('resultat-recherche');
+  var dernier = parseInt(etat.getAttribute('data-dernier'), 10) || 0;
+  function interroger() {
+    fetch(etat.getAttribute('data-url') + '?apres=' + dernier, { cache: 'no-store', credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d.nouveau) {
+          dernier = d.dernier;
+          zone.innerHTML = d.html;
+          etat.textContent = 'Scanné par le Zebra à ' + d.heure + ' : ' + d.code;
+          var champ = document.querySelector('.recherche-produit input[name=code]');
+          if (champ) { champ.value = d.code; }
+        }
+      })
+      .catch(function () {})
+      .finally(function () { setTimeout(interroger, 1000); });
+  }
+  setTimeout(interroger, 1000);
+})();
+</script>
+{% endblock %}

@@ -332,8 +332,35 @@ déplacé emmène toutes ses pièces. L'emplacement s'affiche à chaque scan.
    pilote de la 450 Twin Turbo.
 2. Branchez la DYMO en **USB** et allumez-la. Dans Windows → *Imprimantes et
    scanners*, elle apparaît sous le nom « DYMO LabelWriter 450 Twin Turbo ».
-3. Chargez vos rouleaux, par exemple les étiquettes de pièces à gauche et les
-   étiquettes de bacs / Mac / palettes à droite.
+3. Chargez le rouleau d'étiquettes **DYMO 11353 / S0722530** (13 × 25 mm, deux
+   étiquettes côte à côte) **à gauche**.
+
+### Étiquettes 11353 : deux par rangée, rouleau gauche uniquement
+
+- Le logiciel imprime **uniquement sur le rouleau gauche**. Il ne passe **jamais**
+  tout seul sur le rouleau droit, même s'il n'y a plus d'étiquettes à gauche. Si le
+  pilote ne trouve pas le rouleau gauche, rien n'est imprimé et la file attend
+  (message dans Paramètres → File d'impression). La source « automatique » du
+  pilote (qui change de rouleau) n'est jamais utilisée.
+- Une rangée = **deux étiquettes indépendantes** : chacune a **son propre QR code**,
+  donc sa propre pièce. Le même identifiant n'est jamais imprimé deux fois sur une rangée.
+- La file remplit les rangées **deux par deux**, dans l'ordre. Si le nombre est
+  impair, la dernière place reste **blanche** : aucun faux identifiant n'est inventé.
+- Sur chaque étiquette : un grand QR (≈ 11 mm, facile à lire au Zebra),
+  l'identifiant en clair (`P-000245`), puis le **nom de la pièce** (Ventilateur,
+  Trackpad…), la référence et le grade, et le Mac d'origine. Sur les 7 étiquettes
+  d'un Mac, vous savez donc laquelle va sur quelle pièce.
+- Réglages (Paramètres → Rouleaux) : bouton **« Régler pour DYMO 11353 »**,
+  dimensions, espace entre les deux étiquettes, **décalage en mm** pour
+  l'étalonnage. Le format « 11353 » du pilote est choisi tout seul s'il existe.
+- **Test** : « Enregistrer et imprimer un test » sort **une rangée avec deux QR
+  différents** (les deux dernières pièces créées, sinon TEST-A / TEST-B). Scannez
+  chacune avec le Zebra (Recherche produit) : chacune doit ouvrir **sa** fiche.
+
+> Ce format a été vérifié par des tests automatiques (dimensions au pixel près, chaque QR décodé
+> et relié à la bonne pièce, aucune impression sur le droit). **Il n'a pas encore été vérifié sur
+> la vraie DYMO 450 Twin Turbo avec un rouleau 11353** : faites le test ci-dessus et corrigez le
+> décalage si l'impression est décalée. Le réglage « Les deux rouleaux » de la version 1.0 reste disponible.
 
 Le logiciel n'utilise **pas** les SDK récents de DYMO (DYMO Connect SDK, Web
 Service), surtout faits pour les LabelWriter 550. Il imprime par **le pilote
@@ -397,6 +424,15 @@ Tout est rappelé dans **Paramètres → Téléphone Zebra** (QR code de l'adres
    `com.android.chrome` (activité `*`) ; décodeurs **QR Code** et **Code 128**
    activés ; **sortie clavier** activée avec **Envoyer la touche ENTRÉE** ;
    sortie Intent désactivée.
+
+### Recherche produit (sur le PC)
+
+Menu **Stock → Recherche produit** : scannez une étiquette avec le Zebra (page
+scanner ouverte sur le téléphone) et la fiche de la pièce **s'affiche aussitôt sur
+le PC** : nom, grade, bac, photos, annonce, Mac d'origine, avec « Ouvrir la fiche »
+et « Réimprimer l'étiquette ». La douchette USB et la saisie au clavier marchent
+aussi. La page scanner du téléphone ouverte par erreur sur le PC a un bouton
+**« Retour au logiciel »**.
 
 ### Les modes de la page Zebra
 
@@ -589,9 +625,10 @@ exact et la page.
   largeur, hauteur et « Format de papier du pilote » selon vos étiquettes. Rien ne sort →
   **File d'impression** : le message dit pourquoi.
 
-### 6. Test du rouleau droit
+### 6. Test du rouleau droit (seulement avec le réglage « Les deux rouleaux »)
 
-- **Faire** : même chose avec **Enregistrer et imprimer un test** sur le rouleau droit.
+- Par défaut, le rouleau droit n'est **jamais** utilisé : rien ne doit en sortir.
+- **Faire** (si vous choisissez « Les deux rouleaux ») : même chose avec **Enregistrer et imprimer un test** sur le rouleau droit.
 - **Attendu** : l'étiquette sort **du rouleau droit** (« TEST — Rouleau droit »).
 - **Si ça bloque** : mêmes réponses qu'à l'étape 5.
 
@@ -721,7 +758,7 @@ Trois niveaux, à ne pas confondre : des **tests automatiques**, des **simulatio
 faux eBay, fausse DYMO, faux Zebra) et des **tests sur votre vrai matériel**, que seul
 vous pouvez faire.
 
-**Tests automatiques** (refaits sur GitHub à chaque modification) — 223 tests :
+**Tests automatiques** (refaits sur GitHub à chaque modification) — 238 tests :
 
 - réception (texte, Excel, CSV, PDF, contrôles de couleur, doublons), diagnostic,
   démontage, ensembles, preuve d'origine, démontage en série avec écran de contrôle et

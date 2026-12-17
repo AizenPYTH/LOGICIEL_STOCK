@@ -1,0 +1,33 @@
+{% from "macros.html" import grade as grade_badge, vide with context %}
+{% if carte %}
+<section class="carte carte-recherche">
+  <div class="carte-tete">
+    <h2>{{ icone('piece' if carte.type == 'piece' else ('portable' if carte.type == 'mac' else ('bac' if carte.type == 'bac' else 'boite'))) }}{{ carte.nom or carte.titre }}</h2>
+    <div class="actions"><span class="code gros">{{ carte.code }}</span></div>
+  </div>
+  <div class="carte-corps">
+    {% if carte.avertissement %}<p class="aide">{{ carte.avertissement }}</p>{% endif %}
+    {% if carte.nom and carte.titre != carte.nom %}<p class="recherche-titre">{{ carte.titre }}</p>{% endif %}
+    <p class="recherche-statut">
+      {% if carte.statut_texte %}<span class="badge info">{{ carte.statut_texte }}</span>{% endif %}
+      {% if carte.grade %}{{ grade_badge(carte.grade) }}{% endif %}
+      {% if carte.original %}<span class="badge ok">Original Apple</span>{% endif %}
+      {% if carte.annonce %}<span class="badge">Annonce : {{ carte.annonce }}</span>{% endif %}
+      {% if carte.photos is not none and carte.type == 'piece' %}<span class="badge {{ 'ok' if carte.photos else 'attention' }}">{{ carte.photos }} photo(s)</span>{% endif %}
+    </p>
+    {% for l in carte.lignes %}<p class="recherche-ligne">{{ l }}</p>{% endfor %}
+    {% if carte.infos %}
+    <dl class="fiche">{% for k, v in carte.infos %}<dt>{{ k }}</dt><dd>{{ v }}</dd>{% endfor %}</dl>
+    {% endif %}
+  </div>
+  <div class="carte-pied">
+    <a class="bouton primaire" href="{{ carte.url }}">{{ icone('info') }}Ouvrir la fiche</a>
+    <form method="post" action="{{ url_for('stock.etiquettes_imprimer') }}" style="display:inline">
+      <input type="hidden" name="codes" value="{{ carte.code }}"><input type="hidden" name="reimpression" value="1">
+      <input type="hidden" name="retour" value="{{ url_for('stock.recherche_produit', code=carte.code) }}">
+      <button type="submit" class="secondaire">{{ icone('imprimante') }}Réimprimer l'étiquette</button></form>
+  </div>
+</section>
+{% elif saisie %}
+<section class="carte"><div class="carte-corps">{{ vide("Code inconnu : " ~ saisie, "Aucune pièce, aucun Mac, aucun bac ni produit ne porte ce code.", "recherche") }}</div></section>
+{% endif %}

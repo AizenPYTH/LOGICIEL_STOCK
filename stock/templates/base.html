@@ -35,6 +35,7 @@
       {{ lien('stock.diagnostic_liste', ('stock.diagnostic_liste', 'stock.mac_diagnostic'), 'Diagnostics', 'diagnostic', nav.a_diagnostiquer, True) }}
       {{ lien('stock.demontage_liste', ('stock.demontage_liste', 'stock.mac_demontage', 'stock.demontage_masse'), 'Démontage', 'cle', nav.a_demonter, True) }}
       <div class="rail-section">Stock</div>
+      {{ lien('stock.recherche_produit', ('stock.recherche_produit',), 'Recherche produit', 'recherche') }}
       {{ lien('stock.produits', ('stock.produits', 'stock.produit', 'stock.pieces', 'stock.piece', 'stock.phototheque', 'stock.photos_manquantes'), 'Produits récupérés', 'boite', nav.produits) }}
       {{ lien('stock.bacs', ('stock.bacs', 'stock.bac'), 'Stock et rangement', 'bac', nav.a_ranger, True) }}
       <div class="rail-section">Vente</div>
@@ -131,6 +132,7 @@
   ('Informations Apple à confirmer', url_for('stock.apple', etat='a_confirmer'), 'Action', 'verifier base', ''),
   ("File d'impression des étiquettes", url_for('stock.impressions'), 'Action', 'dymo etiquettes imprimer', ''),
   ('Sauvegardes', url_for('stock.parametres_sauvegardes'), 'Action', 'sauvegarder restaurer', ''),
+  ('Recherche produit (scan Zebra)', url_for('stock.recherche_produit'), 'Action', 'scanner zebra chercher piece', ''),
   ('Téléphone Zebra', url_for('stock.parametres_zebra'), 'Action', 'scanner datawedge', ''),
   ('Compte eBay', url_for('stock.parametres_ebay'), 'Action', 'connexion', ''),
 ] %}
