@@ -277,12 +277,14 @@ def test_pages_ventes_et_annonces(client, conn, ebay, boutique):
     synchro.synchroniser_ventes(conn)
 
     etat = client.get("/api/etat").get_json()
-    assert {v["commande_id"] for v in etat["nouvelles_ventes"]} == {"12-0005", "12-0006"}
+    assert "nouvelles_ventes" not in etat  # plus d'alerte de vente à l'écran : seulement le compteur du menu
     assert etat["synchro"]["a_expedier"] == 2
+    page = client.get("/").get_data(as_text=True)
+    assert '<span>Ventes eBay</span>\n    <span class="compteur chaud">2</span>' in page  # le compteur du menu reste
 
     html = client.get("/ventes").get_data(as_text=True)
     assert "BAC-ECR-01" in html and "Étagère A2" in html and "Clavier AZERTY" in html
-    assert client.get("/api/etat").get_json()["nouvelles_ventes"] == []      # vues en ouvrant la page
+    assert synchro.nouvelles_ventes(conn) == []      # vues en ouvrant la page
     assert "Ventes eBay" in html
 
     autre = piece_ecran(conn, numero="C02YY8YYJG5H")

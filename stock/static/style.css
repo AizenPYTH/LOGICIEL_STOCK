@@ -240,6 +240,8 @@ input[type=text], input[type=number], input[type=date], input[type=search], inpu
   width: 100%; height: 38px; padding: 0 11px; border-radius: var(--rayon-petit); border: 1px solid var(--bord-fort); background: var(--surface);
   color: var(--texte); font: inherit; transition: border-color var(--transition), box-shadow var(--transition); }
 textarea { height: auto; min-height: 96px; padding: 10px 11px; resize: vertical; line-height: 1.45; }
+/* Un champ ne doit jamais être plus étroit que ce qu'il affiche (quantité invisible dans les tableaux serrés). */
+input[type=number] { min-width: 80px; padding-right: 6px; }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-doux); }
 input::placeholder, textarea::placeholder { color: var(--tres-doux); }
 select { appearance: none; padding-right: 30px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23667085' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
@@ -304,10 +306,6 @@ input[type=checkbox], input[type=radio] { width: 16px; height: 16px; accent-colo
 .encart.danger { background: var(--danger-doux); border-color: var(--danger-bord); color: #8f2709; } .encart.danger > .ico { color: var(--danger); }
 .encart strong { color: inherit; }
 .encart .actions { margin-left: auto; display: flex; gap: 6px; }
-.toasts { position: fixed; right: 20px; bottom: 20px; z-index: 50; display: grid; gap: 10px; width: 340px; }
-.toast { padding: 13px 15px; border-radius: 12px; background: #111827; color: #fff; box-shadow: var(--ombre-haute); cursor: pointer; animation: glisser .3s ease-out; }
-.toast strong { display: block; margin-bottom: 2px; }
-.toast .sous { display: block; margin-top: 4px; color: #c7cdd8; font-size: 12.5px; }
 
 /* ---------- Listes de définitions, fiches ---------- */
 .fiche { display: grid; grid-template-columns: 150px 1fr; gap: 8px 14px; margin: 0; }
@@ -407,8 +405,10 @@ a.maillon:hover { background: var(--surface-2); color: inherit; }
 .liste-docs a { display: inline-flex; gap: 6px; align-items: center; }
 
 ol.etapes-texte, ol.etapes { margin: 0; padding: 0; list-style: none; counter-reset: e; display: grid; gap: 10px; }
-ol.etapes-texte li, ol.etapes li { counter-increment: e; display: grid; grid-template-columns: 24px 1fr; gap: 10px; color: var(--texte-2); }
-ol.etapes-texte li::before, ol.etapes li::before { content: counter(e); width: 22px; height: 22px; border-radius: 50%; background: var(--accent-doux);
+/* Le texte d'une étape (gras, liens, code…) coule d'un seul bloc à droite du numéro : jamais en grille, sinon la
+   suite du texte tombe dans la colonne du numéro et s'affiche un mot par ligne. */
+ol.etapes-texte li, ol.etapes li { counter-increment: e; position: relative; padding-left: 34px; min-height: 22px; color: var(--texte-2); }
+ol.etapes-texte li::before, ol.etapes li::before { content: counter(e); position: absolute; left: 0; top: 0; width: 22px; height: 22px; border-radius: 50%; background: var(--accent-doux);
   color: var(--accent-fonce); font-size: 12px; font-weight: 600; display: grid; place-items: center; }
 ol.etapes-texte strong, ol.etapes strong { color: var(--texte); font-weight: 600; }
 
@@ -592,7 +592,7 @@ button.en-cours, .bouton.en-cours { opacity: .8; cursor: progress; }
 .fermer-message { position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; padding: 0; min-height: 0; border: 0;
   background: transparent; color: var(--tres-doux); font-size: 18px; line-height: 1; box-shadow: none; }
 .fermer-message:hover { color: var(--texte); background: var(--fond); }
-@media (prefers-reduced-motion: reduce) { .contenu, .voile-confirmation, .confirmation, .palette, .message, .toast, .roue { transition: none; animation: none; } }
+@media (prefers-reduced-motion: reduce) { .contenu, .voile-confirmation, .confirmation, .palette, .message, .roue { transition: none; animation: none; } }
 .confirmation [data-oui].danger { background: var(--danger); color: #fff; border-color: var(--danger); box-shadow: 0 1px 2px rgba(180,35,24,.3); }
 .confirmation [data-oui].danger:hover { filter: brightness(.94); background: var(--danger); }
 .confirmation [data-non] { border-color: var(--bord-fort); }

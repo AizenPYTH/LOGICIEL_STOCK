@@ -821,9 +821,9 @@ def api_logiciel():
 
 @bp.route("/api/etat")
 def api_etat():
-    """États affichés en bas du menu du PC (étiquettes, Zebra, eBay), rafraîchis toutes les 10 s,
-    et nouvelles ventes eBay à signaler."""
-    return jsonify({**etat_systeme(), "nouvelles_ventes": ebay_synchro.nouvelles_ventes(conn())})
+    """États affichés en bas du menu du PC (étiquettes, Zebra, eBay), rafraîchis toutes les 10 s.
+    Les ventes ne s'affichent plus en alerte : le compteur du menu « Ventes eBay » suffit."""
+    return jsonify(etat_systeme())
 
 
 @bp.app_errorhandler(404)

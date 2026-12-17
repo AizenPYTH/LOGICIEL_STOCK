@@ -696,37 +696,6 @@
     window.addEventListener('focus', function () { setTimeout(essayer, 250); });
   }
 
-  // Nouvelle vente eBay : petite alerte en bas à droite, avec le bac où prendre la pièce.
-  var dejaSignalees = {};
-  var signalerVentes = function (ventes) {
-    if (!ventes || !ventes.length) { return; }
-    var zone = document.querySelector('.toasts');
-    if (!zone) { zone = document.createElement('div'); zone.className = 'toasts'; document.body.appendChild(zone); }
-    var aMarquer = [];
-    ventes.forEach(function (v) {
-      var cle = v.commande_id + '/' + v.ligne_id;
-      if (dejaSignalees[cle]) { return; }
-      dejaSignalees[cle] = true;
-      aMarquer.push({ commande_id: v.commande_id, ligne_id: v.ligne_id });
-      var t = document.createElement('div');
-      t.className = 'toast';
-      t.setAttribute('role', 'status');
-      var titre = document.createElement('strong'); titre.textContent = 'Vendu sur eBay' + (v.montant ? ' · ' + v.montant.replace('.', ',') + ' €' : '');
-      var quoi = document.createElement('div'); quoi.textContent = v.titre || 'Article';
-      var ou = document.createElement('span'); ou.className = 'sous';
-      ou.textContent = v.code ? (v.code + (v.bac_code ? ' — à prendre dans ' + v.bac_code + (v.emplacement ? ' (' + v.emplacement + ')' : '') : ''))
-                              : 'Pièce non reliée : à vérifier dans Ventes eBay';
-      t.appendChild(titre); t.appendChild(quoi); t.appendChild(ou);
-      t.addEventListener('click', function () { window.location.href = '/ventes'; });
-      zone.appendChild(t);
-      setTimeout(function () { t.remove(); }, 20000);
-    });
-    if (aMarquer.length) {
-      fetch('/api/ventes/vues', { method: 'POST', credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ventes: aMarquer }) });
-    }
-  };
-
   // Pendant une synchronisation eBay, la page se recharge d'elle-même à la fin.
   var synchroEnCours = !!document.querySelector('[data-synchro-en-cours]');
 
@@ -743,7 +712,6 @@
           document.querySelectorAll('[data-point="' + k + '"]').forEach(function (p) { p.className = 'point ' + classes[k]; });
           document.querySelectorAll('[data-texte="' + k + '"]').forEach(function (s) { s.textContent = d[k].texte; });
         });
-        if (window.location.pathname !== '/ventes') { signalerVentes(d.nouvelles_ventes); }
         if (synchroEnCours && d.synchro && !d.synchro.en_cours) { window.location.reload(); }
       }).catch(function () { /* logiciel arrêté : on garde l'affichage */ });
     };

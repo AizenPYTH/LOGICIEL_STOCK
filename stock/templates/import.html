@@ -35,10 +35,10 @@
       <tr class="{{ 'ligne-ignoree' if x.ignoree else ('ligne-erreur' if x.erreurs else ('ligne-attention' if x.avertissements else '')) }}">
         <td class="doux nombre">{{ x.n }}</td>
         <td class="sous" style="max-width:260px"><span class="mono">{{ x.source }}</span></td>
-        <td><input type="text" name="reference_{{ i }}" value="{{ x.reference or '' }}" placeholder="A1466" maxlength="6" class="mono" data-ref-ligne="{{ i }}"></td>
+        <td><input type="text" name="reference_{{ i }}" value="{{ x.reference or '' }}" placeholder="A1466" maxlength="6" class="mono" data-ref-ligne="{{ i }}" style="min-width:96px"></td>
         <td>
           {% if x.modeles_possibles|length > 1 %}
-          <select name="modele_{{ i }}"><option value="">Année ?</option>
+          <select name="modele_{{ i }}" style="min-width:140px"><option value="">Année ?</option>
             {% for mo in x.modeles_possibles %}<option value="{{ mo.id }}" {{ 'selected' if x.modele_id == mo.id }}>{{ mo.libelle }}</option>{% endfor %}</select>
           {% elif x.modeles_possibles %}
           <input type="hidden" name="modele_{{ i }}" value="{{ x.modeles_possibles[0].id }}"><span>{{ x.modeles_possibles[0].libelle }}</span>
@@ -46,14 +46,14 @@
           <input type="hidden" name="annee_{{ i }}" value="{{ x.annee or '' }}">
         </td>
         <td>
-          <select name="couleur_{{ i }}"><option value="">Non précisée</option>
+          <select name="couleur_{{ i }}" style="min-width:160px"><option value="">Non précisée</option>
             {% set liste = x.couleurs_possibles if x.couleurs_possibles else toutes_couleurs %}
             {% for c in liste %}<option value="{{ c }}" {{ 'selected' if x.couleur == c }}>{{ c }}</option>{% endfor %}
             {% if x.couleur and x.couleur not in liste %}<option value="{{ x.couleur }}" selected>{{ x.couleur }} (impossible)</option>{% endif %}
           </select>
         </td>
         <td><input type="number" name="quantite_{{ i }}" value="{{ x.quantite }}" min="0" max="500"></td>
-        <td><input type="text" name="serie_{{ i }}" value="{{ x.numero_serie or '' }}" class="mono" maxlength="14"></td>
+        <td><input type="text" name="serie_{{ i }}" value="{{ x.numero_serie or '' }}" class="mono" maxlength="14" style="min-width:150px" placeholder="{{ '1 Mac par n°' if x.quantite and x.quantite > 1 else '' }}" title="Un numéro de série = un seul Mac : laissez vide pour une ligne de plusieurs Mac, chaque n° se saisit ensuite sur la fiche du Mac"></td>
         <td style="min-width:220px">
           {% for e in x.erreurs %}<div class="controle erreur">{{ icone('alerte') }}{{ e }}</div>{% endfor %}
           {% if x.reference_absente %}<a class="bouton discret petit" href="{{ url_for('stock.apple_modele', reference=x.reference_absente) }}" target="_blank">{{ icone('plus') }}Créer la fiche {{ x.reference_absente }}</a>{% endif %}

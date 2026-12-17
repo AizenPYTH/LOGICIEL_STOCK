@@ -601,16 +601,6 @@ def vente_remettre(commande_id, ligne_id):
     return redirect(retour_sur(url_for("stock.ventes", onglet="a_verifier")))
 
 
-@bp.route("/api/ventes/vues", methods=["POST"])
-def api_ventes_vues():
-    donnees = request.get_json(silent=True) or {}
-    cles = [(str(x.get("commande_id")), str(x.get("ligne_id"))) for x in donnees.get("ventes") or [] if isinstance(x, dict)]
-    c = conn()
-    synchro.marquer_vues(c, cles)
-    c.commit()
-    return jsonify({"ok": True})
-
-
 @bp.route("/ebay/publier-lot", methods=["POST"])
 def ebay_publier_lot():
     codes = [x.strip().upper() for x in request.form.getlist("codes") if x.strip()][:50]

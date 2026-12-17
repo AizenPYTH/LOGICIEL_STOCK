@@ -58,7 +58,7 @@
       <div class="reglages">
         <select name="grade_{{ l.id }}" title="Grade" aria-label="Grade">{% for k, v in GRADES.items() %}<option value="{{ k }}" {{ 'selected' if l.grade == k }}>{{ 'Grade ' ~ k if k != 'HS' else 'HS' }}</option>{% endfor %}</select>
         <select name="origine_{{ l.id }}" title="Origine" aria-label="Origine" data-origine>{% for k, v in ORIGINES.items() %}<option value="{{ k }}" {{ 'selected' if (l.origine or 'inconnue') == k }}>{{ v }}</option>{% endfor %}</select>
-        <input type="number" name="quantite_{{ l.id }}" value="{{ l.quantite }}" min="1" max="20" title="Quantité" aria-label="Quantité" style="width:58px">
+        <input type="number" name="quantite_{{ l.id }}" value="{{ l.quantite }}" min="1" max="20" title="Quantité" aria-label="Quantité" style="width:80px">
         <label class="case-ligne petit" title="Défaut particulier : la pièce forme son propre produit"><input type="checkbox" name="dommage_{{ l.id }}" value="1" data-dommage>Défaut</label>
         <input type="text" name="dommage_note_{{ l.id }}" placeholder="Défaut…" class="note-defaut" hidden>
       </div>
