@@ -624,7 +624,10 @@ def noter_scan(code: str, trouve: bool) -> None:
 def _page_carte(code: str) -> str:
     """Fiche d'un code scanné (ou tapé) pour la page Recherche produit du PC."""
     trouve = services.resoudre(conn(), code) if code else None
-    return render_template("_carte_recherche.html", carte=_carte(trouve) if trouve else None, saisie=code)
+    from . import suppression
+    supprime = None if trouve else suppression.trace_suppression(conn(), code)
+    return render_template("_carte_recherche.html", carte=_carte(trouve) if trouve else None, saisie=code,
+                           supprime=supprime)
 
 
 @bp.route("/recherche-produit")
@@ -764,6 +767,11 @@ def api_scan():
     trouve = services.resoudre(conn(), saisie)
     noter_scan(trouve["code"] if trouve else saisie, bool(trouve))
     if not trouve:
+        from . import suppression
+        supprime = suppression.trace_suppression(conn(), saisie)
+        if supprime:
+            return _api_erreur(f"{saisie.upper()} a été supprimé le {supprime['horodatage'][:10]}"
+                               + (f" par {supprime['operateur']}" if supprime["operateur"] else "") + ".", 404)
         return _api_erreur(f"Code inconnu : {saisie}", 404)
     carte = _carte(trouve)
 

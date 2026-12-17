@@ -10,7 +10,7 @@ from pathlib import Path
 from flask import (abort, current_app, flash, jsonify, redirect, render_template, request, send_from_directory, url_for)
 from werkzeug.utils import secure_filename
 
-from . import apple, atelier, factures, impression, photos, produits, reception, services
+from . import apple, atelier, factures, impression, photos, produits, reception, services, suppression
 from .services import ErreurMetier
 from .web import _imprimer, bp, conn, ecrire, operateur, retour_sur
 
@@ -272,6 +272,7 @@ def lot(code):
     from . import rentabilite
     return render_template(
         "lot.html", lot=lot_, detail=detail, macs=macs, par_reference=par_reference,
+        bilan_suppression=suppression.bilan_lot(c, lot_),
         bilan=rentabilite.Calcul(c).bilan_lot(lot_["id"]), frais=rentabilite.frais_du_lot(c, lot_["id"]),
         TYPES_FRAIS=rentabilite.TYPES_FRAIS,
         documents=c.execute("SELECT * FROM documents WHERE lot_id = ? ORDER BY id", (lot_["id"],)).fetchall(),
@@ -414,6 +415,7 @@ def mac(code):
     plan_vente = atelier.plan_demontage(c, m) if m["statut"] in ("a_diagnostiquer", "diagnostique", "demonte") else []
     return render_template(
         "mac.html", mac=m, points=atelier.points_du_mac(c, m), pieces=pieces, plan_vente=plan_vente,
+        bilan_suppression=suppression.bilan_mac(c, m),
         photos_mac=photos.du_mac(c, m["id"]), historique=services.historique(c, m["code"], 50), **_contexte_mac(c, m),
     )
 
@@ -1117,6 +1119,7 @@ def piece(code):
     from .web import _diagnostic_piece
     return render_template(
         "piece.html", piece=p, trace=services.trace_piece(p), attrs=produits.lire_attributs(p),
+        bilan_suppression=suppression.bilan_piece(c, p),
         historique=services.historique(c, p["code"], 50), photos_piece=photos.de_piece(c, p["id"]),
         diagnostic=_diagnostic_piece(c, p), composants=services.composants(c, p["id"]),
         produit=produits.produit_de_piece(c, p),
@@ -1319,3 +1322,61 @@ def apple_modele(modele_id):
                              (m["reference"],)).fetchall() if m else [],
         nom_processeur=apple.nom_processeur, options=apple.options,
     )
+
+
+# --------------------------------------------------------------------------
+# Suppression (Mac, palette, pièce) : garde-fous dans suppression.py, sauvegarde avant
+# --------------------------------------------------------------------------
+
+def _dossier_donnees() -> Path:
+    return Path(current_app.config["DOSSIER_DONNEES"])
+
+
+@bp.route("/macs/<code>/supprimer", methods=["POST"])
+def mac_supprimer(code):
+    m = _mac_ou_404(code)
+    lot_ = conn().execute("SELECT code FROM lots WHERE id = ?", (m["lot_id"],)).fetchone()
+    b, erreur = ecrire(lambda c: suppression.supprimer_mac(c, operateur(), m, _dossier_donnees()),
+                       lambda b: f"{m['code']} supprimé" + (f" avec ses {b['pieces']} pièce(s)" if b["pieces"] else "")
+                       + ". Une sauvegarde a été faite juste avant.")
+    if erreur:
+        return redirect(url_for("stock.mac", code=m["code"]))
+    return redirect(url_for("stock.lot", code=lot_["code"]) if lot_ else url_for("stock.macs"))
+
+
+@bp.route("/lots/<code>/supprimer-macs", methods=["POST"])
+def lot_supprimer_macs(code):
+    c = conn()
+    lot_ = _ou_404(services.lot_par_code(c, code.upper()))
+    codes = [x.strip().upper() for x in request.form.getlist("codes") if x.strip()]
+    macs_ = [m for m in (c.execute("SELECT * FROM macs WHERE code = ? AND lot_id = ?", (x, lot_["id"])).fetchone()
+                         for x in codes) if m]
+    ecrire(lambda cx: suppression.supprimer_macs(cx, operateur(), macs_, _dossier_donnees()),
+           lambda faits: f"{len(faits)} Mac supprimé(s). Une sauvegarde a été faite juste avant.")
+    return redirect(url_for("stock.lot", code=lot_["code"]))
+
+
+@bp.route("/lots/<code>/supprimer", methods=["POST"])
+def lot_supprimer(code):
+    lot_ = _ou_404(services.lot_par_code(conn(), code.upper()))
+    if (request.form.get("confirmation") or "").strip().upper() != lot_["code"]:
+        flash(f"Pour supprimer la palette, tapez son code ({lot_['code']}) dans la case de confirmation.", "erreur")
+        return redirect(url_for("stock.lot", code=lot_["code"]))
+    _, erreur = ecrire(lambda c: suppression.supprimer_lot(c, operateur(), lot_, _dossier_donnees()),
+                       lambda b: f"Palette {lot_['code']} supprimée ({b['macs']} Mac, {b['pieces']} pièce(s)). "
+                                 "Une sauvegarde a été faite juste avant.")
+    if erreur:
+        return redirect(url_for("stock.lot", code=lot_["code"]))
+    return redirect(url_for("stock.lots"))
+
+
+@bp.route("/pieces/<code>/supprimer", methods=["POST"])
+def piece_supprimer(code):
+    c = conn()
+    p = _ou_404(services.piece_par_code(c, code.upper()))
+    mac_ = c.execute("SELECT code FROM macs WHERE id = ?", (p["mac_id"],)).fetchone()
+    _, erreur = ecrire(lambda cx: suppression.supprimer_piece(cx, operateur(), p, _dossier_donnees()),
+                       f"{p['code']} supprimée. Une sauvegarde a été faite juste avant.")
+    if erreur:
+        return redirect(url_for("stock.piece", code=p["code"]))
+    return redirect(url_for("stock.mac", code=mac_["code"]) if mac_ else url_for("stock.accueil"))

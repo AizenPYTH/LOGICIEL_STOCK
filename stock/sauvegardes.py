@@ -32,6 +32,7 @@ from pathlib import Path
 journal = logging.getLogger("stock.sauvegardes")
 
 TYPES = {"auto": "Automatique", "manuelle": "Manuelle", "avant-restauration": "Avant restauration",
+         "avant-suppression": "Avant suppression",
          "importee": "Importée", "avant-maj": "Avant mise à jour"}
 TABLES_COMPTEES = ["lots", "macs", "pieces", "produits", "bacs", "annonces", "photos", "ebay_ventes", "historique"]
 _NOM = re.compile(r"^stock-(\d{4}-\d{2}-\d{2})_(\d{6})-([a-z-]+)\.zip$")

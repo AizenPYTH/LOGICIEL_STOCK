@@ -135,6 +135,22 @@
       <div class="carte-tete"><h2>{{ icone('historique') }}Historique</h2></div>
       <div class="carte-corps serre">{{ journal(historique) }}</div>
     </section>
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('corbeille') }}Supprimer cette pièce</h2></div>
+      <div class="carte-corps">
+      {% if bilan_suppression.bloquants %}
+        <p class="doux petit">Suppression impossible pour l'instant :</p>
+        {% for b in bilan_suppression.bloquants[:6] %}<div class="controle erreur">{{ icone('alerte') }}{{ b }}</div>{% endfor %}
+        {% if bilan_suppression.bloquants|length > 6 %}<div class="doux petit">… et {{ bilan_suppression.bloquants|length - 6 }} autre(s).</div>{% endif %}
+      {% else %}
+        <p class="doux petit">Pour une pièce créée par erreur : supprime {{ piece.code }}{% if bilan_suppression.enfants %} et ce qu'elle contient ({{ bilan_suppression.enfants|join(', ') }}){% endif %}. Une <strong>sauvegarde</strong> est faite juste avant (Sauvegardes → « Avant suppression »),
+          l'historique garde la trace et le code n'est jamais réutilisé.</p>
+        <form method="post" action="{{ url_for('stock.piece_supprimer', code=piece.code) }}">
+          <button type="submit" class="danger" data-confirmer="Supprimer définitivement {{ piece.code }} ? Une sauvegarde est faite juste avant." data-confirmer-bouton="Supprimer" data-confirmer-danger>{{ icone('corbeille') }}Supprimer {{ piece.code }}</button>
+        </form>
+      {% endif %}
+      </div>
+    </section>
   </div>
 </div>
 {% endblock %}

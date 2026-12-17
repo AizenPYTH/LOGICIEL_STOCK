@@ -476,6 +476,24 @@ et « Réimprimer l'étiquette ». La douchette USB et la saisie au clavier marc
 aussi. La page scanner du téléphone ouverte par erreur sur le PC a un bouton
 **« Retour au logiciel »**.
 
+### Supprimer un Mac, une palette ou une pièce
+
+Pour une erreur de saisie ou un import en double :
+
+- **un Mac** : bas de sa fiche → **Supprimer MAC-…** (ses pièces partent avec lui) ;
+- **plusieurs Mac** : sur la palette, cochez-les → **Supprimer les Mac cochés** ;
+- **une palette entière** : bas de la page de la palette → tapez son code pour
+  confirmer → **Supprimer la palette** (Mac, pièces, documents, frais, imports) ;
+- **une pièce** : bas de sa fiche → **Supprimer P-…**.
+
+Garde-fous : une pièce **vendue**, **réservée** pour une commande eBay, liée à une
+vente ou **en vente sur eBay** (seule ou dans la quantité d'un produit en ligne)
+bloque la suppression — la page dit laquelle et quoi faire. Une **sauvegarde
+complète** est faite juste avant (Sauvegardes → « Avant suppression » : on peut
+tout restaurer), l'historique garde la trace (« MAC-012 supprimé par Ali — 3
+pièces ») et les codes ne sont **jamais réutilisés**. Une étiquette d'un objet
+supprimé, scannée, affiche « MAC-012 a été supprimé le … par … ».
+
 ### Les modes de la page Zebra
 
 | Mode | Ce qu'il fait |

@@ -29,5 +29,9 @@
   </div>
 </section>
 {% elif saisie %}
+{% if supprime %}
+<section class="carte"><div class="carte-corps">{{ vide(saisie|upper ~ " a été supprimé", supprime.action ~ " le " ~ (supprime.horodatage|date_fr) ~ ((" par " ~ supprime.operateur) if supprime.operateur else "") ~ (" — " ~ supprime.details if supprime.details else "") ~ ". L'étiquette peut être jetée.", "corbeille") }}</div></section>
+{% else %}
 <section class="carte"><div class="carte-corps">{{ vide("Code inconnu : " ~ saisie, "Aucune pièce, aucun Mac, aucun bac ni produit ne porte ce code.", "recherche") }}</div></section>
+{% endif %}
 {% endif %}

@@ -55,7 +55,8 @@
         </tbody>
       </table></div>
       <div class="carte-pied"><input type="hidden" name="retour" value="{{ request.full_path }}">
-        <button type="submit" class="secondaire petit">{{ icone('imprimante') }}Imprimer les étiquettes cochées</button></div>
+        <button type="submit" class="secondaire petit">{{ icone('imprimante') }}Imprimer les étiquettes cochées</button>
+        <button type="submit" class="danger petit" formaction="{{ url_for('stock.lot_supprimer_macs', code=lot.code) }}" data-confirmer="Supprimer définitivement les Mac cochés et leurs pièces ? Une sauvegarde est faite juste avant." data-confirmer-bouton="Supprimer" data-confirmer-danger>{{ icone('corbeille') }}Supprimer les Mac cochés</button></div>
       </form>
       {% else %}
       <div class="carte-corps">{{ vide("Aucun Mac dans cette palette", "Collez la liste du fournisseur ou importez son fichier.", "portable") }}
@@ -135,6 +136,23 @@
         <form method="post" action="{{ url_for('stock.lot_documents', code=lot.code) }}" enctype="multipart/form-data" style="margin-top:10px">
           <label class="depot">{{ icone('upload') }}<span>Joindre facture, bon de livraison…</span><input type="file" name="documents" multiple onchange="this.form.submit()"></label>
         </form>
+      </div>
+    </section>
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('corbeille') }}Supprimer la palette</h2></div>
+      <div class="carte-corps">
+      {% if bilan_suppression.bloquants %}
+        <p class="doux petit">Suppression impossible pour l'instant :</p>
+        {% for b in bilan_suppression.bloquants[:6] %}<div class="controle erreur">{{ icone('alerte') }}{{ b }}</div>{% endfor %}
+        {% if bilan_suppression.bloquants|length > 6 %}<div class="doux petit">… et {{ bilan_suppression.bloquants|length - 6 }} autre(s).</div>{% endif %}
+      {% else %}
+        <p class="doux petit">Supprime la palette {{ lot.code }} avec ses {{ bilan_suppression.macs }} Mac, {{ bilan_suppression.pieces }} pièce(s), ses documents et ses frais. Une <strong>sauvegarde</strong> est faite juste avant (Sauvegardes → « Avant suppression »),
+          l'historique garde la trace et le code n'est jamais réutilisé.</p>
+        <form method="post" action="{{ url_for('stock.lot_supprimer', code=lot.code) }}" class="formulaire">
+          <label class="champ"><span>Tapez <strong class="code">{{ lot.code }}</strong> pour confirmer</span><input type="text" name="confirmation" autocomplete="off" required pattern="{{ lot.code }}" placeholder="{{ lot.code }}"></label>
+          <button type="submit" class="danger" data-confirmer="Supprimer définitivement la palette {{ lot.code }} ({{ bilan_suppression.macs }} Mac, {{ bilan_suppression.pieces }} pièce(s)) ? Une sauvegarde est faite juste avant." data-confirmer-bouton="Supprimer" data-confirmer-danger>{{ icone('corbeille') }}Supprimer la palette {{ lot.code }}</button>
+        </form>
+      {% endif %}
       </div>
     </section>
   </div>
