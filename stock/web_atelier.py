@@ -305,6 +305,49 @@ def macs():
     )
 
 
+_CHAMPS_IDENTIFICATION = ("modele_id", "couleur", "grade", "numero_serie")
+
+
+@bp.route("/lots/<code>/identifier", methods=["GET", "POST"])
+def lot_identifier(code):
+    """Une ligne par Mac de la palette : année (modèle), couleur, grade et n° de série, Mac par Mac.
+    Pour « 15x A1707 » : les couleurs ne sont jamais devinées, on les note ici en regardant chaque Mac."""
+    c = conn()
+    lot_ = _ou_404(services.lot_par_code(c, code.upper()))
+    macs = c.execute("SELECT * FROM macs WHERE lot_id = ? ORDER BY id", (lot_["id"],)).fetchall()
+    if request.method == "POST":
+        f = request.form
+
+        def enregistrer(cx):
+            changes = 0
+            for m in macs:
+                infos = {}
+                for champ in _CHAMPS_IDENTIFICATION:
+                    cle = f"{champ}_{m['id']}"
+                    if cle not in f:
+                        continue
+                    valeur = f.get(cle, "").strip()
+                    actuel = "" if m[champ] is None else str(m[champ])
+                    if valeur != actuel:
+                        infos[champ] = valeur
+                if infos:
+                    try:
+                        atelier.mettre_a_jour_mac(cx, operateur(), services.mac_par_code(cx, m["code"]), infos)
+                    except ErreurMetier as exc:
+                        raise ErreurMetier(f"{m['code']} : {exc}") from None
+                    services.journaliser(cx, operateur(), m["code"], "Identification",
+                                         ", ".join(f"{k} → {v or 'vide'}" for k, v in infos.items()))
+                    changes += 1
+            return changes
+
+        _, erreur = ecrire(enregistrer, lambda n: f"{n} Mac mis à jour." if n else "Aucun changement.")
+        if not erreur:
+            return redirect(url_for("stock.lot_identifier", code=lot_["code"]))
+    return render_template("identifier_macs.html", lot=lot_, macs=macs, modeles=apple.modeles_par_reference(c),
+                           couleurs={r: apple.couleurs_de(c, r) for r in {m["reference"] for m in macs if m["reference"]}},
+                           saisi=request.form if request.method == "POST" else None)
+
+
 def _mac_ou_404(code):
     return _ou_404(services.mac_par_code(conn(), code.upper()))
 
@@ -745,6 +788,13 @@ def demontage_masse():
                 perso.setdefault(m["code"], {})[piece] = {k: v for k, v in (("decision", d), ("grade", g)) if v}
             flash(f"{_nom_categorie(c, piece)} : choix appliqué à {len(coches)} Mac. Vérifiez l'aperçu puis validez.", "ok")
 
+    # « Grade de chaque Mac » : chaque Mac noté A, B ou C donne son grade à ses pièces (coché d'office
+    # dès qu'un Mac de la liste a un grade) ; jamais enregistré dans un gabarit.
+    grade_du_mac = (f.get("grade_du_mac") == "1") if request.method == "POST" \
+        else any((m["grade"] or "") in ("A", "B", "C") for m in candidats)
+    decisions_appliquees = {k: {**v, "grade_du_mac": True} for k, v in modele_decisions.items()} if grade_du_mac \
+        else modele_decisions
+
     cibles = [m for m in candidats if m["code"] in choisis]
     preuve, confirmee = f.get("preuve_origine"), f.get("origine_confirmee") == "1"
     if action == "appliquer":
@@ -754,7 +804,7 @@ def demontage_masse():
             attendu = f.get("empreinte", "")
 
             def valider(cx):
-                resultats = atelier.appliquer_en_masse(cx, operateur(), modele_decisions, cibles, preuve, confirmee,
+                resultats = atelier.appliquer_en_masse(cx, operateur(), decisions_appliquees, cibles, preuve, confirmee,
                                                        perso=perso, imprimer=False)
                 for r in resultats:
                     r["details"] = atelier._details_crees(cx, r["crees"], set())
@@ -784,7 +834,7 @@ def demontage_masse():
                 return render_template("demontage_resultat.html", resultats=resultats, source=source, gabarit=gabarit,
                                        resumer_exceptions=atelier.resumer_exceptions)
 
-    simulation = atelier.simuler_en_masse(c, operateur(), modele_decisions, cibles, perso, preuve, confirmee) if cibles else None
+    simulation = atelier.simuler_en_masse(c, operateur(), decisions_appliquees, cibles, perso, preuve, confirmee) if cibles else None
     par_mac = {r["mac"]: r for r in simulation["resultats"]} if simulation else {}
     differences = atelier.differences_de_configuration(candidats, source)
     ordre = sorted(modele_decisions, key=lambda k: categories[k]["ordre"] if k in categories else 999)
@@ -796,7 +846,8 @@ def demontage_masse():
         perso=perso, perso_json=json.dumps(perso, ensure_ascii=False), ouverts=ouverts,
         editeurs={m["code"]: _lignes_perso(c, m, modele_decisions, perso.get(m["code"])) for m in candidats
                   if m["code"] in ouverts},
-        pieces_groupees=pieces_groupees, preuve=preuve or "", confirmee=confirmee,
+        pieces_groupees=pieces_groupees, preuve=preuve or "", confirmee=confirmee, grade_du_mac=grade_du_mac,
+        nb_avec_grade=sum(1 for m in candidats if (m["grade"] or "") in ("A", "B", "C")),
         resumer_exceptions=atelier.resumer_exceptions,
         nb_differents=sum(1 for m in cibles if differences.get(m["code"])),
         nb_non_diag=sum(1 for m in cibles if not m["diagnostic_le"]),

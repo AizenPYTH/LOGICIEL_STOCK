@@ -125,7 +125,15 @@ Recliquer ne crée jamais de doublon et ne réimprime pas les étiquettes déjà
 A, B, C, HS), il se corrige sur la fiche du Mac, et il est proposé pour ses pièces.
 Pour une ligne de plusieurs Mac (« 15x A1707 »), la couleur et l'année ne sont jamais
 choisies à votre place : « À préciser Mac par Mac ». Un modèle qui n'existe qu'en une
-couleur (A1502 : Argent) est rempli tout seul. Le n° de série se met sur la fiche de chaque Mac.
+couleur (A1502 : Argent) est rempli tout seul.
+
+**Identifier les Mac d'une palette** (palette → bouton « Identifier les Mac ») : une ligne par
+Mac pour noter l'année, la couleur, le grade et le n° de série en regardant chaque Mac. En haut
+de colonne, « Tous les Mac de la liste » remplit la colonne d'un coup ; corrigez ensuite les
+exceptions. Un n° de série déjà pris ou une couleur qui n'existe pas pour le modèle est refusé.
+
+**Démontage en série** : la case **« Grade de chaque Mac »** (cochée d'office) donne à chaque
+Mac noté A, B ou C son propre grade pour ses pièces. Une pièce HS reste HS.
 
 **Aller plus vite au clavier**
 
@@ -758,7 +766,7 @@ Trois niveaux, à ne pas confondre : des **tests automatiques**, des **simulatio
 faux eBay, fausse DYMO, faux Zebra) et des **tests sur votre vrai matériel**, que seul
 vous pouvez faire.
 
-**Tests automatiques** (refaits sur GitHub à chaque modification) — 238 tests :
+**Tests automatiques** (refaits sur GitHub à chaque modification) — 240 tests :
 
 - réception (texte, Excel, CSV, PDF, contrôles de couleur, doublons), diagnostic,
   démontage, ensembles, preuve d'origine, démontage en série avec écran de contrôle et

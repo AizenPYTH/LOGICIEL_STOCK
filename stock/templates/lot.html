@@ -5,6 +5,7 @@
 {% block contenu %}
 {% call tete(lot.fournisseur, "Reçue le " ~ (lot.date_reception|date_fr) ~ (" — " ~ lot.reference if lot.reference else ""), surtitre="Palette", code=lot.code) %}
   {{ bouton_imprimer(lot.code, "Étiquette de la palette") }}
+  <a class="bouton secondaire" href="{{ url_for('stock.lot_identifier', code=lot.code) }}">{{ icone('portable') }}Identifier les Mac (couleur, grade, n° de série)</a>
   <a class="bouton primaire" href="{{ url_for('stock.reception', lot=lot.code) }}">{{ icone('plus') }}Ajouter des Mac</a>
 {% endcall %}
 

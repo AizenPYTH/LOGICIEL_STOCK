@@ -77,3 +77,46 @@ def test_aperçu_d_import_et_fiche_du_mac(client, conn):
     grades = [m["grade"] for m in conn.execute("SELECT grade FROM macs WHERE lot_id = ? ORDER BY id", (lot["id"],))]
     assert grades == ["B"] * 10 + ["C"] * 5
     assert 'name="grade"' in client.get("/macs/MAC-001").get_data(as_text=True)
+
+
+def test_identifier_les_mac_de_la_palette(client, conn):
+    lot, imp, lignes = recevoir(conn, "3x A1707")
+    codes = reception.valider_import(conn, "Ali", lot, imp, lignes)
+    conn.commit()
+    macs = [services.mac_par_code(conn, c) for c in codes]
+    assert {m["couleur"] for m in macs} == {None}          # jamais devinée
+    url = f"/lots/{lot['code']}/identifier"
+    page = client.get(url).get_data(as_text=True)
+    assert all(f'name="couleur_{m["id"]}"' in page for m in macs) and "Gris sidéral" in page
+    assert "Identifier les Mac" in client.get(f"/lots/{lot['code']}").get_data(as_text=True)
+    a, b, c = macs
+    r = client.post(url, data={f"couleur_{a['id']}": "Argent", f"grade_{a['id']}": "A", f"numero_serie_{a['id']}": "c02xx001",
+                               f"couleur_{b['id']}": "Gris sidéral", f"grade_{b['id']}": "C",
+                               f"couleur_{c['id']}": "", f"grade_{c['id']}": ""})
+    assert r.status_code == 302
+    apres = [services.mac_par_code(conn, x) for x in codes]
+    assert [(m["couleur"], m["grade"], m["numero_serie"]) for m in apres] == [
+        ("Argent", "A", "C02XX001"), ("Gris sidéral", "C", None), (None, None, None)]
+    # N° de série déjà pris : refusé, rien n'est changé
+    r = client.post(url, data={f"numero_serie_{b['id']}": "C02XX001", f"grade_{b['id']}": "B"})
+    assert "C02XX001 est déjà celui de" in client.get(url).get_data(as_text=True) or r.status_code == 200
+    assert services.mac_par_code(conn, b["code"])["grade"] == "C"
+    # Couleur qui n'existe pas pour ce modèle : refusée
+    client.post(url, data={f"couleur_{c['id']}": "Or rose"})
+    assert services.mac_par_code(conn, c["code"])["couleur"] is None
+
+
+def test_demontage_en_serie_grade_de_chaque_mac(client, conn):
+    lot = lot_vide(conn)
+    source, a, sans = (services.mac_par_code(conn, services.creer_mac(conn, "Ali", lot, None, None, "A1466", "Argent", None, g))
+                       for g in ("B", "A", None))
+    atelier.appliquer_demontage(conn, "Ali", source, {l["id"]: {"decision": l["decision"], "grade": "B", "origine": "inconnue"}
+                                                      for l in atelier.plan_demontage(conn, source)}, imprimer=False)
+    conn.commit()
+    modele = atelier.decisions_du_mac(conn, source["id"])
+    grades = lambda m, d: {x["grade"] for x in atelier.decisions_masse(conn, m, d)[1].values()  # noqa: E731
+                           if x["decision"] in ("vente", "ensemble")}
+    avec = {k: {**v, "grade_du_mac": True} for k, v in modele.items()}
+    assert grades(a, modele) == {"B"} and grades(a, avec) == {"A"} and grades(sans, avec) == {"B"}
+    page = client.get(f"/demontage/masse?source={source['code']}&portee=lot").get_data(as_text=True)
+    assert 'name="grade_du_mac" value="1" checked' in page

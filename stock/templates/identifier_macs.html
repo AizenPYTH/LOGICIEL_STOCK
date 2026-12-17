@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete, vide with context %}
+{% block titre %}Identifier les Mac — {{ lot.code }}{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.lots') }}">Fournisseurs et lots</a><span class="sep">/</span><a href="{{ url_for('stock.lot', code=lot.code) }}">{{ lot.code }}</a><span class="sep">/</span><strong>Identifier les Mac</strong>{% endblock %}
+{% block contenu %}
+{% call tete("Identifier les Mac", "Année, couleur, grade et n° de série de chaque Mac de la palette — en regardant le Mac, jamais deviné.", surtitre="Palette " ~ lot.code, code=lot.code) %}
+  <a class="bouton secondaire" href="{{ url_for('stock.lot', code=lot.code) }}">← Retour à la palette</a>
+{% endcall %}
+
+{% macro valeur(m, champ) -%}{{ saisi.get(champ ~ '_' ~ m.id, '') if saisi else ('' if m[champ] is none else m[champ]) }}{%- endmacro %}
+
+{% if macs %}
+<form class="carte" method="post">
+  <div class="carte-tete"><h2>{{ icone('portable') }}{{ macs|length }} Mac</h2>
+    <span class="doux petit">Remplir une colonne d'un coup : choisissez en haut, puis corrigez les exceptions.</span></div>
+  <div class="tableau-conteneur"><table class="tableau compact identifier">
+    <thead>
+      <tr><th>Mac</th><th>Référence</th><th>Année / modèle</th><th>Couleur</th><th style="width:96px">Grade</th><th>N° de série</th></tr>
+      <tr class="remplir"><td colspan="3" class="doux petit">Tous les Mac de la liste :</td>
+        <td><select data-remplir="couleur"><option value="">—</option>{% for col in couleurs.values()|sum(start=[])|unique %}<option>{{ col }}</option>{% endfor %}</select></td>
+        <td><select data-remplir="grade"><option value="">—</option>{% for g in GRADES %}<option>{{ g }}</option>{% endfor %}</select></td>
+        <td></td></tr>
+    </thead>
+    <tbody>
+    {% for m in macs %}
+      {% set choix = modeles.get(m.reference, []) %}
+      <tr>
+        <td><a class="code" href="{{ url_for('stock.mac', code=m.code) }}">{{ m.code }}</a></td>
+        <td class="mono">{{ m.reference or '?' }}</td>
+        <td>{% if choix|length > 1 %}
+          <select name="modele_id_{{ m.id }}" style="min-width:150px"><option value="">À préciser</option>
+            {% for x in choix %}<option value="{{ x.id }}" {{ 'selected' if valeur(m, 'modele_id') == x.id|string }}>{{ x.annee or '' }} {{ x.periode or '' }}</option>{% endfor %}</select>
+          {% elif choix %}<span class="doux">{{ choix[0].annee or choix[0].periode or '' }}</span>{% else %}<span class="inconnu">référence inconnue</span>{% endif %}</td>
+        <td>{% set cols = couleurs.get(m.reference, []) %}
+          {% if cols|length == 1 %}<span>{{ cols[0] }}</span><input type="hidden" name="couleur_{{ m.id }}" value="{{ valeur(m, 'couleur') or cols[0] }}">
+          {% else %}
+          <select name="couleur_{{ m.id }}" data-colonne="couleur" style="min-width:150px"><option value="">À préciser</option>
+            {% for col in cols %}<option {{ 'selected' if valeur(m, 'couleur') == col }}>{{ col }}</option>{% endfor %}
+            {% if valeur(m, 'couleur') and valeur(m, 'couleur') not in cols %}<option selected>{{ valeur(m, 'couleur') }}</option>{% endif %}</select>
+          {% endif %}</td>
+        <td><select name="grade_{{ m.id }}" data-colonne="grade"><option value="">—</option>
+          {% for g in GRADES %}<option {{ 'selected' if valeur(m, 'grade') == g }}>{{ g }}</option>{% endfor %}</select></td>
+        <td><input type="text" name="numero_serie_{{ m.id }}" value="{{ valeur(m, 'numero_serie') }}" class="mono" style="min-width:150px" placeholder="Scannez ou tapez" autocapitalize="characters"></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <div class="carte-pied"><button type="submit" class="primaire">{{ icone('valider') }}Enregistrer</button>
+    <span class="doux petit">Les pièces déjà créées suivent (couleur, grade proposé). Un n° de série déjà pris par un autre Mac est refusé.</span></div>
+</form>
+<script>
+document.querySelectorAll('[data-remplir]').forEach(function (s) {
+  s.addEventListener('change', function () {
+    if (!s.value) { return; }
+    document.querySelectorAll('select[data-colonne="' + s.getAttribute('data-remplir') + '"]').forEach(function (c) {
+      if (Array.prototype.some.call(c.options, function (o) { return o.text === s.value; })) { c.value = s.value; }
+    });
+  });
+});
+</script>
+{% else %}
+<section class="carte"><div class="carte-corps">{{ vide("Aucun Mac dans cette palette", "Ajoutez-les depuis la réception.", "portable") }}</div></section>
+{% endif %}
+{% endblock %}

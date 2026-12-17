@@ -163,6 +163,9 @@
         </tbody>
       </table></div>
       <div class="carte-corps formulaire">
+        <label class="case-ligne"><input type="checkbox" name="grade_du_mac" value="1" {{ 'checked' if grade_du_mac }}>
+          <span><strong>Grade de chaque Mac</strong> ({{ nb_avec_grade }} Mac noté{{ 's' if nb_avec_grade > 1 }} A, B ou C) :
+            ses pièces prennent son grade au lieu de celui de la colonne. Une pièce HS reste HS ; un Mac sans grade (ou HS) garde la colonne.</span></label>
         <p class="aide">Une pièce défectueuse ou absente au diagnostic d'un Mac n'est jamais retenue, même si elle est « Vendre » ici.
           Les chiffres se mettent à jour à chaque changement. Après validation, chaque Mac reste modifiable un par un.</p>
       </div>
