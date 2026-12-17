@@ -28,7 +28,7 @@
     <div class="actions"><span class="doux petit">Corrigez directement dans le tableau, puis « Vérifier à nouveau ».</span></div></div>
   <div class="tableau-conteneur"><table class="tableau compact">
     <thead><tr><th>#</th><th>Lu dans la source</th><th style="width:96px">Référence</th><th style="width:150px">Année / modèle</th>
-      <th style="width:160px">Couleur</th><th style="width:72px">Qté</th><th style="width:150px">N° de série</th><th>Contrôle</th><th class="centre">Ignorer</th></tr></thead>
+      <th style="width:160px">Couleur</th><th style="width:72px">Grade</th><th style="width:72px">Qté</th><th style="width:150px">N° de série</th><th>Contrôle</th><th class="centre">Ignorer</th></tr></thead>
     <tbody>
     {% for x in lignes %}
       {% set i = loop.index0 %}
@@ -38,7 +38,7 @@
         <td><input type="text" name="reference_{{ i }}" value="{{ x.reference or '' }}" placeholder="A1466" maxlength="6" class="mono" data-ref-ligne="{{ i }}" style="min-width:96px"></td>
         <td>
           {% if x.modeles_possibles|length > 1 %}
-          <select name="modele_{{ i }}" style="min-width:140px"><option value="">Année ?</option>
+          <select name="modele_{{ i }}" style="min-width:140px"><option value="">{{ 'À préciser Mac par Mac' if x.quantite and x.quantite > 1 else 'Année ?' }}</option>
             {% for mo in x.modeles_possibles %}<option value="{{ mo.id }}" {{ 'selected' if x.modele_id == mo.id }}>{{ mo.libelle }}</option>{% endfor %}</select>
           {% elif x.modeles_possibles %}
           <input type="hidden" name="modele_{{ i }}" value="{{ x.modeles_possibles[0].id }}"><span>{{ x.modeles_possibles[0].libelle }}</span>
@@ -46,12 +46,14 @@
           <input type="hidden" name="annee_{{ i }}" value="{{ x.annee or '' }}">
         </td>
         <td>
-          <select name="couleur_{{ i }}" style="min-width:160px"><option value="">Non précisée</option>
+          <select name="couleur_{{ i }}" style="min-width:160px"><option value="">{{ 'À préciser Mac par Mac' if x.quantite and x.quantite > 1 and x.couleurs_possibles|length != 1 else 'Non précisée' }}</option>
             {% set liste = x.couleurs_possibles if x.couleurs_possibles else toutes_couleurs %}
             {% for c in liste %}<option value="{{ c }}" {{ 'selected' if x.couleur == c }}>{{ c }}</option>{% endfor %}
             {% if x.couleur and x.couleur not in liste %}<option value="{{ x.couleur }}" selected>{{ x.couleur }} (impossible)</option>{% endif %}
           </select>
         </td>
+        <td><select name="grade_{{ i }}" style="min-width:76px" aria-label="Grade" title="Grade du Mac (fournisseur) : proposé pour ses pièces au démontage"><option value="">—</option>
+            {% for g in ('A', 'B', 'C', 'HS') %}<option value="{{ g }}" {{ 'selected' if x.grade == g }}>{{ g }}</option>{% endfor %}</select></td>
         <td><input type="number" name="quantite_{{ i }}" value="{{ x.quantite }}" min="0" max="500"></td>
         <td><input type="text" name="serie_{{ i }}" value="{{ x.numero_serie or '' }}" class="mono" maxlength="14" style="min-width:150px" placeholder="{{ '1 Mac par n°' if x.quantite and x.quantite > 1 else '' }}" title="Un numéro de série = un seul Mac : laissez vide pour une ligne de plusieurs Mac, chaque n° se saisit ensuite sur la fiche du Mac"></td>
         <td style="min-width:220px">

@@ -26,7 +26,27 @@ _ENTETES = {
     "couleur": ["couleur", "color", "colour", "coloris"],
     "numero_serie": ["serie", "serial", "sn", "s n", "n serie", "numero de serie", "serial number", "no serie", "imei"],
     "annee": ["annee", "year", "millesime"],
+    "grade": ["grade", "grading"],
 }
+# Colonnes lues seulement si le tableau n'a pas de colonne « Grade » (ex. « État : B »).
+_ENTETES_SECOURS = {"grade": ["etat", "condition", "classe"]}
+
+# Grade d'un Mac donné par le fournisseur (ou noté à la réception) : A, B, C ou HS.
+GRADES_MAC = ("A", "B", "C", "HS")
+_RE_GRADE = re.compile(r"\bgrade\s*:?\s*(A\s?[+-]?|B\s?[+-]?|C\s?[+-]?|D|E|HS)(?![A-Za-z0-9])", re.I)
+_RE_HS = re.compile(r"(?<![A-Za-z0-9])(?:HS|H\.S\.?|pour pi[eè]ces|for parts)(?![A-Za-z0-9])", re.I)
+_HS = {"HS", "H S", "HORS SERVICE", "D", "E", "POUR PIECES", "FOR PARTS", "PARTS", "PARTS ONLY", "BROKEN", "DEFECTUEUX", "NON FONCTIONNEL"}
+
+
+def lire_grade(texte) -> str | None:
+    """« Grade B », « b+ », « A- », « HS », « pour pièces », « D » -> A, B, C ou HS ; None si non reconnu."""
+    brut = apple.normaliser(str(texte or "")).upper().replace("GRADE", "").strip(" :.-")
+    if not brut:
+        return None
+    if brut in _HS:
+        return "HS"
+    lettre = re.fullmatch(r"([ABC])\s?[+-]?", brut) or re.fullmatch(r"([ABC])\s?(?:PLUS|MOINS)", brut)
+    return lettre.group(1) if lettre else None
 
 _RE_REFERENCE = re.compile(r"(?<![A-Z0-9])A\s?(\d{4})(?![0-9])", re.I)
 _RE_SERIE = re.compile(r"(?<![A-Z0-9])[A-Z0-9]{10,12}(?![A-Z0-9])")
@@ -76,10 +96,14 @@ def lire_ligne(conn, texte: str, n: int) -> dict | None:
     annee = int(a.group(1)) if a and 2008 <= int(a.group(1)) <= 2035 else None
     if a and annee:
         reste = reste.replace(a.group(0), " ")
+    g = _RE_GRADE.search(reste) or _RE_HS.search(reste)
+    grade = lire_grade(g.group(1) if g and g.re is _RE_GRADE else (g.group(0) if g else None))
+    if g:
+        reste = reste[:g.start()] + " " + reste[g.end():]
     couleur = apple.trouver_couleur(conn, reste)
     return {"n": n, "source": source[:200], "quantite": quantite if quantite is not None else 1,
-            "reference": reference, "couleur": couleur, "annee": annee, "modele_id": None,
-            "numero_serie": series[0] if series else None, "ignoree": False}
+            "reference": reference, "couleur": couleur, "couleur_lue": couleur, "annee": annee, "modele_id": None,
+            "numero_serie": series[0] if series else None, "grade": grade, "ignoree": False}
 
 
 def _normaliser_entete(cellule) -> str:
@@ -98,6 +122,12 @@ def _colonnes(entete: list) -> dict[str, int]:
             if nom in mots or any(nom.startswith(m + " ") or nom.endswith(" " + m) for m in mots if len(m) > 2):
                 colonnes[champ] = i
                 break
+    for champ, mots in _ENTETES_SECOURS.items():
+        if champ not in colonnes:
+            for i, cellule in enumerate(entete):
+                if _normaliser_entete(cellule) in mots and i not in colonnes.values():
+                    colonnes[champ] = i
+                    break
     return colonnes
 
 
@@ -131,6 +161,10 @@ def lire_tableau(conn, lignes: list[list]) -> list[dict]:
         if valeur("couleur"):
             lu["couleur"] = apple.trouver_couleur(conn, valeur("couleur"))
             lu["couleur_brute"] = valeur("couleur") if not lu["couleur"] else None
+            lu["couleur_lue"] = lu["couleur"]
+        if "grade" in colonnes:
+            lu["grade"] = lire_grade(valeur("grade"))
+            lu["grade_brut"] = valeur("grade") if valeur("grade") and not lu["grade"] else None
         if "numero_serie" in colonnes:
             serie = valeur("numero_serie").upper().replace(" ", "")
             lu["numero_serie"] = serie or None
@@ -243,6 +277,12 @@ def verifier(conn, lignes: list[dict]) -> list[dict]:
             deja = conn.execute("SELECT code FROM macs WHERE numero_serie = ?", (serie,)).fetchone()
             if deja:
                 ligne["erreurs"].append(f"Numéro de série {serie} déjà enregistré ({deja['code']}).")
+        if ligne.get("grade") not in GRADES_MAC:
+            ligne["grade"] = None
+            if ligne.get("grade_brut"):
+                ligne["avertissements"].append(f"Grade « {ligne['grade_brut']} » non reconnu : laissé vide (A, B, C ou HS).")
+        plusieurs = quantite > 1
+        par_mac = "Mac par Mac (palette → Identifier les Mac, ou au diagnostic)"
         if not ref:
             ligne["avertissements"].append("Référence non indiquée : à préciser au diagnostic.")
             continue
@@ -263,6 +303,7 @@ def verifier(conn, lignes: list[dict]) -> list[dict]:
                                         f"{', '.join(map(str, annees))}).")
             else:
                 modeles = de_lannee
+        deduits = modeles  # années possibles d'après la liste seule (sans le choix fait dans l'aperçu)
         if ligne.get("modele_id"):
             choisi = [m for m in modeles if m["id"] == int(ligne["modele_id"])]
             modeles = choisi or modeles
@@ -277,19 +318,35 @@ def verifier(conn, lignes: list[dict]) -> list[dict]:
         elif not couleur:
             if len(couleurs) == 1:
                 ligne["couleur"] = couleurs[0]
-                ligne["infos"].append(f"Couleur : {couleurs[0]} (seule couleur existante pour {ref}).")
+                ligne["infos"].append(f"Couleur : {couleurs[0]} pour {'les ' + str(quantite) + ' Mac' if plusieurs else 'ce Mac'}"
+                                      f" (seule couleur qui existe pour {ref}).")
             else:
-                ligne["avertissements"].append("Couleur non indiquée : à préciser au diagnostic.")
+                ligne["avertissements"].append(f"Couleur non indiquée : à préciser {par_mac}." if plusieurs
+                                               else "Couleur non indiquée : à préciser (palette → Identifier les Mac,"
+                                                    " ou au diagnostic).")
+        elif plusieurs and len(couleurs) > 1:
+            if couleur == ligne.get("couleur_lue"):
+                ligne["infos"].append(f"{couleur} pour les {quantite} Mac : couleur indiquée par la liste du fournisseur.")
+            else:
+                ligne["avertissements"].append(
+                    f"{couleur} sera donnée aux {quantite} Mac de cette ligne. Couleurs mélangées dans la palette : "
+                    f"choisissez « À préciser » et donnez la couleur {par_mac}.")
         if couleur and len(modeles) > 1:
             avec = [m for m in modeles if couleur in apple.couleurs_de(conn, ref, m["id"])]
             modeles = avec or modeles
         if len(modeles) == 1:
             ligne["modele_id"] = modeles[0]["id"]
             ligne["modele_libelle"] = apple.libelle_modele(modeles[0])
+            if plusieurs and len(deduits) > 1 and modeles[0] in deduits and not (couleur and len(
+                    [m for m in deduits if couleur in apple.couleurs_de(conn, ref, m["id"])]) == 1):
+                ligne["avertissements"].append(
+                    f"{modeles[0]['periode'] or modeles[0]['annee']} sera donnée aux {quantite} Mac de cette ligne. "
+                    f"Années mélangées : choisissez « À préciser » et donnez l'année {par_mac}.")
         else:
             ligne["modele_id"] = None
-            ligne["avertissements"].append("Année à préciser au diagnostic (" +
-                                           ", ".join(str(m["periode"] or m["annee"]) for m in modeles) + ").")
+            annees = ", ".join(str(m["periode"] or m["annee"]) for m in modeles)
+            ligne["avertissements"].append(f"Année à préciser {par_mac} ({annees})." if plusieurs
+                                           else f"Année à préciser au diagnostic ({annees}).")
     return lignes
 
 
@@ -353,7 +410,7 @@ def valider_import(conn, operateur, lot, import_id: int, lignes: list[dict]) -> 
             continue
         for _ in range(int(x["quantite"])):
             codes.append(creer_mac(conn, operateur, lot, x.get("numero_serie"), None, x.get("reference"),
-                                   x.get("couleur"), x.get("modele_id")))
+                                   x.get("couleur"), x.get("modele_id"), x.get("grade")))
         if x.get("modele_id"):
             modele = apple.modele(conn, x["modele_id"])
             conn.execute(f"UPDATE macs SET modele = ? WHERE code IN ({','.join('?' * len(codes[-int(x['quantite']):]))})",

@@ -82,11 +82,15 @@ def mettre_a_jour_mac(conn, operateur, mac, infos: dict) -> None:
     notes = _texte(infos.get("notes")) if "notes" in infos else mac["notes"]
     # Prix d'achat de ce Mac, seulement s'il est connu (facture détaillée) : sert à la méthode « prix Mac par Mac ».
     prix = _prix(infos.get("prix_achat")) if "prix_achat" in infos else mac["prix_achat"]
+    # Grade du Mac (fournisseur ou constat) : proposé par défaut pour ses pièces au démontage.
+    grade = (_texte(infos.get("grade")) or "").upper() or None if "grade" in infos else mac["grade"]
+    if grade and grade not in produits.GRADES:
+        raise ErreurMetier("Grade du Mac : A, B, C ou HS.")
     conn.execute(
         "UPDATE macs SET reference = ?, modele_id = ?, modele = ?, couleur = ?, processeur_id = ?, ram_go = ?, ssd_go = ?,"
-        " clavier = ?, numero_serie = ?, cycles_batterie = ?, notes = ?, prix_achat = ? WHERE id = ?",
+        " clavier = ?, numero_serie = ?, cycles_batterie = ?, notes = ?, prix_achat = ?, grade = ? WHERE id = ?",
         (reference, modele_id, apple.libelle_modele(modele) if modele else _description_libre(mac["modele"], reference), couleur,
-         processeur_id, ram, ssd, clavier, numero, cycles, notes, prix, mac["id"]))
+         processeur_id, ram, ssd, clavier, numero, cycles, notes, prix, grade, mac["id"]))
     _rafraichir_pieces(conn, mac["id"])
 
 
@@ -220,6 +224,15 @@ def _categories_du_mac(conn, mac) -> list[sqlite3.Row]:
     return arbre + orphelins
 
 
+def grade_par_defaut(conn, mac) -> str:
+    """Grade proposé pour les pièces d'un Mac : son propre grade (A, B ou C, donné à la réception ou sur sa fiche),
+    sinon le réglage général. Un Mac noté HS ne rend pas toutes ses pièces HS : le diagnostic décide pièce par pièce."""
+    propre = mac["grade"] if "grade" in mac.keys() else None
+    if propre in ("A", "B", "C"):
+        return propre
+    return parametres(conn).get("grade_par_defaut") or "B"
+
+
 def plan_demontage(conn, mac) -> list[dict]:
     """Toutes les pièces récupérables du modèle avec la décision proposée (ou déjà prise)."""
     etats = etat_des_pieces(conn, mac["id"])
@@ -229,7 +242,7 @@ def plan_demontage(conn, mac) -> list[dict]:
                           " LEFT JOIN produits pr ON pr.groupe_id = p.groupe_id LEFT JOIN pieces par ON par.id = p.parent_id"
                           " WHERE p.mac_id = ? AND p.statut != 'rebut' ORDER BY p.id", (mac["id"],)):
         pieces.setdefault(p["categorie_id"], []).append(p)
-    grade_defaut = parametres(conn).get("grade_par_defaut") or "B"
+    grade_defaut = grade_par_defaut(conn, mac)
     plan, decisions = [], {}
     for c in _categories_du_mac(conn, mac):
         info = etats.get(c["code"]) or (etats.get(c["parent_code"]) if c["parent_code"] and c["code"] in ("DAL", "NAPE") else None)
@@ -287,7 +300,7 @@ def appliquer_demontage(conn, operateur, mac, decisions: dict, preuve_origine: s
         preuve = f"{_texte(preuve_origine)} — constaté par {operateur or 'opérateur'} le {maintenant()[:10]} ({mac['code']})"
 
     attrs_mac = produits.attributs_mac(conn, mac)
-    grade_defaut = parametres(conn).get("grade_par_defaut") or "B"
+    grade_defaut = grade_par_defaut(conn, mac)
     ordre = sorted(decisions, key=lambda cid: (1 if categories[cid]["parent_code"] else 0, categories[cid]["ordre"]))
     pieces_parent: dict[str, int] = {}
     crees, retirees, touchees = [], [], []
@@ -517,6 +530,9 @@ def decisions_masse(conn, mac, modele_decisions: dict[str, dict], perso: dict | 
                  "grade": ligne["grade"], "origine": "inconnue", "quantite": 1}
         else:
             d = dict(modele_d)
+            # « Grade de chaque Mac » : un Mac qui a son propre grade (A, B, C) le garde ; sinon celui du modèle.
+            if d.pop("grade_du_mac", False) and mac["grade"] in ("A", "B", "C") and d.get("grade") != "HS":
+                d["grade"] = mac["grade"]
         propre = perso.get(ligne["code"]) or {}
         if propre.get("decision") in DECISIONS:
             d["decision"] = propre["decision"]

@@ -37,6 +37,9 @@
   </div>
   <div class="ligne-champs">
     <label class="champ"><span>N° de série</span><input type="text" name="numero_serie" value="{{ mac.numero_serie or '' }}" class="mono" maxlength="14"></label>
+    <label class="champ"><span>Grade du Mac <small>(proposé pour ses pièces)</small></span>
+      <select name="grade"><option value="">Non noté</option>
+        {% for g, nom in GRADES.items() %}<option value="{{ g }}" {{ 'selected' if mac.grade == g }}>{{ nom }}</option>{% endfor %}</select></label>
     <label class="champ"><span>Cycles de batterie</span><input type="number" name="cycles_batterie" value="{{ mac.cycles_batterie if mac.cycles_batterie is not none else '' }}" min="0" max="5000"></label>
   </div>
   <p class="aide" data-aide-modele>{% if mac.reference and not liste_ref %}<span style="color:var(--danger)">Référence {{ mac.reference }} inconnue de la base Apple.</span>

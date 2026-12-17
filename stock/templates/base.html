@@ -12,9 +12,9 @@
   {% block tete %}{% endblock %}
 </head>
 <body{{ " data-bureau" if bureau }}{{ " data-demo" if mode_demo }}>
-{% set page = request.endpoint or '' %}
+{% set page_active = request.endpoint or '' %}
 {% macro lien(endpoint, actifs, texte, ico, compte=None, chaud=False) -%}
-  {% set actif = page in actifs %}
+  {% set actif = page_active in actifs %}
   <a href="{{ url_for(endpoint) }}" class="rail-lien {{ 'actif' if actif }}" {% if actif %}aria-current="page"{% endif %}>
     {{ icone(ico) }}<span>{{ texte }}</span>
     {% if compte %}<span class="compteur {{ 'chaud' if chaud }}">{{ compte }}</span>{% endif %}

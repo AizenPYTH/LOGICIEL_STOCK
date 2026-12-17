@@ -308,3 +308,19 @@ def test_planification(conn):
     assert synchro._a_faire("", 180)
     assert not synchro._a_faire(str(time.time()), 180)
     assert synchro._a_faire(str(time.time() - 200), 180)
+
+
+def test_plus_de_100_annonces_sur_ebay(client, conn):
+    """Bug 1.1 : avec plus de 100 annonces (plusieurs pages), « Annonces eBay » plantait (numéro de page)."""
+    for i in range(130):
+        conn.execute("INSERT INTO ebay_annonces (item_id, sku, titre, prix, devise, quantite, statut, source, vu_le, maj_le)"
+                     " VALUES (?, ?, ?, '19.90', 'EUR', 1, 'en_ligne', 'ebay', '2026-12-17 09:00:00', '2026-12-17 09:00:00')",
+                     (f"39{i:010d}", f"SKU-{i}", f"Annonce numéro {i}"))
+    conn.commit()
+    for url in ("/ebay", "/ebay?onglet=sur_ebay", "/ebay?onglet=sur_ebay&page=2", "/ebay?onglet=sur_ebay&page=abc"):
+        r = client.get(url)
+        assert r.status_code == 200, url
+        assert "Une erreur inattendue" not in r.get_data(as_text=True), url
+    page2 = client.get("/ebay?onglet=sur_ebay&page=2").get_data(as_text=True)
+    assert "Page 2 / 2" in page2 and "Précédente" in page2
+    assert 'class="rail-lien actif"' in page2  # le menu reconnaît toujours la page ouverte

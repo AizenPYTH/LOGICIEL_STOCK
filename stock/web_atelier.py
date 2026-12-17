@@ -137,6 +137,9 @@ def _lignes_du_formulaire(lignes: list[dict]) -> list[dict]:
             continue
         x["reference"] = (f.get(f"reference_{i}") or "").strip().upper().replace(" ", "") or None
         x["couleur"] = f.get(f"couleur_{i}") or None
+        if f"grade_{i}" in f:
+            x["grade"] = f.get(f"grade_{i}") or None
+            x["grade_brut"] = None
         x["numero_serie"] = (f.get(f"serie_{i}") or "").strip().upper() or None
         annee = (f.get(f"annee_{i}") or "").strip()
         x["annee"] = int(annee) if annee.isdigit() else None
@@ -309,7 +312,7 @@ def _mac_ou_404(code):
 def _infos_mac() -> dict:
     """Champs d'identification présents dans le formulaire (modèle, couleur, configuration…)."""
     cles = ("reference", "modele_id", "couleur", "processeur_id", "ram_go", "ssd_go", "clavier", "numero_serie",
-            "cycles_batterie", "notes", "prix_achat")
+            "cycles_batterie", "notes", "prix_achat", "grade")
     return {k: request.form.get(k) for k in cles if k in request.form}
 
 

@@ -232,15 +232,18 @@ def lire_numeros_serie(texte: str) -> list[str]:
     return numeros
 
 
-def creer_mac(conn, operateur, lot, numero_serie=None, modele=None, reference=None, couleur=None, modele_id=None) -> str:
+def creer_mac(conn, operateur, lot, numero_serie=None, modele=None, reference=None, couleur=None, modele_id=None,
+              grade=None) -> str:
+    if grade and grade not in ("A", "B", "C", "HS"):
+        raise ErreurMetier("Grade du Mac : A, B, C ou HS.")
     code = f"MAC-{prochain_numero(conn, 'MAC'):03d}"
     conn.execute(
-        "INSERT INTO macs (code, lot_id, numero_serie, modele, reference, couleur, modele_id, cree_le)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO macs (code, lot_id, numero_serie, modele, reference, couleur, modele_id, grade, cree_le)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (code, lot["id"], (_texte(numero_serie) or "").upper() or None, _texte(modele) or _texte(reference),
-         (_texte(reference) or "").upper() or None, _texte(couleur), modele_id, maintenant()),
+         (_texte(reference) or "").upper() or None, _texte(couleur), modele_id, grade or None, maintenant()),
     )
-    details = " ".join(x for x in [_texte(reference), _texte(couleur)] if x)
+    details = " ".join(x for x in [_texte(reference), _texte(couleur), f"grade {grade}" if grade else None] if x)
     journaliser(conn, operateur, code, "Mac enregistré",
                 f"Lot {lot['code']}" + (f" — {details}" if details else "")
                 + f" — n° série {numero_serie or 'non renseigné'}")
