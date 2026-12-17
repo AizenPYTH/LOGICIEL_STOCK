@@ -57,10 +57,8 @@ def preparer_publication(conn, ebay, tmp_path):
         {"localizedAspectName": "Marque", "aspectConstraint": {"aspectRequired": True}},
         {"localizedAspectName": "Modèle compatible", "aspectConstraint": {"aspectRequired": True}},
     ]})
-    ebay.repondre("POST", "/ws/api.dll", corps=(
-        b'<?xml version="1.0"?><UploadSiteHostedPicturesResponse><Ack>Success</Ack><SiteHostedPictureDetails>'
-        b"<FullURL>https://i.ebayimg.com/00/s/abc/$_57.JPG</FullURL></SiteHostedPictureDetails>"
-        b"</UploadSiteHostedPicturesResponse>"))
+    ebay.repondre("POST", "/commerce/media/v1_beta/image/create_image_from_file", 201,
+                  {"imageUrl": "https://i.ebayimg.com/00/s/abc/$_57.JPG"})
     ebay.repondre("PUT", r"/sell/inventory/v1/inventory_item/PR-00001", 204)
     ebay.repondre("GET", "/sell/inventory/v1/offer", 404, {"errors": [{"errorId": 25713, "message": "No offer"}]})
     ebay.repondre("POST", "/sell/inventory/v1/offer", 201, {"offerId": "OFFRE-9"})

@@ -274,10 +274,9 @@ def preparer_publication(conn, ebay, tmp_path):
         {"localizedAspectName": "Marque", "aspectConstraint": {"aspectRequired": True}},
         {"localizedAspectName": "Type", "aspectConstraint": {"aspectRequired": True}},
     ]})
-    ebay.repondre("POST", "/ws/api.dll", corps=(
-        b'<?xml version="1.0"?><UploadSiteHostedPicturesResponse><Ack>Success</Ack><SiteHostedPictureDetails>'
-        b"<FullURL>https://i.ebayimg.com/00/s/MTYwMA==/z/abc/$_57.JPG?set_id=8800005007</FullURL>"
-        b"</SiteHostedPictureDetails></UploadSiteHostedPicturesResponse>"))
+    ebay.repondre("POST", "/commerce/media/v1_beta/image/create_image_from_file", 201, {
+        "imageUrl": "https://i.ebayimg.com/00/s/MTYwMA==/z/abc/$_57.JPG?set_id=8800005007",
+        "expirationDate": "2027-01-16T10:00:00.000Z"})
     ebay.repondre("PUT", r"/sell/inventory/v1/inventory_item/P-000001", 204)
     ebay.repondre("GET", "/sell/inventory/v1/offer", 404, {"errors": [{"errorId": 25713, "message": "No offer"}]})
     ebay.repondre("POST", "/sell/inventory/v1/offer", 201, {"offerId": "OFFRE-1"})
@@ -292,11 +291,14 @@ def test_publication_complete(conn, ebay, tmp_path):
     assert resultat["annonce_id"] == "387654321012"
     assert resultat["url"] == "https://www.ebay.fr/itm/387654321012"
 
-    photo = ebay.appel("POST", "/ws/api.dll")
-    assert photo["entetes"]["X-EBAY-API-SITEID"] == "71"
-    assert photo["entetes"]["X-EBAY-API-CALL-NAME"] == "UploadSiteHostedPictures"
-    assert photo["entetes"]["X-EBAY-API-IAF-TOKEN"] == "UTIL"
-    assert photo["corps"].index(b'name="XML Payload"') < photo["corps"].index(JPEG)
+    # Photo : Media API (l'ancien UploadSiteHostedPictures est arrêté par eBay depuis le 30/09/2026).
+    photo = ebay.appel("POST", "/commerce/media/v1_beta/image/create_image_from_file")
+    assert photo["hote"] == "apim.ebay.com"
+    assert photo["entetes"]["Authorization"] == "Bearer UTIL"
+    assert photo["entetes"]["Content-Type"].startswith("multipart/form-data; boundary=")
+    assert b'name="image"; filename="P-000001_1.jpg"' in photo["corps"] and JPEG in photo["corps"]
+    assert b"XML Payload" not in photo["corps"]
+    assert not [a for a in ebay.appels if a["chemin"] == "/ws/api.dll"]
 
     article = ebay.json("PUT", r"/sell/inventory/v1/inventory_item/P-000001")
     assert article["product"]["ean"] == ["Non applicable"]
@@ -323,13 +325,13 @@ def test_publication_complete(conn, ebay, tmp_path):
     assert miroir["source"] == "logiciel" and miroir["piece_id"] == p["id"] and miroir["statut"] == "en_ligne"
 
     # Republier ne renvoie pas la photo et met à jour l'annonce existante.
-    nb_photos = sum(1 for a in ebay.appels if a["chemin"] == "/ws/api.dll")
+    nb_photos = sum(1 for a in ebay.appels if a["chemin"].endswith("/create_image_from_file"))
     ebay.repondre("GET", "/sell/inventory/v1/offer", corps={"offers": [
         {"offerId": "OFFRE-1", "listing": {"listingId": "387654321012", "listingStatus": "ACTIVE"}}]})
     ebay.repondre("PUT", r"/sell/inventory/v1/offer/OFFRE-1", 204)
     deuxieme = annonces.publier(conn, "Ali", services.piece_par_code(conn, p["code"]), tmp_path)
     assert deuxieme["deja"] and deuxieme["annonce_id"] == "387654321012"
-    assert sum(1 for a in ebay.appels if a["chemin"] == "/ws/api.dll") == nb_photos
+    assert sum(1 for a in ebay.appels if a["chemin"].endswith("/create_image_from_file")) == nb_photos
 
 
 def test_publication_refusee_par_ebay(conn, ebay, tmp_path):

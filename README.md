@@ -325,6 +325,14 @@ eBay vend un produit, avec une quantité égale aux pièces disponibles.
 La description eBay indique honnêtement l'origine des photos (photo de la pièce
 vendue, ou photo d'une pièce identique).
 
+**Envoi des photos chez eBay** : le logiciel utilise la **Media API** d'eBay
+(l'ancienne méthode « UploadSiteHostedPictures » a été arrêtée par eBay le
+30 septembre 2026 et répondait « eBay (404) : envoi de la photo refusé »).
+Avant l'envoi, une photo trop grande est réduite à 1600 px, une photo de
+téléphone est redressée et un PNG est converti en JPEG ; une photo déjà
+correcte part telle quelle. Si eBay répond « reconnectez le compte eBay »,
+refaites **Paramètres → eBay → Se connecter**.
+
 ### 8. Stock et rangement
 
 Créez les bacs (`BAC-ECR-01`…) avec leur emplacement et leur zone. Au Zebra,

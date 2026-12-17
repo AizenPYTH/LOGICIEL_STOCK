@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import re
 import uuid
-from xml.sax.saxutils import escape
 
 from . import client
 from .client import ErreurEbay
@@ -79,34 +78,49 @@ def etats_autorises(environnement: str, jeton_app: str, categorie_id: str) -> li
 
 
 # --------------------------------------------------------------------------
-# Photos : hébergement chez eBay (UploadSiteHostedPictures, API Trading)
+# Photos : hébergement chez eBay (Media API, createImageFromFile)
 # --------------------------------------------------------------------------
+# L'ancien appel UploadSiteHostedPictures (API Trading) a été arrêté par eBay le
+# 30 septembre 2026 : il répond 404. La Media API le remplace.
+
+COTE_MAX_PHOTO = 1600
+
+
+def jpeg_pour_ebay(contenu: bytes) -> bytes:
+    """Photo prête pour eBay : JPEG, bien orientée, au plus 1600 px de côté.
+
+    Une photo déjà conforme est envoyée telle quelle (pas de perte de qualité) ;
+    un fichier illisible par Pillow est envoyé tel quel et eBay jugera.
+    """
+    try:
+        import io
+        from PIL import Image, ImageOps
+        with Image.open(io.BytesIO(contenu)) as image:
+            orientation = image.getexif().get(0x0112, 1)
+            if (image.format == "JPEG" and orientation in (0, 1)
+                    and max(image.size) <= COTE_MAX_PHOTO and image.mode in ("RGB", "L")):
+                return contenu
+            image = ImageOps.exif_transpose(image).convert("RGB")
+            image.thumbnail((COTE_MAX_PHOTO, COTE_MAX_PHOTO))
+            sortie = io.BytesIO()
+            image.save(sortie, "JPEG", quality=92, optimize=True)
+            return sortie.getvalue()
+    except Exception:   # noqa: BLE001 — Pillow absent ou fichier non image : envoi brut
+        return contenu
+
 
 def televerser_photo(environnement: str, jeton_acces: str, contenu: bytes, nom: str) -> str:
-    """Envoie une photo JPEG chez eBay et renvoie son adresse https (FullURL)."""
+    """Envoie une photo chez eBay et renvoie son adresse https (i.ebayimg.com)."""
     frontiere = "----LogicielStock" + uuid.uuid4().hex
-    xml = (
-        '<?xml version="1.0" encoding="utf-8"?>'
-        '<UploadSiteHostedPicturesRequest xmlns="urn:ebay:apis:eBLBaseComponents">'
-        f"<PictureName>{escape(nom[:100])}</PictureName>"
-        "<PictureSet>Supersize</PictureSet><ExtensionInDays>30</ExtensionInDays>"
-        "</UploadSiteHostedPicturesRequest>"
-    )
+    nom_simple = re.sub(r"[^A-Za-z0-9._-]+", "_", nom.rsplit(".", 1)[0])[:80] or "photo"
     corps = b"".join([
-        f'--{frontiere}\r\nContent-Disposition: form-data; name="XML Payload"\r\n'
-        f"Content-Type: text/xml;charset=utf-8\r\n\r\n{xml}\r\n".encode("utf-8"),
-        f'--{frontiere}\r\nContent-Disposition: form-data; name="image"; filename="{escape(nom)}"\r\n'
-        "Content-Type: image/jpeg\r\nContent-Transfer-Encoding: binary\r\n\r\n".encode("utf-8"),
-        contenu,
+        f'--{frontiere}\r\nContent-Disposition: form-data; name="image"; filename="{nom_simple}.jpg"\r\n'
+        "Content-Type: image/jpeg\r\n\r\n".encode("ascii"),
+        jpeg_pour_ebay(contenu),
         f"\r\n--{frontiere}--\r\n".encode("ascii"),
     ])
-    reponse = client.trading(environnement, jeton_acces, "UploadSiteHostedPictures", corps,
-                             f"multipart/form-data; boundary={frontiere}").decode("utf-8", "replace")
-    url = re.search(r"<FullURL>([^<]+)</FullURL>", reponse)
-    if url and re.search(r"<Ack>(Success|Warning)</Ack>", reponse):
-        return url.group(1).replace("&amp;", "&")
-    erreur = re.search(r"<LongMessage>([^<]+)</LongMessage>", reponse) or re.search(r"<ShortMessage>([^<]+)</ShortMessage>", reponse)
-    raise ErreurEbay("Photo refusée par eBay : " + (erreur.group(1) if erreur else "réponse inattendue"))
+    donnees = client.media_image(environnement, jeton_acces, corps, f"multipart/form-data; boundary={frontiere}")
+    return donnees["imageUrl"]
 
 
 # --------------------------------------------------------------------------

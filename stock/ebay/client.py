@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import ssl
 import threading
 import time
@@ -42,6 +43,11 @@ def hote_api(environnement: str) -> str:
     return "https://api.sandbox.ebay.com" if environnement == "sandbox" else "https://api.ebay.com"
 
 
+def hote_media(environnement: str) -> str:
+    """Hôte de la Media API (photos) : différent de celui des autres API REST."""
+    return "https://apim.sandbox.ebay.com" if environnement == "sandbox" else "https://apim.ebay.com"
+
+
 def hote_auth(environnement: str) -> str:
     return "https://auth.sandbox.ebay.com" if environnement == "sandbox" else "https://auth.ebay.com"
 
@@ -51,13 +57,14 @@ def hote_auth(environnement: str) -> str:
 # --------------------------------------------------------------------------
 
 def _transport_urllib(methode: str, url: str, entetes: dict, corps: bytes | None, delai: float):
+    """Renvoie (statut, corps, en-têtes de la réponse)."""
     requete = urllib.request.Request(url, data=corps, method=methode, headers=entetes)
     contexte = ssl.create_default_context()
     try:
         with urllib.request.urlopen(requete, timeout=delai, context=contexte) as r:
-            return r.status, r.read()
+            return r.status, r.read(), dict(r.headers.items())
     except urllib.error.HTTPError as exc:
-        return exc.code, exc.read()
+        return exc.code, exc.read(), dict(exc.headers.items()) if exc.headers else {}
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         raise ErreurEbay(f"eBay injoignable : vérifiez la connexion Internet du PC ({exc}).") from exc
 
@@ -74,10 +81,18 @@ def bloquer(raison: str | None) -> None:
     BLOCAGE = raison
 
 
-def envoyer(methode: str, url: str, entetes: dict, corps: bytes | None = None, delai: float = 45.0):
+def envoyer_complet(methode: str, url: str, entetes: dict, corps: bytes | None = None, delai: float = 45.0):
+    """Renvoie (statut, corps, en-têtes en minuscules) ; un faux transport peut ne renvoyer que (statut, corps)."""
     if BLOCAGE:
         raise ErreurEbay(BLOCAGE)
-    return transport(methode, url, entetes, corps, delai)
+    reponse = transport(methode, url, entetes, corps, delai)
+    en_tetes = reponse[2] if len(reponse) > 2 else {}
+    return reponse[0], reponse[1], {str(k).lower(): v for k, v in (en_tetes or {}).items()}
+
+
+def envoyer(methode: str, url: str, entetes: dict, corps: bytes | None = None, delai: float = 45.0):
+    statut, brut, _ = envoyer_complet(methode, url, entetes, corps, delai)
+    return statut, brut
 
 
 # --------------------------------------------------------------------------
@@ -187,8 +202,57 @@ def rest(environnement: str, jeton_acces: str, methode: str, chemin: str,
     return reponse
 
 
+CHEMIN_MEDIA_IMAGE = "/commerce/media/v1_beta/image"
+
+
+def _erreur_photo(statut: int, donnees) -> ErreurEbay:
+    exc = erreur_depuis_reponse(statut, donnees)
+    if statut == 403:
+        return ErreurEbay("eBay (403) : envoi de la photo refusé — reconnectez le compte eBay "
+                          "(Paramètres → eBay → Se connecter) pour redonner les droits.", statut, exc.codes)
+    if 190201 in exc.codes:
+        return ErreurEbay(f"eBay ({statut}) : photo trop lourde pour eBay.", statut, exc.codes)
+    if 190202 in exc.codes:
+        return ErreurEbay(f"eBay ({statut}) : dimensions de la photo refusées par eBay.", statut, exc.codes)
+    return ErreurEbay("Photo refusée — " + str(exc), statut, exc.codes)
+
+
+def media_image(environnement: str, jeton_acces: str, corps: bytes, type_contenu: str) -> dict:
+    """Media API : envoie une photo chez eBay (createImageFromFile) et renvoie {imageUrl, …}.
+
+    Remplace UploadSiteHostedPictures (API Trading), arrêté par eBay le 30 septembre 2026.
+    """
+    hote = hote_media(environnement)
+    entetes = {"Authorization": f"Bearer {jeton_acces}", "Accept": "application/json",
+               "Content-Type": type_contenu}
+    for essai in range(3):
+        statut, brut, en_tetes = envoyer_complet("POST", f"{hote}{CHEMIN_MEDIA_IMAGE}/create_image_from_file",
+                                                 entetes, corps, delai=90.0)
+        if statut != 429 or essai == 2:
+            break
+        time.sleep(2 * (essai + 1))   # limite eBay : 50 photos par 5 secondes
+    donnees = _decoder(brut)
+    if statut >= 400:
+        raise _erreur_photo(statut, donnees)
+    if isinstance(donnees, dict) and donnees.get("imageUrl"):
+        return donnees
+    # Adresse absente de la réponse : on la relit avec l'identifiant donné dans l'en-tête Location.
+    trouve = re.search(r"/image/([^/?#]+)", en_tetes.get("location") or "")
+    if not trouve:
+        raise ErreurEbay("Photo envoyée mais eBay n'a pas renvoyé son adresse : réessayez.", statut)
+    identifiant = urllib.parse.quote(trouve.group(1), safe="")
+    statut, brut = envoyer("GET", f"{hote}{CHEMIN_MEDIA_IMAGE}/{identifiant}",
+                           {"Authorization": f"Bearer {jeton_acces}", "Accept": "application/json"})
+    donnees = _decoder(brut)
+    if statut >= 400:
+        raise _erreur_photo(statut, donnees)
+    if not (isinstance(donnees, dict) and donnees.get("imageUrl")):
+        raise ErreurEbay("Photo envoyée mais eBay n'a pas renvoyé son adresse : réessayez.", statut)
+    return donnees
+
+
 def trading(environnement: str, jeton_acces: str, appel: str, corps: bytes, type_contenu: str) -> bytes:
-    """Appel à l'API Trading (XML) — utilisée seulement pour héberger les photos chez eBay."""
+    """Appel à l'API Trading (XML) — synchronisation des annonces (GetMyeBaySelling…)."""
     url = ("https://api.sandbox.ebay.com" if environnement == "sandbox" else "https://api.ebay.com") + "/ws/api.dll"
     entetes = {
         "X-EBAY-API-COMPATIBILITY-LEVEL": "1193",
@@ -199,5 +263,5 @@ def trading(environnement: str, jeton_acces: str, appel: str, corps: bytes, type
     }
     statut, brut = envoyer("POST", url, entetes, corps, delai=90.0)
     if statut >= 400:
-        raise ErreurEbay(f"eBay ({statut}) : envoi de la photo refusé.", statut)
+        raise ErreurEbay(f"eBay ({statut}) : appel {appel} refusé.", statut)
     return brut
