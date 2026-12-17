@@ -38,7 +38,7 @@
       {{ lien('stock.produits', ('stock.produits', 'stock.produit', 'stock.pieces', 'stock.piece', 'stock.phototheque', 'stock.photos_manquantes'), 'Pièces', 'boite', nav.produits) }}
       {{ lien('stock.bacs', ('stock.bacs', 'stock.bac'), 'Rangement', 'bac', nav.a_ranger, True) }}
       <div class="rail-section">Vente</div>
-      {{ lien('stock.ebay_annonces', ('stock.ebay_annonces', 'stock.piece_ebay', 'stock.ebay_preparer', 'stock.ebay_revue', 'stock.ebay_fiches', 'stock.ebay_fiche', 'stock.ebay_apercu', 'stock.produit_ebay'), 'Annonces eBay', 'ebay', nav.ebay_en_ligne) }}
+      {% if poste_ebay %}{{ lien('stock.ebay_annonces', ('stock.ebay_annonces', 'stock.piece_ebay', 'stock.ebay_preparer', 'stock.ebay_revue', 'stock.ebay_fiches', 'stock.ebay_fiche', 'stock.ebay_apercu', 'stock.produit_ebay'), 'Annonces eBay', 'ebay', nav.ebay_en_ligne) }}{% endif %}
       {{ lien('stock.ventes', ('stock.ventes', 'stock.vente_controle'), 'Ventes', 'euro', nav.ventes_a_expedier, True) }}
       {{ lien('stock.rentabilite', ('stock.rentabilite',), 'Rentabilité', 'graphique') }}
       <div class="rail-section">Réglages</div>
@@ -49,12 +49,12 @@
       <a class="statut-ligne" href="{{ url_for('stock.impressions') }}">
         <i class="point {{ etat.imprimante.classe }}" data-point="imprimante"></i>Étiquettes
         <span data-texte="imprimante">{{ etat.imprimante.texte }}</span></a>
-      <a class="statut-ligne" href="{{ url_for('stock.parametres_zebra') }}">
+      {% if poste_zebra %}<a class="statut-ligne" href="{{ url_for('stock.parametres_zebra') }}">
         <i class="point {{ etat.zebra.classe }}" data-point="zebra"></i>Zebra
-        <span data-texte="zebra">{{ etat.zebra.texte }}</span></a>
-      <a class="statut-ligne" href="{{ url_for('stock.parametres_ebay') }}">
+        <span data-texte="zebra">{{ etat.zebra.texte }}</span></a>{% endif %}
+      {% if poste_ebay %}<a class="statut-ligne" href="{{ url_for('stock.parametres_ebay') }}">
         <i class="point {{ etat.ebay.classe }}" data-point="ebay"></i>eBay
-        <span data-texte="ebay">{{ etat.ebay.texte }}</span></a>
+        <span data-texte="ebay">{{ etat.ebay.texte }}</span></a>{% endif %}
       <a class="rail-version" href="{{ url_for('stock.mise_a_jour') }}" title="Mise à jour du logiciel">Version {{ version }}{% if maj.locale.build %} · n° {{ maj.locale.build }}{% endif %}{% if maj.disponible %} · <strong>nouvelle version</strong>{% endif %}</a>
     </div>
   </aside>
@@ -143,7 +143,8 @@
   ('Compte eBay', url_for('stock.parametres_ebay'), 'Action', 'connexion', ''),
 ] %}
 <script type="application/json" id="actions-rapides" data-aller="{{ url_for('stock.aller') }}" data-recherche="{{ url_for('stock.recherche') }}">
-{{ actions_rapides|map('list')|list|tojson }}
+{%- set ns = namespace(liste=[]) %}{% for a in actions_rapides %}{% if poste_ebay or ('eBay' not in a[0] and '/ebay' not in a[1]) %}{% set ns.liste = ns.liste + [a] %}{% endif %}{% endfor -%}
+{{ ns.liste|map('list')|list|tojson }}
 </script>
 <script src="{{ url_for('static', filename='photos.js') }}?v={{ version }}"></script>
 <script src="{{ url_for('static', filename='app.js') }}?v={{ version }}"></script>

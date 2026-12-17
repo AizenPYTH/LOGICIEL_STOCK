@@ -31,12 +31,13 @@ def recevoir_photos(prefixe: str, journal_objet: str | None = None, **cible):
     """Enregistre les photos envoyées (déjà réduites en JPEG par le navigateur) pour la cible donnée."""
     fichiers = [f for f in request.files.getlist("photos") if f and f.filename]
     c = conn()
-    enregistrees, refusees = 0, 0
+    enregistrees, refusees, captures = 0, 0, 0
     for i, fichier in enumerate(fichiers, 1):
         contenu = fichier.read(photos.TAILLE_MAX + 1)
         if not photos.jpeg_valide(contenu):
             refusees += 1
             continue
+        captures += photos.ressemble_capture(contenu)
         nom = photos.nom_fichier(prefixe, i)
         (_dossier_photos() / nom).write_bytes(contenu)
         photos.ajouter(c, nom, legende=request.form.get("legende") or None, **cible)
@@ -47,9 +48,12 @@ def recevoir_photos(prefixe: str, journal_objet: str | None = None, **cible):
     message = f"{enregistrees} photo(s) ajoutée(s)."
     if refusees:
         message += f" {refusees} fichier(s) refusé(s) : photos JPEG de moins de 15 Mo seulement."
+    if captures:
+        message += (f" Attention : {captures} photo(s) {photos.ALERTE_CAPTURE} (format très allongé)."
+                    " Vérifiez que c'est la bonne photo avant de publier.")
     if request.accept_mimetypes.best == "application/json" or request.headers.get("X-Requested-With"):
-        return jsonify({"ok": enregistrees > 0, "message": message}), (200 if enregistrees else 400)
-    flash(message, "ok" if enregistrees else "erreur")
+        return jsonify({"ok": enregistrees > 0, "message": message, "captures": captures}), (200 if enregistrees else 400)
+    flash(message, ("attention" if captures else "ok") if enregistrees else "erreur")
     return redirect(retour_sur(request.referrer or url_for("stock.accueil")))
 
 
@@ -230,11 +234,16 @@ def import_apercu(import_id):
             ecrire(lambda c: reception.mettre_a_jour_import(c, import_id, lignes), "Lignes vérifiées à nouveau.")
         return redirect(url_for("stock.import_apercu", import_id=import_id))
     facture = reception.facture_de(imp)
+    noms = apple.noms_references(c)
     if facture:
         facture["controles"] = factures.controler(facture, [x for x in lignes if not x.get("ignoree")])
     return render_template(
         "import.html", imp=imp, lot=lot, lignes=lignes, resume=reception.resume(lignes), facture=facture,
-        groupes=factures.groupes_modele_couleur(lignes) if facture else None, titre_groupe=factures.titre_groupe,
+        groupes=factures.groupes_modele_couleur(lignes, noms) if facture else None,
+        titre_groupe=lambda x: factures.titre_groupe(x, noms),
+        # Affichage rangé par référence + couleur ; « i » reste la position enregistrée (noms des champs).
+        lignes_rangees=sorted(enumerate(lignes), key=lambda t: factures.cle_modele_couleur(t[1])) if facture
+        else list(enumerate(lignes)),
         modeles=apple.modeles_par_reference(c), toutes_couleurs=[r["couleur"] for r in apple.toutes_couleurs(c)],
     )
 
@@ -287,11 +296,13 @@ def lot(code):
         "SELECT m.*, (SELECT COUNT(*) FROM pieces p WHERE p.mac_id = m.id AND p.statut != 'rebut') AS nb_pieces,"
         " (SELECT COUNT(*) FROM diagnostics d WHERE d.mac_id = m.id AND d.etat = 'defectueux') AS nb_defauts"
         " FROM macs m WHERE m.lot_id = ?"
-        " ORDER BY COALESCE(m.modele, m.reference) IS NULL, COALESCE(m.modele, m.reference), m.couleur IS NULL, m.couleur, m.id",
+        " ORDER BY m.reference IS NULL, m.reference, m.couleur IS NULL, m.couleur, m.id",
         (lot_["id"],)).fetchall()
+    noms = apple.noms_references(c)
+    groupe_mac = lambda m: _groupe_mac(m, noms)  # noqa: E731
     groupes_macs = {}
     for m in macs:
-        cle = _groupe_mac(m)
+        cle = groupe_mac(m)
         groupes_macs[cle] = groupes_macs.get(cle, 0) + 1
     par_reference = c.execute(
         "SELECT COALESCE(reference, 'Sans référence') AS reference, couleur, COUNT(*) AS n FROM macs WHERE lot_id = ?"
@@ -300,7 +311,7 @@ def lot(code):
     from . import rentabilite
     return render_template(
         "lot.html", lot=lot_, detail=detail, macs=macs, par_reference=par_reference, groupes_macs=groupes_macs,
-        groupe_mac=_groupe_mac, parcours=parcours.palette(c, lot_),
+        groupe_mac=groupe_mac, parcours=parcours.palette(c, lot_),
         bilan_suppression=suppression.bilan_lot(c, lot_),
         bilan=rentabilite.Calcul(c).bilan_lot(lot_["id"]), frais=rentabilite.frais_du_lot(c, lot_["id"]),
         TYPES_FRAIS=rentabilite.TYPES_FRAIS,
@@ -317,9 +328,11 @@ def lot_documents(code):
     return redirect(url_for("stock.lot", code=lot_["code"]))
 
 
-def _groupe_mac(m) -> str:
-    """Intertitre de la liste des Mac d'une palette : modèle — couleur."""
-    return f"{m['modele'] or m['reference'] or 'Modèle à identifier'} — {m['couleur'] or 'couleur non précisée'}"
+def _groupe_mac(m, noms: dict | None = None) -> str:
+    """Intertitre des listes de Mac : référence — couleur, toutes années ensemble (« MacBook Pro 13" A1708 — Argent »)."""
+    ref = m["reference"]
+    modele = (noms or {}).get(ref, ref) if ref else (m["modele"] or "Modèle à identifier")
+    return f"{modele} — {m['couleur'] or 'couleur non précisée'}"
 
 
 @bp.route("/documents/<int:doc_id>")
@@ -368,9 +381,17 @@ def macs():
         valeurs.append(filtre["grade"])
     elif filtre["grade"] == "aucun":
         conditions.append("m.grade IS NULL")
-    sql = SQL_MACS + (" WHERE " + " AND ".join(conditions) if conditions else "") + " ORDER BY m.id DESC LIMIT 1000"
+    sql = SQL_MACS + (" WHERE " + " AND ".join(conditions) if conditions else "") \
+        + " ORDER BY m.reference IS NULL, m.reference, m.couleur IS NULL, m.couleur, m.id DESC LIMIT 1000"
+    liste = c.execute(sql, valeurs).fetchall()
+    noms = apple.noms_references(c)
+    groupe_mac = lambda m: _groupe_mac(m, noms)  # noqa: E731
+    quantites = {}
+    for m in liste:
+        g = quantites.setdefault(groupe_mac(m), {"n": 0, "reference": m["reference"], "couleur": m["couleur"]})
+        g["n"] += 1
     return render_template(
-        "macs.html", macs=c.execute(sql, valeurs).fetchall(), filtre=filtre,
+        "macs.html", macs=liste, filtre=filtre, groupe_mac=groupe_mac, quantites=quantites,
         references=c.execute("SELECT reference, COUNT(*) AS n FROM macs WHERE reference IS NOT NULL GROUP BY reference"
                              " ORDER BY n DESC").fetchall(),
         lots=services.lots(c), gabarits=atelier.gabarits(c),
@@ -918,7 +939,10 @@ def demontage_masse():
     pieces_groupees = [categories[k] for k in ordre if k in categories]
     return render_template(
         "demontage_masse.html", source=source, gabarit=gabarit, portee=portee, selection=",".join(selection),
-        lignes=[{"code": k, "categorie": categories.get(k), **modele_decisions[k]} for k in ordre if k in categories],
+        lignes=[{"code": k, "categorie": categories.get(k), **modele_decisions[k],
+                 "secondaire": k in atelier.RAREMENT_VENDUES
+                 and modele_decisions[k].get("decision") in ("ensemble", "non_recupere")}
+                for k in ordre if k in categories],
         candidats=candidats, choisis=choisis, simulation=simulation, par_mac=par_mac, differences=differences,
         perso=perso, perso_json=json.dumps(perso, ensure_ascii=False), ouverts=ouverts,
         editeurs={m["code"]: _lignes_perso(c, m, modele_decisions, perso.get(m["code"])) for m in candidats
@@ -1038,10 +1062,11 @@ def produit(code):
         return redirect(url_for("stock.produit", code=pr["code"]))
     liste_photos, provenance = photos.pour_produit(c, pr)
     params = services.parametres(c)
+    photos_produit = photos.de_produit(c, pr["id"])
     return render_template(
-        "produit.html", pr=pr, pieces=produits.pieces_du_groupe(c, pr["groupe_id"], ("en_stock", "reservee", "interne")),
+        "produit.html", pr=pr, douteuses=photos.captures([*photos_produit, *liste_photos], _dossier_photos()), pieces=produits.pieces_du_groupe(c, pr["groupe_id"], ("en_stock", "reservee", "interne")),
         vendues=produits.pieces_du_groupe(c, pr["groupe_id"], ("vendue",)),
-        caracteristiques=produits.caracteristiques(c, pr), photos_produit=photos.de_produit(c, pr["id"]),
+        caracteristiques=produits.caracteristiques(c, pr), photos_produit=photos_produit,
         photos_annonce=liste_photos, provenance=provenance,
         propositions=photos.propositions(c, pr) if not liste_photos or provenance != "produit" else [],
         titre=produits.titre_ebay(c, pr, params.get("titre_couleur_langue", "en")),
@@ -1159,10 +1184,12 @@ def piece(code):
         return redirect(url_for("stock.piece", code=p["code"]))
     from .ebay import annonces as ebay_annonces
     from .web import _diagnostic_piece
+    photos_piece = photos.de_piece(c, p["id"])
     return render_template(
         "piece.html", piece=p, trace=services.trace_piece(p), attrs=produits.lire_attributs(p),
         bilan_suppression=suppression.bilan_piece(c, p),
-        historique=services.historique(c, p["code"], 50), photos_piece=photos.de_piece(c, p["id"]),
+        historique=services.historique(c, p["code"], 50), photos_piece=photos_piece,
+        douteuses=photos.captures(photos_piece, _dossier_photos()),
         diagnostic=_diagnostic_piece(c, p), composants=services.composants(c, p["id"]),
         produit=produits.produit_de_piece(c, p),
         a_completer=produits.a_completer(c.execute("SELECT * FROM categories WHERE id = ?", (p["categorie_id"],)).fetchone(),

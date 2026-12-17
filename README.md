@@ -34,7 +34,8 @@ sur la pièce et je passe à la suivante.**
 12. [Mise à jour depuis la version 1.0 (ou 0.3)](#mise-à-jour-depuis-la-version-10-ou-03)
 13. [Ce qui a été vérifié, ce qui reste à essayer chez vous](#ce-qui-a-été-vérifié-ce-qui-reste-à-essayer-chez-vous)
 14. [Récupérer l'exe](#récupérer-lexe)
-15. [Pour les développeurs](#pour-les-développeurs)
+15. [Donner le logiciel à quelqu'un (sans eBay, imprimante ni Zebra)](#donner-le-logiciel-à-quelquun-sans-ebay-imprimante-ni-zebra)
+16. [Pour les développeurs](#pour-les-développeurs)
 
 ## Comment ça marche
 
@@ -409,6 +410,14 @@ Avant l'envoi, une photo trop grande est réduite à 1600 px, une photo de
 téléphone est redressée et un PNG est converti en JPEG ; une photo déjà
 correcte part telle quelle. Si eBay répond « reconnectez le compte eBay »,
 refaites **Paramètres → eBay → Se connecter**.
+
+**Mauvaise photo (capture d'écran)** : une image très allongée en hauteur (rapport
+largeur/hauteur au-delà de 1:1,9, comme une capture d'écran d'iPhone ou d'Android) est
+signalée dès l'envoi, marquée « Capture d'écran ? » sur la fiche du produit, sur la page
+de l'annonce (qui montre exactement les photos envoyées à eBay) et dans la revue avant
+publication. Rien n'est bloqué : si ce n'est pas la bonne, supprimez-la (corbeille),
+ajoutez la vraie photo puis **Mettre à jour sur eBay**. Dans la galerie du téléphone,
+les captures d'écran sont mélangées aux photos : vérifiez la miniature avant d'envoyer.
 
 ### 8. Stock et rangement
 
@@ -985,6 +994,29 @@ est publié dans les **Releases** du dépôt (« Stock Mac 1.1.0 — n° … »,
 [mises à jour](#mise-à-jour-du-logiciel-en-un-clic). Le même exe reste aussi dans l'onglet
 **Actions** → « Fabriquer LogicielStock.exe » → **Artifacts** → `LogicielStock-windows`
 (connexion GitHub nécessaire).
+
+## Donner le logiciel à quelqu'un (sans eBay, imprimante ni Zebra)
+
+Chaque version publiée contient, à côté de `LogicielStock.exe`, un fichier
+**`StockMac-partage.zip`** (page **Releases** du dépôt, sans compte GitHub). C'est le
+**même logiciel**, prêt à envoyer :
+
+- `Stock Mac/LogicielStock.exe` : le même exe (il reçoit aussi les mises à jour en un clic) ;
+- `Stock Mac/donnees/` : une base **neuve et vide** (seule la base Apple de référence y est),
+  créée de zéro sur GitHub : **aucune de vos données, aucun réglage ni aucune clé eBay** n'y est ;
+- `Stock Mac/LISEZMOI.txt` : le mode d'emploi pour la personne.
+
+Ce poste est déjà réglé dans **Paramètres → Ce poste** :
+- **sans compte eBay** : menus, boutons, colonnes et annonces eBay masqués ; une pièce vendue
+  se note sur sa fiche (ou en la scannant) avec « Vendue » ;
+- **sans imprimante d'étiquettes** : rien ne s'imprime tout seul, « Imprimer » ouvre la fenêtre
+  d'impression de Windows (n'importe quelle imprimante, ou « Microsoft Print to PDF ») ;
+- **sans téléphone Zebra** : l'état du Zebra n'est plus affiché (une douchette USB ou le
+  clavier fonctionnent toujours).
+
+Tout le reste est identique : palettes, factures, MacBook, diagnostic, démontage, pièces,
+photos, rangement, rentabilité, sauvegardes. Les cases se recochent à tout moment.
+Le zip est fabriqué par `outils/preparer_partage.py` (vérifié par `tests/test_partage.py`).
 
 ## Pour les développeurs
 

@@ -9,7 +9,7 @@
     <input type="hidden" name="annonces" value="0"><input type="hidden" name="retour" value="{{ request.full_path }}">
     <button type="submit" class="secondaire" {{ 'disabled' if synchro.en_cours }}>{{ icone('actualiser') }}{{ 'Synchronisation…' if synchro.en_cours else 'Relire les ventes' }}</button>
   </form>
-  {% else %}
+  {% elif poste_ebay %}
   <a class="bouton primaire" href="{{ url_for('stock.parametres_ebay') }}">{{ icone('lien') }}Connecter eBay</a>
   {% endif %}
 {% endcall %}
@@ -97,7 +97,7 @@
 </div>
 {% else %}
   <div class="carte-corps">{{ vide({'a_expedier': 'Aucune vente à expédier', 'a_verifier': 'Rien à vérifier', 'toutes': 'Aucune vente pour le moment'}[onglet],
-      "Les ventes eBay apparaissent ici dès qu'elles sont passées." if etat_ebay.connecte else "Connectez le compte eBay dans Paramètres → eBay.", "euro") }}</div>
+      "Les ventes eBay apparaissent ici dès qu'elles sont passées." if etat_ebay.connecte else ("Connectez le compte eBay dans Paramètres → eBay." if poste_ebay else "Sans eBay sur ce poste : une pièce vendue se note sur sa fiche (ou en la scannant) avec « Vendue »."), "euro") }}</div>
 {% endif %}
 </section>
 {% endblock %}

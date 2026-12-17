@@ -9,7 +9,7 @@
     <input type="hidden" name="retour" value="{{ request.full_path }}">
     <button type="submit" class="secondaire">{{ icone('imprimante') }}Réimprimer le QR</button>
   </form>
-  {% if produit %}<a class="bouton primaire" href="{{ url_for('stock.produit_ebay', code=produit.code) }}">{{ icone('ebay') }}Annonce du produit</a>{% endif %}
+  {% if produit and poste_ebay %}<a class="bouton primaire" href="{{ url_for('stock.produit_ebay', code=produit.code) }}">{{ icone('ebay') }}Annonce du produit</a>{% endif %}
 {% endcall %}
 
 {% if piece.statut == 'integree' and piece.parent_code_piece %}
@@ -87,7 +87,7 @@
     {% call repli("Photos de cette pièce", "photo", cle="piece-photos") %}
       <div class="carte-corps">
         <p class="doux petit" style="margin-bottom:10px">Pour une pièce avec un défaut. Les photos communes se mettent sur le produit.</p>
-        {{ galerie(photos_piece, url_for('stock.piece_photos', code=piece.code)) }}
+        {{ galerie(photos_piece, url_for('stock.piece_photos', code=piece.code), douteuses=douteuses) }}
       </div>
     {% endcall %}
   </div>

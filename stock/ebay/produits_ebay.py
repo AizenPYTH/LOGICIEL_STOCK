@@ -480,6 +480,9 @@ def controle(conn, lignes: list[dict]) -> None:
             pbs.append("champ {…} non remplacé")
         attendue = categorie_par_defaut(pr)[0]
         memo = memoire(conn, pr["categorie_id"]).get("categorie_ebay_id")
+        if x.get("captures"):
+            n = len(x["captures"])
+            avert.append(f"{n} photo{'s' if n > 1 else ''} {photos.ALERTE_CAPTURE}")
         if a.get("categorie_id") and a["categorie_id"] not in (attendue, memo):
             avert.append(f"catégorie inhabituelle pour « {pr['categorie']} » ({memo or attendue} habituellement)")
         q_max = a.get("quantite_max")

@@ -441,6 +441,9 @@ def valider_import(conn, operateur, lot, import_id: int, lignes: list[dict]) -> 
         raise ErreurMetier("Aucun Mac à créer.")
     facture = facture_de(imp)
     codes = []
+    if facture:  # Mac créés à la suite par référence + couleur (après les corrections faites dans le tableau)
+        from .factures import cle_modele_couleur
+        lignes = sorted(lignes, key=cle_modele_couleur)
     for x in lignes:
         if x.get("ignoree"):
             continue

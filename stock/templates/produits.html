@@ -9,13 +9,13 @@
     <a href="{{ url_for('stock.phototheque') }}">{{ icone('image') }}Photothèque</a>
     <a href="{{ url_for('stock.bacs') }}">{{ icone('bac') }}Rangement</a>
   {% endcall %}
-  <a class="bouton primaire" href="{{ url_for('stock.ebay_revue') }}">{{ icone('ebay') }}Préparer les annonces</a>
+  {% if poste_ebay %}<a class="bouton primaire" href="{{ url_for('stock.ebay_revue') }}">{{ icone('ebay') }}Préparer les annonces</a>{% endif %}
 {% endcall %}
 
 {{ cles([
   ("Produits en stock", stats.produits),
   ("Pièces à vendre", stats.en_stock ~ ((" · " ~ stats.reservees ~ " réservée(s)") if stats.reservees else "")),
-  ("Pas encore en vente", stats.ebay_a_vendre),
+  ("Pas encore en vente", stats.ebay_a_vendre) if poste_ebay else ("Vendues", stats.vendues),
   ("À ranger", stats.a_ranger),
 ]) }}
 
@@ -40,7 +40,7 @@
   <form method="post" action="{{ url_for('stock.ebay_preparer') }}">
     <div class="tableau-conteneur"><table data-triable class="tableau">
       <thead><tr><th class="case"><input type="checkbox" data-tout-cocher="produits" aria-label="Tout cocher"></th><th>Produit</th><th>Grade</th><th>Origine</th>
-        <th class="droite">Dispo.</th><th class="droite">Réserv.</th><th class="droite">Vendues</th><th class="centre">Photos</th><th>Annonce eBay</th></tr></thead>
+        <th class="droite">Dispo.</th><th class="droite">Réserv.</th><th class="droite">Vendues</th><th class="centre">Photos</th>{% if poste_ebay %}<th>Annonce eBay</th>{% endif %}</tr></thead>
       <tbody>
       {% for p in produits %}
         <tr>
@@ -53,16 +53,16 @@
           <td class="droite nombre">{{ p.reservees or '' }}</td>
           <td class="droite nombre doux">{{ p.vendues or '' }}</td>
           <td class="centre">{% if p.nb_photos %}<span class="badge ok">{{ p.nb_photos }}</span>{% else %}<span class="tres-doux">—</span>{% endif %}</td>
-          <td>{% if p.annonce_statut %}{{ badge(p.annonce_statut, STATUTS_ANNONCE) }}{% if p.annonce_statut == 'publiee' %} <span class="doux petit">qté {{ p.annonce_quantite }}</span>{% endif %}
-            {% else %}<span class="tres-doux">aucune</span>{% endif %}</td>
+          {% if poste_ebay %}<td>{% if p.annonce_statut %}{{ badge(p.annonce_statut, STATUTS_ANNONCE) }}{% if p.annonce_statut == 'publiee' %} <span class="doux petit">qté {{ p.annonce_quantite }}</span>{% endif %}
+            {% else %}<span class="tres-doux">aucune</span>{% endif %}</td>{% endif %}
         </tr>
       {% endfor %}
       </tbody>
     </table></div>
-    <div class="barre-collante">
+    {% if poste_ebay %}<div class="barre-collante">
       <span class="resume">Cochez les produits à mettre en vente : titres, descriptions, catégories, photos et quantités sont préparés automatiquement, puis relus avant publication.</span>
       <button type="submit" class="primaire">{{ icone('ebay') }}Préparer les annonces</button>
-    </div>
+    </div>{% endif %}
   </form>
   {% else %}
   <div class="carte-corps">{{ vide("Aucun produit", "Les produits apparaissent après le démontage des Mac.", "boite") }}</div>

@@ -28,7 +28,13 @@ DECISIONS = {
 CREE_PIECE = {"vente": "en_stock", "ensemble": "integree", "interne": "interne"}
 
 # Petites pièces non retenues d'office quand leur ensemble n'est pas gardé entier
-FAIBLE_VALEUR = {"DISS", "NAPE", "NAPT", "NAPB", "MIC", "ANT", "NAP", "AUT", "ALI", "CHA"}
+# Pièces jamais vendues seules (relevé des annonces eBay du vendeur, déc. 2026 : aucune annonce de coque,
+# charnières, caméra, antennes, micro, dissipateur, dalle seule, Touch Bar ou barrette de RAM).
+# Au démontage : non récupérées d'office et repliées sous « Autres pièces » ; dans un ensemble gardé
+# (écran, top case, carte mère) elles restent « dans l'ensemble », comme avant.
+RAREMENT_VENDUES = frozenset({"DAL", "CAM", "NAPE", "CHA", "ANT", "TB", "NAPT", "NAPB", "MIC", "RAM", "DISS",
+                              "COQ", "ALI", "AUT", "NAP"})
+FAIBLE_VALEUR = {"DISS", "NAPE", "NAPT", "NAPB", "MIC", "ANT", "NAP", "AUT", "ALI", "CHA"} | RAREMENT_VENDUES
 
 # Points de diagnostic qui n'existent pas sur tous les modèles
 _POINTS_SI = {"TOUCH_BAR": "touch_bar", "TOUCH_ID": "touch_id", "VENTILATEUR": "ventilateur"}
@@ -275,7 +281,11 @@ def plan_demontage(conn, mac) -> list[dict]:
             "pieces": existantes, "enregistre": r is not None,
             "verrouillee": any(p["statut"] in ("reservee", "vendue")
                                or (p["statut"] == "integree" and p["parent_statut"] in ("reservee", "vendue")) for p in existantes),
+            "faible": c["code"] in FAIBLE_VALEUR,
         })
+        # Repliée d'office seulement si rien ne la distingue : jamais vendue seule, rien de créé, pas de défaut.
+        plan[-1]["secondaire"] = (c["code"] in RAREMENT_VENDUES and decision in ("ensemble", "non_recupere")
+                                  and not existantes and etat not in ("defectueux", "absent"))
     return plan
 
 

@@ -308,9 +308,31 @@
     });
   });
 
+  // « Autres pièces » repliées (démontage en série) : les champs restent envoyés avec le formulaire.
+  document.querySelectorAll('[data-montrer-secondaires]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var cible = document.getElementById(b.getAttribute('data-montrer-secondaires'));
+      if (!cible) { return; }
+      var montre = cible.classList.toggle('reduit') === false;
+      b.querySelector('span').textContent = montre ? 'Masquer les autres pièces'
+        : 'Autres pièces (' + cible.querySelectorAll('.secondaire').length + ')';
+    });
+  });
+
   // ---------- Démontage : décisions, ensembles, origine ----------
   var formDem = document.querySelector('[data-demontage]');
   if (formDem) {
+    // « Autres pièces » : celles jamais vendues seules, repliées d'office (toujours envoyées avec le formulaire).
+    var boutonAutres = formDem.querySelector('[data-autres-pieces]');
+    if (boutonAutres) {
+      boutonAutres.addEventListener('click', function () {
+        var arbre = formDem.querySelector('.arbre');
+        var montre = arbre.classList.toggle('reduit') === false;
+        boutonAutres.setAttribute('aria-pressed', montre ? 'true' : 'false');
+        boutonAutres.querySelector('span').textContent = montre ? 'Masquer les autres pièces'
+          : 'Autres pièces (' + arbre.querySelectorAll('.noeud.secondaire').length + ')';
+      });
+    }
     var noeuds = Array.prototype.slice.call(formDem.querySelectorAll('[data-noeud]'));
     var decision = function (n) { var c = n.querySelector('input[type=radio]:checked'); return c ? c.value : (n.querySelector('input[type=hidden][name^=decision_]') || {}).value; };
     var choisir = function (n, v) { var r = n.querySelector('input[type=radio][value="' + v + '"]'); if (r) { r.checked = true; } };
@@ -339,6 +361,7 @@
         }
         var cree = ['vente', 'ensemble', 'interne'].indexOf(decision(n)) >= 0;
         n.classList.toggle('inactif', !cree);
+        n.classList.toggle('dans-ensemble', decision(n) === 'ensemble');
       });
       var vente = 0, ensemble = 0, interne = 0, apple = false;
       noeuds.forEach(function (n) {
@@ -349,8 +372,8 @@
         if (o && o.value === 'apple' && ['vente', 'ensemble', 'interne'].indexOf(d) >= 0) { apple = true; }
       });
       if (resumeDem) {
-        resumeDem.innerHTML = '<strong>' + (vente + ensemble + interne) + '</strong> pièce(s) et QR code(s) : <strong>' + vente +
-          '</strong> à vendre, ' + ensemble + ' dans un ensemble, ' + interne + ' gardées';
+        resumeDem.innerHTML = '<strong>' + vente + '</strong> pièce(s) à vendre' + (interne ? ', ' + interne + ' gardée(s)' : '') +
+          (ensemble ? ' <span class="doux">· ' + ensemble + ' laissée(s) dans leur ensemble</span>' : '');
       }
       if (blocPreuve) {
         blocPreuve.classList.toggle('panneau-accent', apple);
@@ -457,6 +480,8 @@
           return String(x).localeCompare(String(y), 'fr', { numeric: true }) * sens;
         });
         lignes.forEach(function (tr) { corps.appendChild(tr); });
+        // Trié par une colonne : les intertitres de groupe (référence — couleur) n'ont plus de sens.
+        Array.prototype.forEach.call(corps.rows, function (tr) { if (tr.cells.length <= 1) { tr.hidden = true; } });
       };
       th.addEventListener('click', function (e) { if (!e.target.closest('input, a, button')) { trier(); } });
       th.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); trier(); } });
@@ -744,7 +769,7 @@
       window.StockPhotos.envoyer(zone.getAttribute('data-url'), champ.files, function (i, n) {
         if (texte) { texte.textContent = i + '/' + n + '…'; }
       }).then(function (r) {
-        if (!r.ok) { alert(r.message || 'Envoi impossible.'); }
+        if (!r.ok || r.captures) { alert(r.message || 'Envoi impossible.'); }
         if (!sansRechargement) { window.location.reload(); return; }
         // Diagnostic : on reste sur la page pour ne pas perdre les choix en cours.
         etiquette.classList.remove('envoi');

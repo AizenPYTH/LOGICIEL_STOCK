@@ -962,3 +962,29 @@ a.rail-version { display: block; color: var(--tres-doux); text-decoration: none;
 a.rail-version:hover { color: var(--texte-2); }
 a.rail-version strong { color: var(--accent); }
 .notes-version { white-space: pre-line; font-size: 13.5px; color: var(--texte-2); margin: 0; }
+
+/* Import : tout le tableau tient dans la largeur (le contrôle est sous le texte lu) */
+.source-import{min-width:200px;max-width:320px}
+.source-import .controle{margin-top:4px}
+.source-import .controle.ok,.source-import .controle.info{white-space:normal}
+
+/* Page MacBook : combien de Mac par référence et couleur */
+.quantites-macs{display:flex;flex-wrap:wrap;gap:8px;padding:14px 18px;border-bottom:1px solid var(--bord)}
+.puce-quantite{display:inline-flex;gap:6px;align-items:baseline;padding:6px 10px;border:1px solid var(--bord);border-radius:999px;
+  background:var(--surface);color:var(--texte);text-decoration:none;font-size:13px}
+.puce-quantite:hover{border-color:var(--accent);color:var(--accent)}
+.puce-quantite strong{font-size:14px}
+td.empile > * + *{margin-top:6px}
+td.empile > input, td.empile > select, td.empile > .grade-fournisseur{display:block}
+.grade-fournisseur{width:max-content;max-width:112px;white-space:normal}
+
+/* Démontage : pièces jamais vendues seules repliées ; pas de grade pour une pièce laissée dans son ensemble */
+.arbre.reduit .noeud.secondaire{display:none}
+.noeud.dans-ensemble .reglages{visibility:hidden}
+.choix-communs.reduit tr.secondaire{display:none}
+
+/* Photo douteuse (capture d'écran de téléphone) */
+.photo.douteuse{outline:2px solid var(--attention);outline-offset:1px}
+.alerte-photo{position:absolute;left:4px;top:4px;z-index:1;display:inline-flex;align-items:center;gap:3px;padding:1px 6px;border-radius:999px;
+  background:var(--attention);color:#fff;font-size:11px;font-weight:600;line-height:18px}
+.alerte-photo svg{width:12px;height:12px}

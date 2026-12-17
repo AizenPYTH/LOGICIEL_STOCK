@@ -168,6 +168,10 @@ jobs:
           Copy-Item dist\LogicielStock.exe livraison\
           Copy-Item README.md livraison\LISEZMOI.md
           Copy-Item "outils\Stock Mac DEMONSTRATION.bat" livraison\
+          # Logiciel à donner à quelqu'un d'autre : même exe, base neuve réglée sans eBay, imprimante ni Zebra.
+          python outils\preparer_partage.py dist\LogicielStock.exe dist\StockMac-partage.zip
+          if ($LASTEXITCODE -ne 0) { Write-Error "Zip de partage non créé"; exit 1 }
+          Copy-Item dist\StockMac-partage.zip livraison\
 
       - uses: actions/upload-artifact@v4
         with:
@@ -271,7 +275,7 @@ jobs:
           $lignes = git log -1 --format=%B | Where-Object { $_ -notmatch '^(Co-Authored-By|Claude-Session|Signed-off-by):' }
           $notes = Join-Path $env:RUNNER_TEMP "notes.md"
           (($lignes -join "`n").Trim() + "`n`nCommit $($b.commit), fabriqué et vérifié automatiquement.") | Set-Content -Path $notes -Encoding utf8
-          gh release create $tag dist\LogicielStock.exe dist\LogicielStock.exe.sha256 --repo $env:GITHUB_REPOSITORY `
+          gh release create $tag dist\LogicielStock.exe dist\LogicielStock.exe.sha256 dist\StockMac-partage.zip --repo $env:GITHUB_REPOSITORY `
             --target $env:GITHUB_SHA --title "Stock Mac $($b.version) — n° $($b.build)" --notes-file $notes
           if ($LASTEXITCODE -ne 0) { Write-Error "Publication de $tag refusée"; exit 1 }
           "Publiée : $tag (sha256 $h)"

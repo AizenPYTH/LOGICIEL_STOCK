@@ -148,12 +148,15 @@
 
 <div class="grille g-principal" style="margin-top:18px">
     <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('couches') }}Choix communs</h2><span class="doux petit">appliqués à tous les Mac cochés, sauf exceptions</span></div>
-      <div class="tableau-conteneur"><table class="tableau compact choix-communs">
+      {% set nb_autres = lignes|selectattr('secondaire')|list|length %}
+      <div class="carte-tete"><h2>{{ icone('couches') }}Choix communs</h2><span class="doux petit">appliqués à tous les Mac cochés, sauf exceptions</span>
+        {% if nb_autres %}<div class="actions"><button type="button" class="discret petit" data-montrer-secondaires="choix-communs" data-sans-auto
+          title="Pièces que vous ne vendez jamais seules : non récupérées, ou laissées dans leur ensemble">{{ icone('plus') }}<span>Autres pièces ({{ nb_autres }})</span></button></div>{% endif %}</div>
+      <div class="tableau-conteneur"><table class="tableau compact choix-communs reduit" id="choix-communs">
         <thead><tr><th>Pièce</th><th>Devient</th><th>Grade</th><th>Origine</th></tr></thead>
         <tbody>
         {% for l in lignes %}
-          <tr class="{{ 'enfant-ligne' if l.categorie.parent_code }}">
+          <tr class="{{ 'enfant-ligne' if l.categorie.parent_code }} {{ 'secondaire' if l.secondaire }}">
             <td>{% if l.categorie.parent_code %}<span class="tres-doux">↳ </span>{% endif %}{{ l.categorie.nom }}</td>
             <td><select name="decision_{{ l.code }}" aria-label="{{ l.categorie.nom }}">{% for k, v in DECISIONS.items() if k != 'ensemble' or l.categorie.parent_code %}<option value="{{ k }}" {{ 'selected' if l.decision == k }}>{{ v }}</option>{% endfor %}</select></td>
             <td><select name="grade_{{ l.code }}" style="width:76px" aria-label="Grade">{% for k in GRADES %}<option value="{{ k }}" {{ 'selected' if l.grade == k }}>{{ k }}</option>{% endfor %}</select></td>

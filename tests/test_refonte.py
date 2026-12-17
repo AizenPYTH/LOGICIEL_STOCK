@@ -35,3 +35,23 @@ def test_accueil_liste_ce_qu_il_y_a_a_faire(client, conn):
     page = client.get("/").get_data(as_text=True)
     assert "À faire maintenant" in page and "Mac à diagnostiquer" in page
     assert page.count('class="bouton primaire"') == 1  # une seule action principale
+
+
+def test_demontage_replie_les_pieces_jamais_vendues(client, conn):
+    """Démontage : seules les pièces vendues sur eBay sont montrées ; les autres (coque, charnières, caméra…)
+    sont repliées sous « Autres pièces », non récupérées ou laissées dans leur ensemble, et restent envoyées."""
+    from stock import atelier
+    mac = services.mac_par_code(conn, macs_recus(conn, "1 A1466")[0]["code"])
+    conn.commit()
+    plan = {l["code"]: l for l in atelier.plan_demontage(conn, mac)}
+    montrees = {c for c, l in plan.items() if not l["secondaire"]}
+    assert {"ECR", "TC", "CM", "BAT", "TRK", "CLA", "DCIN"} <= montrees
+    assert not montrees & {"COQ", "CHA", "CAM", "ANT", "MIC", "DISS", "DAL", "ALI", "AUT"}
+    assert plan["COQ"]["decision"] == "non_recupere"            # jamais vendue : plus « Vendre » d'office
+    assert plan["CAM"]["decision"] == "ensemble"                 # reste dans l'écran complet, comme avant
+    assert plan["ECR"]["decision"] == "vente" and plan["BAT"]["decision"] == "ensemble"
+    page = client.get(f"/macs/{mac['code']}/demontage").get_data(as_text=True)
+    nb = sum(1 for l in plan.values() if l["secondaire"])
+    assert f"Autres pièces ({nb})" in page and page.count(" secondaire ") == nb
+    assert 'class="arbre arbre-simple reduit"' in page
+    assert f'name="decision_{plan["COQ"]["id"]}" value="non_recupere" checked' in page    # toujours envoyée

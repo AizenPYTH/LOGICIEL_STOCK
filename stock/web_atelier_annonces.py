@@ -13,6 +13,7 @@ from . import fiches, produits
 from . import photos as photos_mod
 from .ebay import compte, produits_ebay
 from .web import bp, conn, ecrire, operateur
+from .web_ebay import dossier_photos
 
 
 def _produit_ou_404(code):
@@ -88,7 +89,7 @@ def ebay_apercu(code):
     pr = _produit_ou_404(code)
     a = produits_ebay.brouillon(c, pr)
     liste, provenance = photos_mod.pour_produit(c, pr)
-    ligne = {"pr": pr, "a": a, "nb_photos": len(liste)}
+    ligne = {"pr": pr, "a": a, "nb_photos": len(liste), "captures": photos_mod.captures(liste, dossier_photos())}
     produits_ebay.controle(c, [ligne])
     etats = {enum: lib for enum, _id, lib in compte.ETATS}
     return render_template("ebay_apercu.html", pr=pr, a=a, photos=liste, provenance=provenance, controle=ligne,

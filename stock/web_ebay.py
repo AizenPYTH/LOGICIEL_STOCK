@@ -38,13 +38,14 @@ def piece_photos(code):
     """Ajout de photos (PC ou téléphone Zebra). Réduites en JPEG par le navigateur avant l'envoi."""
     p = _piece_ou_404(code)
     fichiers = [f for f in request.files.getlist("photos") if f and f.filename]
-    enregistrees, refusees = 0, 0
+    enregistrees, refusees, captures = 0, 0, 0
     c = conn()
     for i, fichier in enumerate(fichiers, 1):
         contenu = fichier.read(TAILLE_MAX_PHOTO + 1)
         if len(contenu) > TAILLE_MAX_PHOTO or not contenu.startswith(b"\xff\xd8\xff"):
             refusees += 1
             continue
+        captures += photos_mod.ressemble_capture(contenu)
         nom = annonces.nom_fichier_photo(p["code"], i)
         (dossier_photos() / nom).write_bytes(contenu)
         annonces.ajouter_photo(c, operateur(), p, nom)
@@ -56,9 +57,12 @@ def piece_photos(code):
     message = f"{enregistrees} photo(s) ajoutée(s) à {p['code']} — {total} au total."
     if refusees:
         message += f" {refusees} fichier(s) refusé(s) : seules les photos JPEG de moins de 15 Mo sont acceptées."
+    if captures:
+        message += (f" Attention : {captures} photo(s) {photos_mod.ALERTE_CAPTURE} (format très allongé)."
+                    " Vérifiez que c'est la bonne photo avant de publier.")
     if request.accept_mimetypes.best == "application/json" or request.headers.get("X-Requested-With"):
-        return jsonify({"ok": enregistrees > 0, "message": message, "total": total}), (200 if enregistrees else 400)
-    flash(message, "ok" if enregistrees else "erreur")
+        return jsonify({"ok": enregistrees > 0, "message": message, "total": total, "captures": captures}), (200 if enregistrees else 400)
+    flash(message, ("attention" if captures else "ok") if enregistrees else "erreur")
     return redirect(request.referrer or url_for("stock.piece", code=p["code"]))
 
 
@@ -442,7 +446,7 @@ def ebay_revue():
         a = produits_ebay.brouillon(c, pr)
         liste, provenance = photos_mod.pour_produit(c, pr)
         revue.append({"pr": pr, "a": a, "photo": liste[0]["id"] if liste else None, "nb_photos": len(liste),
-                      "provenance": provenance})
+                      "provenance": provenance, "captures": photos_mod.captures(liste, dossier_photos())})
     produits_ebay.controle(c, revue)
     # Groupes pour cocher d'un clic : type de pièce, référence du Mac, grade, prêtes / à corriger.
     groupes: dict = {}
@@ -536,6 +540,7 @@ def produit_ebay(code):
     return render_template(
         "produit_ebay.html", produit=pr, a=a, r=r, etat_ebay=compte.etat(c), ETATS=compte.ETATS,
         LIBELLE_ETAT=compte.LIBELLE_ETAT, photos=liste, provenance=provenance,
+        captures=photos_mod.captures(liste, dossier_photos()),
         prix_memoire=produits_ebay.prix_deja_utilise(c, pr), problemes=produits_ebay.problemes(a, pr, len(liste)),
         manque=annonces.reglages_manquants(r), caracteristiques=produits.caracteristiques(c, pr),
         url_ebay=annonces.url_annonce(a["annonce_id"], r["ebay_environnement"]) if a.get("annonce_id") else None,

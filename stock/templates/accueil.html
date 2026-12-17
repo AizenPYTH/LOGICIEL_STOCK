@@ -2,11 +2,11 @@
 {% from "macros.html" import journal, tete, vide, repli, plus with context %}
 {% block titre %}Aujourd'hui{% endblock %}
 {% block contenu %}
-{% call tete("Aujourd'hui", "De la palette à l'annonce eBay : ce qu'il y a à faire, dans l'ordre.", surtitre=aujourdhui) %}
+{% call tete("Aujourd'hui", ("De la palette à l'annonce eBay" if poste_ebay else "De la palette à la pièce rangée") ~ " : ce qu'il y a à faire, dans l'ordre.", surtitre=aujourdhui) %}
   {% call plus() %}
     <a href="{{ url_for('stock.recherche_produit') }}">{{ icone('scan') }}Scanner ou chercher une pièce</a>
     <a href="{{ url_for('stock.demontage_liste') }}">{{ icone('couches') }}Démonter en série</a>
-    <a href="{{ url_for('stock.ebay_revue') }}">{{ icone('ebay') }}Préparer des annonces eBay</a>
+    {% if poste_ebay %}<a href="{{ url_for('stock.ebay_revue') }}">{{ icone('ebay') }}Préparer des annonces eBay</a>{% endif %}
     <a href="{{ url_for('stock.historique') }}">{{ icone('historique') }}Historique complet</a>
   {% endcall %}
   <a class="bouton primaire" href="{{ url_for('stock.reception') }}">{{ icone('camion') }}Réceptionner une palette</a>
@@ -18,7 +18,7 @@
   (stats.a_diagnostiquer, 'diagnostic_liste', 'Mac à diagnostiquer', "tester avant de démonter", 'diagnostic', 'chaud'),
   (stats.a_demonter, 'demontage_liste', 'Mac à démonter', "un par un ou en série", 'cle', 'chaud'),
   (stats.a_ranger, 'bacs', 'Pièces à ranger', "scanner le bac puis la pièce", 'bac', 'chaud'),
-  (stats.ebay_a_vendre, 'ebay_revue', 'Produits pas encore en vente', "préparer et publier les annonces", 'ebay', ''),
+  (stats.ebay_a_vendre if poste_ebay else 0, 'ebay_revue', 'Produits pas encore en vente', "préparer et publier les annonces", 'ebay', ''),
 ] %}
 {% set restantes = taches|selectattr(0)|list %}
 
@@ -73,7 +73,7 @@
           <dt>Mac reçus</dt><dd>{{ stats.macs }} <span class="doux">· {{ stats.lots }} palette{{ 's' if stats.lots != 1 }}</span></dd>
           <dt>Pièces disponibles</dt><dd>{{ stats.en_stock }} <span class="doux">· {{ stats.integrees }} dans un ensemble</span></dd>
           <dt>Produits</dt><dd>{{ stats.produits }}</dd>
-          <dt>Annonces en ligne</dt><dd>{{ stats.ebay_en_ligne }}</dd>
+          {% if poste_ebay %}<dt>Annonces en ligne</dt><dd>{{ stats.ebay_en_ligne }}</dd>{% endif %}
         </dl>
         {% if par_categorie %}
           {% set maxi = par_categorie[0].n %}

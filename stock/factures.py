@@ -402,23 +402,28 @@ def lire(conn, contenu: bytes) -> dict | None:
 
 
 def cle_modele_couleur(x: dict) -> tuple:
-    """Ordre de rangement : modèle (nom de la facture, puis référence), couleur, puis ligne de la facture."""
-    nom = re.sub(r"\s+", " ", (x.get("produit_facture") or "").lower())
-    return (nom, x.get("reference") or "~", x.get("couleur") or x.get("couleur_brute") or "~", x.get("n") or 0)
+    """Ordre de rangement : référence Apple (A1708… toutes années ensemble), couleur, puis ligne de la facture.
+    Sans référence : par nom de produit, après les autres."""
+    ref = x.get("reference")
+    nom = "" if ref else re.sub(r"\s+", " ", (x.get("produit_facture") or "").lower())
+    return (ref is None, ref or "", nom, x.get("couleur") or x.get("couleur_brute") or "~", x.get("n") or 0)
 
 
-def groupes_modele_couleur(lignes: list[dict]) -> dict:
-    """Nombre de Mac par (modèle, couleur) pour les intertitres de l'aperçu."""
+def groupes_modele_couleur(lignes: list[dict], noms: dict | None = None) -> dict:
+    """Nombre de Mac par (référence, couleur) pour les intertitres de l'aperçu."""
     from collections import Counter
     n = Counter()
     for x in lignes:
         if not x.get("ignoree"):
-            n[titre_groupe(x)] += int(x.get("quantite") or 0)
+            n[titre_groupe(x, noms)] += int(x.get("quantite") or 0)
     return dict(n)
 
 
-def titre_groupe(x: dict) -> str:
-    modele = x.get("produit_facture") or x.get("modele_libelle") or x.get("reference") or "Modèle à préciser"
+def titre_groupe(x: dict, noms: dict | None = None) -> str:
+    """« MacBook Pro 13" A1708 — Argent » : toutes les années d'une même référence ensemble."""
+    ref = x.get("reference")
+    modele = (noms or {}).get(ref, ref) if ref else (x.get("produit_facture") or x.get("modele_libelle")
+                                                      or "Modèle à préciser")
     couleur = x.get("couleur") or x.get("couleur_brute") or "couleur à préciser"
     return f"{modele} — {couleur}"
 

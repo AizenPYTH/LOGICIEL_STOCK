@@ -36,9 +36,15 @@ def ligne(lu, n):
     return next(x for x in lu["lignes"] if x["n"] == n)
 
 
-def test_lignes_rangees_par_modele_puis_couleur(lu):
-    assert [x["n"] for x in lu["lignes"]] == [3, 1, 5, 4, 2]          # pas l'ordre de la facture
-    assert [x["produit_facture"] for x in lu["lignes"]] == sorted(x["produit_facture"] for x in lu["lignes"])
+def test_lignes_rangees_par_reference_puis_couleur(lu, conn):
+    # Par référence Apple (A1706, A1707, A1708, A1932), toutes années ensemble ; sans référence à la fin.
+    assert [x["n"] for x in lu["lignes"]] == [4, 2, 1, 3, 5]          # pas l'ordre de la facture
+    assert [x["reference"] for x in lu["lignes"]] == ["A1706", "A1707", "A1708", "A1932", None]
+    noms = factures.apple.noms_references(conn)
+    assert factures.titre_groupe(ligne(lu, 1), noms) == 'MacBook Pro 13.3" A1708 — Argent'
+    # Deux années d'une même référence et couleur : un seul groupe.
+    autre = dict(ligne(lu, 1), annee=2017, produit_facture='MacBook Pro (13" 2017, 2 TBT3)')
+    assert factures.groupes_modele_couleur([ligne(lu, 1), autre], noms) == {'MacBook Pro 13.3" A1708 — Argent': 2}
 
 
 def test_chaque_ligne_lue(lu):
@@ -141,15 +147,18 @@ def test_reception_d_une_facture_de_bout_en_bout(client, conn, app):
 
     macs = conn.execute("SELECT * FROM macs ORDER BY id").fetchall()
     assert len(macs) == 6
-    # Créés rangés par modèle puis couleur (pas dans l'ordre de la facture)
-    assert [m["reference"] for m in macs] == ["A1932", "A1708", "A1708", "A1706", "A1707", "A1707"]
-    assert [m["prix_achat"] for m in macs] == [120.0, 45.05, 45.05, 60.0, 45.05, 45.05]
-    assert [m["grade"] for m in macs] == ["B", None, None, None, None, None]
-    assert [m["grade_fournisseur"] for m in macs] == ["Working · aspect Grade B", "Grade D", "Grade D", "Grade E",
-                                                      "No Power", "No Power"]
-    a1708, no_power = macs[1], macs[4]                    # ligne 1 de la facture ; ligne 2 (No Power)
+    # Créés rangés par référence puis couleur, toutes années ensemble (pas dans l'ordre de la facture) :
+    # la ligne 5 (A1708 2017, référence choisie dans le tableau) rejoint la ligne 1 (A1708 2016, même couleur).
+    assert [m["reference"] for m in macs] == ["A1706", "A1707", "A1707", "A1708", "A1708", "A1932"]
+    assert [m["prix_achat"] for m in macs] == [60.0, 45.05, 45.05, 45.05, 45.05, 120.0]
+    assert [m["grade"] for m in macs] == [None, None, None, None, None, "B"]
+    assert [m["grade_fournisseur"] for m in macs] == ["Grade E", "No Power", "No Power", "Grade D", "Grade D",
+                                                      "Working · aspect Grade B"]
+    a1708, no_power = macs[3], macs[1]                    # ligne 1 de la facture ; ligne 2 (No Power)
     page_lot = client.get(f"/lots/{conn.execute('SELECT code FROM lots').fetchone()[0]}").get_data(as_text=True)
-    assert "No Power" in page_lot and page_lot.count('class="intertitre"') == 5 and "· 2 Mac" in page_lot
+    # 4 groupes : les A1708 Argent de 2016 et de 2017 sont ensemble.
+    assert "No Power" in page_lot and page_lot.count('class="intertitre"') == 4
+    assert '<strong>MacBook Pro 13.3&#34; A1708 — Argent</strong> <span class="doux">· 2 Mac</span>' in page_lot
     assert "grade fournisseur : Grade D" in client.get(f"/macs/{a1708['code']}").get_data(as_text=True)
     # Recherche produit : traçabilité de la facture (n°, date, palette, prix, lien vers le PDF)
     carte = client.get(f"/recherche-produit?code={a1708['code']}").get_data(as_text=True)

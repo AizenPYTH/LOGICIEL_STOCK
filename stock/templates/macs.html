@@ -17,6 +17,7 @@
       {% for g in ('A', 'B', 'C', 'HS') %}<option value="{{ g }}" {{ 'selected' if filtre.grade == g }}>Grade {{ g }}</option>{% endfor %}
       <option value="aucun" {{ 'selected' if filtre.grade == 'aucun' }}>Sans grade</option></select>
     <input type="hidden" name="statut" value="{{ filtre.statut }}">
+    {% if filtre.couleur %}<input type="hidden" name="couleur" value="{{ filtre.couleur }}">{% endif %}
     <button type="submit" class="secondaire">{{ icone('filtre') }}Filtrer</button>
     <span style="flex-basis:100%;height:0"></span>
     <a class="puce-filtre {{ 'actif' if not filtre.statut }}" href="{{ url_for('stock.macs', q=filtre.q, reference=filtre.reference, lot=filtre.lot, grade=filtre.grade) }}">Tous</a>
@@ -26,12 +27,20 @@
   </form>
 
   {% if macs %}
+  <div class="quantites-macs">
+    {% for titre, g in quantites.items() %}
+    <a class="puce-quantite" href="{{ url_for('stock.macs', reference=g.reference or '', couleur=g.couleur or '', lot=filtre.lot, grade=filtre.grade, statut=filtre.statut) }}" title="Voir seulement ces Mac"><strong class="nombre">{{ g.n }}</strong> {{ titre }}</a>
+    {% endfor %}
+  </div>
   <form method="post" action="{{ url_for('stock.etiquettes_imprimer') }}">
     <input type="hidden" name="retour" value="{{ request.full_path }}">
     <div class="tableau-conteneur"><table data-triable class="tableau">
       <thead><tr><th class="case"><input type="checkbox" data-tout-cocher aria-label="Tout cocher"></th><th>Mac</th><th>Modèle</th><th>Couleur</th><th>Grade</th><th>Étape</th><th>Palette</th><th class="droite">Pièces</th></tr></thead>
       <tbody>
       {% for m in macs %}
+        {% set g = groupe_mac(m) %}{% if loop.changed(g) %}
+        <tr class="intertitre"><td colspan="8"><strong>{{ g }}</strong> <span class="doux">· {{ quantites[g].n }} Mac</span></td></tr>
+        {% endif %}
         <tr>
           <td class="case"><input type="checkbox" name="codes" value="{{ m.code }}"></td>
           <td><a class="code" href="{{ url_for('stock.mac', code=m.code) }}">{{ m.code }}</a>{% if m.numero_serie %}<div class="sous mono">{{ m.numero_serie }}</div>{% endif %}</td>

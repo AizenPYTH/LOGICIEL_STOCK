@@ -5,7 +5,7 @@
 {% block contenu %}
 {% call tete(pr.libelle, pr.categorie ~ " — " ~ pr.disponibles ~ " disponible(s)" ~ (", " ~ pr.reservees ~ " réservée(s)" if pr.reservees else ""), surtitre="Produit commercial", code=pr.code) %}
   {% if pieces %}{{ bouton_imprimer(pieces|map(attribute='code')|list, "Réimprimer les " ~ pieces|length ~ " QR") }}{% endif %}
-  <a class="bouton primaire" href="{{ url_for('stock.produit_ebay', code=pr.code) }}">{{ icone('ebay') }}{{ 'Annonce eBay' if pr.annonce_statut else 'Mettre en vente' }}</a>
+  {% if poste_ebay %}<a class="bouton primaire" href="{{ url_for('stock.produit_ebay', code=pr.code) }}">{{ icone('ebay') }}{{ 'Annonce eBay' if pr.annonce_statut else 'Mettre en vente' }}</a>{% endif %}
 {% endcall %}
 
 <div class="grille g-principal">
@@ -48,11 +48,12 @@
         </div></div>
       <div class="carte-corps">
         <p class="doux petit" style="margin-bottom:10px">Une photo du produit sert pour tout le groupe. Une pièce avec un défaut particulier forme son propre produit, avec ses propres photos.</p>
-        {{ galerie(photos_produit, url_for('stock.produit_photos', code=pr.code)) }}
+        {{ galerie(photos_produit, url_for('stock.produit_photos', code=pr.code), douteuses=douteuses) }}
+        {% if douteuses %}<div class="encart attention" style="margin-top:12px">{{ icone('alerte') }}<div>Une photo ressemble à une <strong>capture d'écran de téléphone</strong> (format très allongé). Si ce n'est pas la bonne, supprimez-la (corbeille) et ajoutez la vraie photo avant de publier ou de mettre à jour l'annonce.</div></div>{% endif %}
         {% if not photos_produit %}
           {% if photos_annonce %}
           <div class="encart info" style="margin-top:12px">{{ icone('info') }}<div>L'annonce utilisera {{ photos_annonce|length }} photo(s) de la <strong>{{ provenance }}</strong>.</div></div>
-          <div class="photos" style="margin-top:10px">{% for ph in photos_annonce %}<div class="photo"><img src="{{ url_for('stock.photo', photo_id=ph.id) }}" alt="" loading="lazy"></div>{% endfor %}</div>
+          <div class="photos" style="margin-top:10px">{% for ph in photos_annonce %}<div class="photo{{ ' douteuse' if ph.id in douteuses }}">{% if ph.id in douteuses %}<span class="alerte-photo">{{ icone('alerte') }}Capture d'écran ?</span>{% endif %}<img src="{{ url_for('stock.photo', photo_id=ph.id) }}" alt="" loading="lazy"></div>{% endfor %}</div>
           {% else %}
           <div class="encart attention" style="margin-top:12px">{{ icone('alerte') }}<div>Aucune photo : eBay exige au moins une photo pour publier.
             {% if pr.cle.startswith('UNIQUE|') %}Cette pièce a un défaut particulier : photographiez-la, défaut bien visible.{% endif %}</div></div>
@@ -92,6 +93,7 @@
   </div>
 
   <div class="pile">
+    {% if poste_ebay %}
     <section class="carte">
       <div class="carte-tete"><h2>{{ icone('ebay') }}Aperçu de l'annonce</h2>
         <div class="actions">{% if pr.annonce_statut %}{{ badge(pr.annonce_statut, STATUTS_ANNONCE) }}{% endif %}</div></div>
@@ -106,6 +108,7 @@
         </dl>
       </div>
     </section>
+    {% endif %}
     {% call repli("Caractéristiques", "liste", cle="produit-caracteristiques") %}
       <div class="carte-corps">
         <dl class="fiche">{% for nom, valeur in caracteristiques %}<dt>{{ nom }}</dt><dd>{{ valeur }}</dd>{% endfor %}</dl>

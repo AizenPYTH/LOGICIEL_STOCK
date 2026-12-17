@@ -260,6 +260,16 @@ def libelle_modele(m) -> str:
     return f'{m["famille"]}{pouces} {m["reference"]} ({m["periode"] or m["annee"] or "année ?"})'
 
 
+def noms_references(conn) -> dict[str, str]:
+    """{A1708: 'MacBook Pro 13" A1708'} : le modèle sans l'année, pour ranger toutes les années ensemble."""
+    noms = {}
+    for r in conn.execute("SELECT reference, MIN(famille) AS famille, MIN(pouces) AS pouces FROM apple_modeles"
+                          " GROUP BY reference"):
+        pouces = f' {r["pouces"]:g}"' if r["pouces"] else ""
+        noms[r["reference"]] = f'{r["famille"]}{pouces} {r["reference"]}'
+    return noms
+
+
 def modeles_par_reference(conn) -> dict[str, list[dict]]:
     """Pour les listes déroulantes : {A1466: [{id, libellé, couleurs, processeurs…}]}."""
     resultat: dict[str, list[dict]] = {}

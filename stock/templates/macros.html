@@ -87,10 +87,11 @@
   </nav>
 {%- endmacro %}
 
-{% macro photos(liste, url_envoi, url_photo='stock.photo', texte="Ajouter") -%}
+{% macro photos(liste, url_envoi, url_photo='stock.photo', texte="Ajouter", douteuses=()) -%}
   <div class="photos" data-photos data-url="{{ url_envoi }}">
     {% for ph in liste %}
-      <div class="photo">
+      <div class="photo{{ ' douteuse' if ph.id in douteuses }}"{% if ph.id in douteuses %} title="Cette image ressemble à une capture d'écran de téléphone : vérifiez que c'est la bonne photo"{% endif %}>
+        {% if ph.id in douteuses %}<span class="alerte-photo">{{ icone('alerte') }}Capture d'écran ?</span>{% endif %}
         <a href="{{ url_for(url_photo, photo_id=ph.id) }}" target="_blank"><img src="{{ url_for(url_photo, photo_id=ph.id) }}" alt="" loading="lazy"></a>
         {% if ph.legende %}<span class="legende">{{ ph.legende }}</span>{% endif %}
         <form action="{{ url_for('stock.photo_supprimer', photo_id=ph.id) }}" method="post" data-confirmer="Supprimer cette photo ?" data-confirmer-bouton="Supprimer">

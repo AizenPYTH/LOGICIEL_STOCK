@@ -29,16 +29,19 @@
 
 <form method="post" id="form-demontage" data-demontage>
 <section class="carte">
+  {% set nb_autres = plan|selectattr('secondaire')|list|length %}
   <div class="carte-tete"><h2>{{ icone('couches') }}Pièces{% if modele %} — {{ modele.reference }}{% endif %}</h2>
     <div class="actions">
+      {% if nb_autres %}<button type="button" class="discret petit" data-autres-pieces aria-pressed="false"
+        title="Pièces que vous ne vendez jamais seules : non récupérées, ou laissées dans leur ensemble">{{ icone('plus') }}<span>Autres pièces ({{ nb_autres }})</span></button>{% endif %}
       <label class="champ-en-ligne petit">Origine de toutes les pièces
         <select data-origine-globale style="width:auto">{% for k, v in ORIGINES.items() %}<option value="{{ k }}" {{ 'selected' if k == ('apple' if preuve_defaut else 'inconnue') }}>{{ v }}</option>{% endfor %}</select></label>
     </div></div>
-  <div class="arbre arbre-simple">
+  <div class="arbre arbre-simple reduit">
     {% for l in ordre_affichage(plan) %}
     {% set enfant = l.parent is not none %}
-    <div class="noeud {{ 'ensemble' if l.role == 'ensemble' }} {{ 'enfant' if enfant }} {{ 'defaut-diag' if l.etat in ('defectueux', 'absent') }} {{ 'inactif' if l.decision not in ('vente', 'ensemble', 'interne') }}"
-         data-noeud data-code="{{ l.code }}" data-parent="{{ l.parent or '' }}" data-faible="{{ 1 if l.code in ('DISS','NAPE','NAPT','NAPB','MIC','ANT','NAP','AUT','ALI','CHA') else 0 }}">
+    <div class="noeud {{ 'ensemble' if l.role == 'ensemble' }} {{ 'enfant' if enfant }} {{ 'defaut-diag' if l.etat in ('defectueux', 'absent') }} {{ 'inactif' if l.decision not in ('vente', 'ensemble', 'interne') }} {{ 'secondaire' if l.secondaire }} {{ 'dans-ensemble' if l.decision == 'ensemble' }}"
+         data-noeud data-code="{{ l.code }}" data-parent="{{ l.parent or '' }}" data-faible="{{ 1 if l.faible else 0 }}">
       <div class="nom">
         <strong>{{ l.nom }}</strong>
         {% if l.etat in ('defectueux', 'absent') %}<span class="etat-diag">{{ badge(l.etat, ETATS) }}{% if l.commentaire %} <span class="doux">{{ l.commentaire }}</span>{% endif %}</span>{% endif %}

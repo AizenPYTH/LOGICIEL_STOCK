@@ -31,6 +31,30 @@ def jpeg_valide(contenu: bytes) -> bool:
     return len(contenu) <= TAILLE_MAX and contenu.startswith(b"\xff\xd8\xff")
 
 
+# Une photo prise à l'appareil fait 4:3 ou 16:9 (rapport 1,33 à 1,78). Une capture d'écran
+# de téléphone est bien plus allongée (19,5:9 sur iPhone, 20:9 sur Android : 2,1 à 2,2).
+RAPPORT_CAPTURE = 1.9
+ALERTE_CAPTURE = "ressemble à une capture d'écran de téléphone"
+
+
+def ressemble_capture(source) -> bool:
+    """Vrai si l'image (chemin ou octets) est en hauteur et très allongée, comme une capture d'écran."""
+    try:
+        from io import BytesIO
+        from PIL import Image
+        with Image.open(BytesIO(source) if isinstance(source, (bytes, bytearray)) else source) as image:
+            largeur, hauteur = image.size
+    except Exception:  # noqa: BLE001 — image illisible : on ne signale rien de plus
+        return False
+    return largeur > 0 and hauteur / largeur >= RAPPORT_CAPTURE
+
+
+def captures(liste, dossier) -> set[int]:
+    """Identifiants des photos de la liste qui ressemblent à des captures d'écran."""
+    from pathlib import Path
+    return {ph["id"] for ph in liste if ressemble_capture(Path(dossier) / ph["fichier"])}
+
+
 def ajouter(conn, fichier: str, piece_id=None, produit_id=None, mac_id=None, point_id=None,
             lib_categorie_id=None, lib_reference=None, lib_couleur=None, lib_grade=None, legende=None,
             lib_cle=None, url_ebay=None) -> int:

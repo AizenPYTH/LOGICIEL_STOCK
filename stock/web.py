@@ -221,7 +221,11 @@ def demo_ouvrir():
 @bp.app_context_processor
 def _contexte():
     stats = services.statistiques(conn())
+    poste = services.parametres(conn())
     return {
+        # Poste sans compte eBay / sans téléphone Zebra (logiciel partagé) : ces parties sont masquées.
+        "poste_ebay": poste.get("poste_ebay", "1") != "0",
+        "poste_zebra": poste.get("poste_zebra", "1") != "0",
         "operateur": operateur(),
         "RESULTATS": services.RESULTATS,
         "ETATS": atelier.ETATS,
@@ -511,6 +515,13 @@ def _enregistrer_reglages_impression(message=None):
 def parametres():
     c = conn()
     if request.method == "POST":
+        if request.form.get("action") == "poste":
+            valeurs = {k: "1" if request.form.get(k) == "1" else "0" for k in ("poste_ebay", "poste_zebra")}
+            if request.form.get("poste_imprimante") != "1":
+                # Pas d'imprimante d'étiquettes : rien ne part tout seul, « Imprimer » ouvre la fenêtre de Windows (ou PDF).
+                valeurs.update(imprimante_mode="navigateur", impression_auto="0")
+            ecrire(lambda c: services.enregistrer_parametres(c, valeurs), "Réglages de ce poste enregistrés.")
+            return redirect(url_for("stock.parametres"))
         _enregistrer_reglages_impression("Réglages d'impression enregistrés.")
         return redirect(url_for("stock.parametres"))
     from . import dymo
