@@ -3,7 +3,7 @@
 {% block titre %}{{ mac.code }}{% endblock %}
 {% block fil %}<a href="{{ url_for('stock.macs') }}">MacBook</a><span class="sep">/</span><a href="{{ url_for('stock.lot', code=mac.lot_code) }}">{{ mac.lot_code }}</a><span class="sep">/</span><strong>{{ mac.code }}</strong>{% endblock %}
 {% block contenu %}
-{% call tete(mac.modele or mac.reference or "MacBook à identifier", (mac.couleur or "couleur non précisée") ~ " — palette " ~ mac.lot_code ~ " (" ~ mac.fournisseur ~ ")", surtitre="MacBook", code=mac.code) %}
+{% call tete(mac.modele or mac.reference or "MacBook à identifier", (mac.couleur or "couleur non précisée") ~ (" · grade fournisseur : " ~ mac.grade_fournisseur if mac.grade_fournisseur else "") ~ " — palette " ~ mac.lot_code ~ " (" ~ mac.fournisseur ~ ")", surtitre="MacBook", code=mac.code) %}
   {{ bouton_imprimer(mac.code, "Étiquette du Mac") }}
   {% if mac.statut in ('a_diagnostiquer', 'diagnostique', 'demonte') %}
   <a class="bouton secondaire" href="{{ url_for('stock.mac_diagnostic', code=mac.code) }}">{{ icone('diagnostic') }}{{ 'Diagnostiquer' if mac.statut == 'a_diagnostiquer' else 'Revoir le diagnostic' }}</a>

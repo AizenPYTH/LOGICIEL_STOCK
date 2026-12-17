@@ -165,6 +165,7 @@ def lire_tableau(conn, lignes: list[list]) -> list[dict]:
         if "grade" in colonnes:
             lu["grade"] = lire_grade(valeur("grade"))
             lu["grade_brut"] = valeur("grade") if valeur("grade") and not lu["grade"] else None
+            lu["grade_fournisseur"] = valeur("grade") or None   # tel qu'écrit par le fournisseur
         if "numero_serie" in colonnes:
             serie = valeur("numero_serie").upper().replace(" ", "")
             lu["numero_serie"] = serie or None
@@ -302,7 +303,8 @@ def verifier(conn, lignes: list[dict]) -> list[dict]:
         if ligne.get("grade") not in GRADES_MAC:
             ligne["grade"] = None
             if ligne.get("grade_brut"):
-                ligne["avertissements"].append(f"Grade « {ligne['grade_brut']} » non reconnu : laissé vide (A, B, C ou HS).")
+                ligne["avertissements"].append(f"Grade « {ligne['grade_brut']} » non reconnu (A, B, C ou HS) : "
+                                               "gardé tel quel comme grade fournisseur.")
         plusieurs = quantite > 1
         par_mac = "Mac par Mac (palette → Identifier les Mac, ou au diagnostic)"
         if not ref:
@@ -445,6 +447,9 @@ def valider_import(conn, operateur, lot, import_id: int, lignes: list[dict]) -> 
         for _ in range(int(x["quantite"])):
             codes.append(creer_mac(conn, operateur, lot, x.get("numero_serie"), None, x.get("reference"),
                                    x.get("couleur"), x.get("modele_id"), x.get("grade")))
+            if x.get("grade_fournisseur"):
+                conn.execute("UPDATE macs SET grade_fournisseur = ? WHERE code = ?",
+                             (str(x["grade_fournisseur"])[:60], codes[-1]))
             if x.get("produit_facture"):
                 _completer_mac(conn, codes[-1], facture, x)
         if x.get("modele_id"):

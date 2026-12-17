@@ -743,6 +743,10 @@ def _carte(trouve: dict) -> dict:
             f"{services.STATUTS_MAC[m['statut']]} — diagnostic : {services.RESULTATS.get(m['diagnostic'], '—')}",
             f"{nb} pièce(s) récupérée(s)",
         ]
+        if m["grade"]:
+            carte["grade"] = m["grade"]
+        if m["grade_fournisseur"]:
+            carte["lignes"].insert(2, f"Grade fournisseur : {m['grade_fournisseur']}")
     elif trouve["type"] == "lot":
         lot = services.lot_par_code(c, code)
         nb = c.execute("SELECT COUNT(*) FROM macs WHERE lot_id = ?", (lot["id"],)).fetchone()[0]

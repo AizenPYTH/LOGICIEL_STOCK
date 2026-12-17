@@ -11,7 +11,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-VERSION = 8
+VERSION = 9
 
 # Nomenclature des pièces MacBook : code, nom, parent (ensemble qui la contient),
 # rôle, attributs qui distinguent deux pièces commercialement différentes,
@@ -116,6 +116,10 @@ def appliquer(conn: sqlite3.Connection) -> int:
     if version < 8:
         _v8(conn)
         conn.execute("PRAGMA user_version = 8")
+        conn.commit()
+    if version < 9:
+        _v9(conn)
+        conn.execute("PRAGMA user_version = 9")
         conn.commit()
     from . import apple
     apple.charger_reference(conn)  # base Apple : ajoute les nouveautés sans toucher aux modifications
@@ -524,3 +528,27 @@ def _v7(conn: sqlite3.Connection) -> None:
 def _v8(conn: sqlite3.Connection) -> None:
     """Ajoute seulement une colonne : aucune donnée existante n'est modifiée."""
     _ajouter(conn, "imports", "facture", "TEXT")
+
+
+# --------------------------------------------------------------------------
+# Version 9 : grade écrit par le fournisseur (facture ou liste), gardé tel quel sur chaque Mac.
+# --------------------------------------------------------------------------
+
+def _v9(conn: sqlite3.Connection) -> None:
+    """Ajoute une colonne ; le grade A/B/C/HS des Mac existants ne change pas.
+
+    Les Mac déjà créés depuis une facture PDF ont, dans leurs notes, « Fonctionnement : … » et
+    « Aspect : … » (texte écrit à l'import) : leur grade fournisseur en est repris, rien d'autre.
+    """
+    import re
+    _ajouter(conn, "macs", "grade_fournisseur", "TEXT")
+    lignes = conn.execute("SELECT id, notes FROM macs WHERE grade_fournisseur IS NULL AND notes LIKE 'Facture%'"
+                          " AND (notes LIKE '%Fonctionnement : %' OR notes LIKE '%Aspect : %')").fetchall()
+    for mac_id, notes in lignes:
+        fonction = re.search(r"Fonctionnement : ([^·\n]+)", notes)
+        aspect = re.search(r"Aspect : ([^·\n]+)", notes)
+        fonction = fonction.group(1).strip() if fonction else ""
+        aspect = aspect.group(1).strip() if aspect else ""
+        texte = f"{fonction} · aspect {aspect}" if fonction and aspect else (fonction or aspect)
+        if texte:
+            conn.execute("UPDATE macs SET grade_fournisseur = ? WHERE id = ?", (texte[:60], mac_id))

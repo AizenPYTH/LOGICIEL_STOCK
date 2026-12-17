@@ -7,9 +7,10 @@ Exemple type : facture pro forma Foxway (colonnes « Product Name », « Appeara
 Ce qui est lu est seulement ce que la facture écrit :
 - le modèle Apple est retrouvé dans la base Apple à partir du nom (« MacBook Pro
   (13" 2016, 2 TBT3) » -> A1708, 2016) ; s'il reste un doute, la ligne le dit ;
-- le grade du Mac est le grade d'ASPECT (Appearance) quand la facture le donne ;
-  l'état de fonctionnement (Grade D, No Power…) n'est pas un grade d'aspect : il est
-  gardé tel quel dans les notes du Mac, avec les défauts, la batterie et le disque ;
+- le grade écrit par le fournisseur (« Grade D », « No Power », « Working »…) est gardé
+  TEL QUEL sur chaque Mac (« grade fournisseur ») et affiché partout ;
+- le grade A/B/C/HS du Mac (proposé pour ses pièces au démontage) n'est repris que du
+  grade d'ASPECT (Appearance) : un état de fonctionnement n'est pas un grade d'aspect ;
 - le prix d'achat de chaque Mac est le prix unitaire de sa ligne (rien n'est réparti) ;
 - les frais (transport…) et les totaux servent au contrôle et à la palette.
 """
@@ -351,6 +352,10 @@ def lire(conn, contenu: bytes) -> dict | None:
             grade = None                         # un aspect « D » ne dit pas que le Mac est hors service
         if not aspect and v.get("grade"):
             grade = lire_grade(v["grade"])
+        if aspect and fonction:
+            grade_fournisseur = f"{fonction} · aspect {aspect}"
+        else:
+            grade_fournisseur = fonction or aspect or v.get("grade") or None
         clavier_code = (v.get("clavier") or "").upper().replace(" ", "")
         disque = v.get("disque") or ""
         details = [
@@ -368,7 +373,7 @@ def lire(conn, contenu: bytes) -> dict | None:
             "n": n, "source": resume_texte[:240], "quantite": quantite, "reference": modele["reference"],
             "couleur": couleur, "couleur_lue": couleur, "couleur_brute": None if couleur else (v.get("couleur") or None),
             "annee": modele["annee"], "modele_id": modele["modele_id"], "numero_serie": None, "grade": grade,
-            "grade_brut": None, "ignoree": False,
+            "grade_brut": None, "grade_fournisseur": grade_fournisseur, "ignoree": False,
             # Données de facture (gardées sur chaque Mac créé)
             "produit_facture": produit, "references_possibles": modele["possibles"],
             "prix_unitaire": prix, "total_ligne": total,

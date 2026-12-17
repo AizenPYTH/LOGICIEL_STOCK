@@ -39,7 +39,8 @@
             {% if valeur(m, 'couleur') and valeur(m, 'couleur') not in cols %}<option selected>{{ valeur(m, 'couleur') }}</option>{% endif %}</select>
           {% endif %}</td>
         <td><select name="grade_{{ m.id }}" data-colonne="grade"><option value="">—</option>
-          {% for g in GRADES %}<option {{ 'selected' if valeur(m, 'grade') == g }}>{{ g }}</option>{% endfor %}</select></td>
+          {% for g in GRADES %}<option {{ 'selected' if valeur(m, 'grade') == g }}>{{ g }}</option>{% endfor %}</select>
+          {% if m.grade_fournisseur %}<div class="sous" title="Grade écrit par le fournisseur">{{ m.grade_fournisseur }}</div>{% endif %}</td>
         <td><input type="text" name="numero_serie_{{ m.id }}" value="{{ valeur(m, 'numero_serie') }}" class="mono" style="min-width:150px" placeholder="Scannez ou tapez" autocapitalize="characters"></td>
       </tr>
     {% endfor %}

@@ -204,6 +204,7 @@ table.tableau { width: 100%; border-collapse: separate; border-spacing: 0; }
 .grade { display: inline-grid; place-items: center; min-width: 28px; height: 22px; padding: 0 6px; border-radius: 6px; font-weight: 700; font-size: 12px; letter-spacing: .02em; }
 .grade.A { background: #e7f6ef; color: #0e7d57; } .grade.B { background: #eef2fe; color: #3351b8; }
 .grade.C { background: #fdf4e7; color: #a95a06; } .grade.HS { background: #fdefeb; color: #c0360f; }
+.grade-fournisseur { display: inline-block; margin-bottom: 4px; padding: 2px 7px; border-radius: 6px; background: #f1f0ec; color: #3d3a33; font-weight: 600; font-size: 12px; white-space: nowrap; }
 .original { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 11px; font-size: 11.5px; font-weight: 700;
   letter-spacing: .05em; background: #111827; color: #fff; }
 .couleur-pastille { display: inline-block; width: 11px; height: 11px; border-radius: 50%; border: 1px solid rgba(0,0,0,.14); vertical-align: -1px; margin-right: 5px; }

@@ -223,9 +223,13 @@ ligne coupée par un saut de page est recollée) :
   → A2338… S'il reste un doute (« MacBook Pro (13" 2017) » sans le nombre de ports
   = A1706 ou A1708), la ligne est en erreur et vous choisissez ;
 - la **couleur** (Space Gray → Gris sidéral, Silver → Argent, Gold → Or) ;
-- le **grade** : seulement le grade d'**aspect** (Appearance) écrit sur la facture.
-  « Grade D », « Grade E », « No Power » décrivent le **fonctionnement** : ils ne
-  deviennent pas un grade, ils sont gardés dans les notes du Mac ;
+- le **grade fournisseur** : « Grade D », « Grade E », « No Power », « Working »…
+  tel qu'écrit sur la facture. Il est affiché dans l'aperçu (colonne Grade), sur la
+  fiche du Mac, dans la liste des Mac de la palette et au scan. Les Mac importés
+  avant cette version le retrouvent d'après leurs notes ;
+- le grade **A, B, C ou HS** (proposé pour les pièces au démontage) n'est rempli
+  d'office que par un grade d'**aspect** (Appearance) ; sinon vous le choisissez
+  (aperçu, ou palette → « Identifier les Mac ») ;
 - la **mémoire**, le **SSD** (vide si « missing drive » / « Drive destroyed »), le
   **clavier** (SCA → QWERTY scandinave, INT → QWERTY international, USA, DEU…) ;
 - le **prix d'achat de chaque Mac** = le prix de sa ligne (rien n'est réparti) ;

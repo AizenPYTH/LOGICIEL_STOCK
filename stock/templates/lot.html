@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import tete, vide, badge, journal, couleur, bouton_imprimer with context %}
+{% from "macros.html" import tete, vide, badge, journal, couleur, grade, bouton_imprimer with context %}
 {% block titre %}{{ lot.code }}{% endblock %}
 {% block fil %}<a href="{{ url_for('stock.lots') }}">Fournisseurs et lots</a><span class="sep">/</span><strong>{{ lot.code }}</strong>{% endblock %}
 {% block contenu %}
@@ -34,7 +34,7 @@
       {% if macs %}
       <form method="post" action="{{ url_for('stock.etiquettes_imprimer') }}">
       <div class="tableau-conteneur"><table class="tableau">
-        <thead><tr><th class="case"><input type="checkbox" data-tout-cocher aria-label="Tout cocher"></th><th>Mac</th><th>Modèle</th><th>Couleur</th><th>N° de série</th><th>Étape</th><th>Diagnostic</th><th class="droite">Pièces</th><th></th></tr></thead>
+        <thead><tr><th class="case"><input type="checkbox" data-tout-cocher aria-label="Tout cocher"></th><th>Mac</th><th>Modèle</th><th>Couleur</th><th>Grade</th><th>N° de série</th><th>Étape</th><th>Diagnostic</th><th class="droite">Pièces</th><th></th></tr></thead>
         <tbody>
         {% for m in macs %}
           <tr>
@@ -42,6 +42,7 @@
             <td><a class="code" href="{{ url_for('stock.mac', code=m.code) }}">{{ m.code }}</a></td>
             <td>{{ m.modele or m.reference or '' }}{% if not m.modele and not m.reference %}<span class="inconnu">à identifier</span>{% endif %}</td>
             <td>{{ couleur(m.couleur) }}</td>
+            <td>{{ grade(m.grade) }}{% if m.grade_fournisseur %} <span class="sous" title="Grade écrit par le fournisseur">{{ m.grade_fournisseur }}</span>{% endif %}</td>
             <td class="mono">{{ m.numero_serie or '—' }}</td>
             <td>{{ badge(m.statut, STATUTS_MAC) }}</td>
             <td>{% if m.nb_defauts %}<span class="badge defectueux">{{ m.nb_defauts }} défaut{{ 's' if m.nb_defauts > 1 }}</span>{% elif m.diagnostic %}{{ badge(m.diagnostic, RESULTATS) }}{% else %}<span class="tres-doux">—</span>{% endif %}</td>

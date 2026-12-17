@@ -114,6 +114,7 @@ def test_reception_d_une_facture_de_bout_en_bout(client, conn, app):
 
     page = client.get(r.headers["Location"]).get_data(as_text=True)
     assert "Facture Grossiste Exemple OU n° 9900123" in page
+    assert '<div class="grade-fournisseur"' in page and ">Grade D</div>" in page and ">No Power</div>" in page
     assert "= total de la facture 410.20" in page
     assert "référence Apple à indiquer (A1706 ou A1708)" in page
     assert 'disabled' in page.split('value="valider"')[1][:80]       # erreur : création bloquée
@@ -134,6 +135,10 @@ def test_reception_d_une_facture_de_bout_en_bout(client, conn, app):
     assert [m["reference"] for m in macs] == ["A1708", "A1707", "A1707", "A1932", "A1706", "A1708"]
     assert [m["prix_achat"] for m in macs] == [45.05, 45.05, 45.05, 120.0, 60.0, 45.05]
     assert [m["grade"] for m in macs] == [None, None, None, "B", None, None]
+    assert [m["grade_fournisseur"] for m in macs] == ["Grade D", "No Power", "No Power", "Working · aspect Grade B",
+                                                      "Grade E", "Grade D"]
+    assert "No Power" in client.get(f"/lots/{macs[0]['lot_id'] and conn.execute('SELECT code FROM lots').fetchone()[0]}").get_data(as_text=True)
+    assert "grade fournisseur : Grade D" in client.get(f"/macs/{macs[0]['code']}").get_data(as_text=True)
     assert (macs[0]["ram_go"], macs[0]["ssd_go"], macs[0]["clavier"]) == (8, 256, "QWERTY (Scandinave)")
     assert macs[0]["processeur_id"] is not None          # seul i5 du A1708 2016 dans la base Apple
     assert "Fonctionnement : No Power" in macs[1]["notes"] and "LCD fault" in macs[1]["notes"]
