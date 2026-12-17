@@ -76,22 +76,26 @@
       <form method="post" action="{{ url_for('stock.etiquettes_imprimer') }}">
       <input type="hidden" name="retour" value="{{ request.full_path }}">
       <div class="tableau-conteneur"><table class="tableau compact">
-        <thead><tr><th class="case"><input type="checkbox" data-tout-cocher></th><th>Pièce</th><th>Type</th><th>Grade</th><th>Origine</th><th>Statut</th><th>Produit</th><th>Bac</th></tr></thead>
+        <thead><tr><th class="case"><input type="checkbox" data-tout-cocher></th><th>Pièce</th><th>Libellé</th><th>Grade</th><th>Origine</th><th>Statut</th><th>Produit</th><th>Emplacement</th></tr></thead>
         <tbody>
         {% for p in pieces %}
           <tr class="{{ 'enfant-ligne' if p.parent_id }}">
             <td class="case"><input type="checkbox" name="codes" value="{{ p.code }}"></td>
             <td><a class="code" href="{{ url_for('stock.piece', code=p.code) }}">{{ p.code }}</a></td>
-            <td>{% if p.parent_id %}<span class="tres-doux">↳ </span>{% endif %}{{ p.categorie }}{% if p.dommage %} <span class="badge danger">défaut</span>{% endif %}</td>
+            <td>{% if p.parent_id %}<span class="tres-doux">↳ </span>{% endif %}<strong>{{ p.categorie }}</strong>{% if p.dommage %} <span class="badge danger">défaut</span>{% endif %}
+              {% if p.groupe_libelle %}<div class="sous">{{ p.groupe_libelle }}</div>{% endif %}</td>
             <td>{{ grade(p.grade) }}</td><td>{{ origine(p.origine, court=True) }}</td>
             <td>{{ badge(p.statut, STATUTS_PIECE) }}</td>
             <td>{% if p.produit_code %}<a class="code" href="{{ url_for('stock.produit', code=p.produit_code) }}">{{ p.produit_code }}</a>{% endif %}</td>
-            <td>{% if p.bac_code %}<a class="code" href="{{ url_for('stock.bac', code=p.bac_code) }}">{{ p.bac_code }}</a>{% elif p.statut in ('en_stock', 'interne') %}<span class="badge attention">à ranger</span>{% endif %}</td>
+            <td>{% if p.bac_code %}<a class="code" href="{{ url_for('stock.bac', code=p.bac_code) }}">{{ p.bac_code }}</a>{% if p.emplacement %}<div class="sous">{{ p.emplacement }}</div>{% endif %}{% elif p.statut in ('en_stock', 'interne') %}<span class="badge attention">à ranger</span>{% endif %}</td>
           </tr>
         {% endfor %}
         </tbody>
       </table></div>
-      <div class="carte-pied"><button type="submit" class="secondaire petit">{{ icone('imprimante') }}Réimprimer les étiquettes cochées</button></div>
+      <div class="carte-pied" style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="submit" class="secondaire petit">{{ icone('imprimante') }}Réimprimer les étiquettes cochées</button>
+        <button type="submit" class="secondaire petit" name="tout_le_mac" value="1" data-cocher-tout-avant>{{ icone('imprimante') }}Imprimer toutes les étiquettes (QR + libellé)</button>
+        <span class="doux petit">Scanner le QR d'une pièce affiche son libellé et son emplacement.</span></div>
       </form>
       {% else %}
       <div class="carte-corps">{{ vide("Aucune pièce", "Les pièces sont créées au démontage.", "piece") }}</div>

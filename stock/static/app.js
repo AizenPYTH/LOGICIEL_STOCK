@@ -264,6 +264,13 @@
     majDiag();
   }
 
+  // Bouton « tout imprimer » : coche toutes les cases du formulaire avant l'envoi.
+  document.querySelectorAll('[data-cocher-tout-avant]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      b.form.querySelectorAll('input[type=checkbox][name=codes]').forEach(function (c) { c.checked = true; });
+    });
+  });
+
   // ---------- Démontage : décisions, ensembles, origine ----------
   var formDem = document.querySelector('[data-demontage]');
   if (formDem) {

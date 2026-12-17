@@ -818,3 +818,11 @@ body[data-demo] .carre-marque { background: #f79009; box-shadow: none; }
 /* L'attribut hidden l'emporte toujours (sinon un « display: grid » le contredit : panneau « Nouvel emplacement
    du bac » visible en permanence sur la page Zebra en 1.0, note de défaut du démontage…). */
 [hidden] { display: none !important; }
+.verdict { display: flex; gap: 18px; align-items: center; padding: 20px 24px; margin-bottom: 18px; border-radius: 14px; border: 2px solid; }
+.verdict.ok { background: #e9f8f0; border-color: #12a26b; color: #0a5f3f; }
+.verdict.non { background: #fdecea; border-color: #d92d20; color: #8f1d14; }
+.verdict-icone svg { width: 44px; height: 44px; }
+.verdict-titre { font-size: 24px; font-weight: 800; letter-spacing: -.01em; }
+.verdict-message { margin-top: 4px; font-size: 15px; }
+.verdict-scanne { margin-top: 6px; font-size: 13px; opacity: .8; }
+.scan-grand { font-size: 20px; height: 48px; }

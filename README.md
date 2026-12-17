@@ -298,6 +298,27 @@ automatiquement en « vendre séparément » (ou « non récupérée » pour les
 pièces sans valeur). Les pièces notées défectueuses au diagnostic sont
 proposées en « non récupérée » et grade HS.
 
+La page est volontairement simple : pour chaque pièce, la décision et le grade.
+L'origine, la quantité et le défaut sont dans le petit bouton de réglage au bout de
+la ligne. Les pièces sont listées **dans le sens du démontage** : du dessous du Mac
+(connecteur de charge, carte I/O, coque inférieure, ventilateur, carte mère) vers le
+top case et l'écran ; les pièces non récupérées d'office sont à la fin.
+
+**Toutes les pièces sont « Original Apple » par défaut** (pièces démontées d'un
+MacBook Apple : la preuve est écrite automatiquement, et « ORIGINAL » apparaît dans
+les titres eBay). Le choix « Origine de toutes les pièces » en haut de la page les
+change toutes d'un coup. Réglage : *Paramètres → Données → Grades et annonces*. Les
+pièces déjà en stock passent en Original avec le bouton **« Passer toutes les pièces
+en Original Apple »** (même page ; copie de sécurité faite avant ; les pièces
+vendues, réservées ou dans une annonce eBay en ligne ne sont pas touchées).
+
+**Emplacement dès le démontage** : quand il n'y a pas de doute (les pièces du même
+produit sont déjà dans un bac, ou il n'existe qu'un bac pour ce type de pièce), la
+pièce reçoit ce bac. En scannant son QR, la recherche produit affiche son **libellé**
+et **où la ranger**. Sinon elle est « à ranger » et le bac proposé est indiqué. La
+fiche du Mac liste chaque pièce avec son libellé et son emplacement, et le bouton
+**« Imprimer toutes les étiquettes »**.
+
 Pour chaque pièce : **grade** A / B / C / HS et **origine** : Original Apple,
 Compatible, Reconditionné, Origine inconnue (par défaut). « Original Apple »
 **demande une preuve écrite** (Mac jamais ouvert, vis et étiquettes d'origine,
@@ -478,8 +499,11 @@ Tout est rappelé dans **Paramètres → Téléphone Zebra** (QR code de l'adres
 
 Menu **Stock → Recherche produit** : scannez une étiquette avec le Zebra (page
 scanner ouverte sur le téléphone) et la fiche de la pièce **s'affiche aussitôt sur
-le PC** : nom, grade, bac, photos, annonce, Mac d'origine, avec « Ouvrir la fiche »
-et « Réimprimer l'étiquette ». La douchette USB et la saisie au clavier marchent
+le PC** : nom, libellé, grade, bac, photos, annonce, Mac d'origine, avec « Ouvrir la fiche »
+et « Réimprimer l'étiquette ». La partie **Traçabilité — facture d'achat** donne le
+fournisseur, le n° et la date de la facture, la palette et sa date de réception, la
+ligne de la facture, le grade fournisseur, le prix payé pour le Mac et le lien vers
+le PDF de la facture. La douchette USB et la saisie au clavier marchent
 aussi. La page scanner du téléphone ouverte par erreur sur le PC a un bouton
 **« Retour au logiciel »**.
 
@@ -575,6 +599,15 @@ Les ventes sont relues toutes les 3 minutes. Pour une vente d'un produit `PR-…
    la pièce réservée reste en stock. Une pièce qu'aucune commande n'attend est
    refusée ;
 3. si la commande est **annulée**, les pièces réservées reviennent en stock.
+
+**Contrôle du colis (preuve d'envoi)** : dans *Ventes eBay*, bouton **« Contrôler
+le colis »**. Scannez (douchette, Zebra ou clavier) la pièce que vous mettez dans le
+colis : le logiciel affiche en grand **« OK — c'est bien la bonne pièce »** (vert) ou
+**« NON — ce n'est pas la bonne pièce »** (rouge) avec la raison (autre produit,
+réservée pour une autre commande, colis déjà complet, commande annulée…). Une pièce
+identique (même produit) est acceptée et remplace la réservée. Chaque scan, OK ou
+non, est gardé avec la date et l'opérateur (« Preuves de contrôle ») ; la vente est
+ensuite marquée **contrôlé** dans la liste.
 
 Les annonces faites avant le logiciel (EBAY MANAGER, site eBay) sont visibles
 dans l'onglet *Tout le compte eBay* ; celles par pièce de la version 0.3 continuent de
@@ -825,7 +858,7 @@ Trois niveaux, à ne pas confondre : des **tests automatiques**, des **simulatio
 faux eBay, fausse DYMO, faux Zebra) et des **tests sur votre vrai matériel**, que seul
 vous pouvez faire.
 
-**Tests automatiques** (refaits sur GitHub à chaque modification) — 285 tests :
+**Tests automatiques** (refaits sur GitHub à chaque modification) — 291 tests :
 
 - réception (texte, Excel, CSV, PDF, contrôles de couleur, doublons), diagnostic,
   démontage, ensembles, preuve d'origine, démontage en série avec écran de contrôle et

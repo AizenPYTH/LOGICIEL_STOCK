@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete, vide with context %}
+{% block titre %}Contrôle du colis{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.ventes') }}">Ventes eBay</a><span class="sep">/</span><strong>Contrôle du colis</strong>{% endblock %}
+{% block contenu %}
+{% call tete("Contrôle du colis", (v.acheteur or "Acheteur") ~ " — commande " ~ v.commande_id, surtitre="Vente eBay") %}
+  <a class="bouton secondaire" href="{{ url_for('stock.ventes') }}">{{ icone('fleche') }}Retour aux ventes</a>
+{% endcall %}
+
+{% if resultat %}
+<section class="verdict {{ 'ok' if resultat.ok else 'non' }}" data-verdict="{{ 'ok' if resultat.ok else 'non' }}" role="alert">
+  <div class="verdict-icone">{{ icone('coche' if resultat.ok else 'alerte') }}</div>
+  <div>
+    <div class="verdict-titre">{{ resultat.titre }}</div>
+    <div class="verdict-message">{{ resultat.message }}</div>
+    <div class="verdict-scanne">Scanné : {{ resultat.scanne }}</div>
+  </div>
+</section>
+{% endif %}
+
+<div class="grille g2">
+  <section class="carte">
+    <div class="carte-tete"><h2>{{ icone('boite') }}Ce qui a été vendu</h2></div>
+    <div class="carte-corps">
+      <dl class="fiche">
+        <dt>Article</dt><dd>{{ v.titre }}</dd>
+        <dt>Produit</dt><dd>{{ attendu.libelle }}{% if v.produit_code %} <a class="code" href="{{ url_for('stock.produit', code=v.produit_code) }}">{{ v.produit_code }}</a>{% endif %}</dd>
+        <dt>Quantité</dt><dd>{{ attendu.quantite }}</dd>
+        <dt>Acheteur</dt><dd>{{ v.acheteur or '—' }}{% if v.ville %} · {{ v.ville }}{% endif %}</dd>
+        <dt>Vendu le</dt><dd>{{ v.vendue_le|date_fr }}</dd>
+        {% if attendu.pieces %}
+        <dt>Pièce(s) à prendre</dt><dd>
+          {% for x in attendu.pieces %}<div><span class="code">{{ x.code }}</span>
+            {% if x.statut_vente == 'preparee' %}<span class="badge ok">dans le colis</span>
+            {% elif x.bac_code %} — bac {{ x.bac_code }}{% if x.emplacement %} · {{ x.emplacement }}{% endif %}{% else %} <span class="badge attention">pas rangée</span>{% endif %}</div>{% endfor %}</dd>
+        {% elif attendu.piece_liee %}
+        <dt>Pièce vendue</dt><dd class="code">{{ attendu.piece_liee }}</dd>
+        {% endif %}
+      </dl>
+    </div>
+  </section>
+
+  <form method="post" class="carte" data-controle-envoi>
+    <div class="carte-tete"><h2>{{ icone('scan') }}Scannez la pièce mise dans le colis</h2></div>
+    <div class="carte-corps formulaire">
+      {% if v.annulee %}<div class="encart danger">{{ icone('alerte') }}<div><strong>Commande annulée</strong> : n'envoyez rien.</div></div>{% endif %}
+      <label class="champ"><span>Étiquette de la pièce (douchette, Zebra ou clavier)</span>
+        <input type="text" name="code" class="mono scan-grand" autofocus autocomplete="off" placeholder="P-000123" required></label>
+      <p class="doux petit">Chaque scan est gardé ci-dessous comme preuve (pièce, date, opérateur).</p>
+    </div>
+    <div class="carte-pied"><button type="submit" class="primaire">{{ icone('valider') }}Vérifier</button></div>
+  </form>
+</div>
+
+<section class="carte" style="margin-top:18px">
+  <div class="carte-tete"><h2>{{ icone('liste') }}Preuves de contrôle</h2><span class="doux petit">{{ controles|length }}</span></div>
+  {% if controles %}
+  <div class="tableau-conteneur"><table class="tableau compact">
+    <thead><tr><th>Quand</th><th>Pièce scannée</th><th>Résultat</th><th>Détail</th><th>Par</th></tr></thead>
+    <tbody>{% for x in controles %}
+      <tr><td class="nowrap">{{ x.horodatage|date_fr }} {{ x.horodatage[11:16] }}</td>
+        <td class="code">{{ x.code_scanne or '—' }}</td>
+        <td>{% if x.resultat == 'ok' %}<span class="badge ok">OK</span>{% else %}<span class="badge danger">NON</span>{% endif %}</td>
+        <td class="sous">{{ x.message }}</td><td>{{ x.operateur or '—' }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}
+  <div class="carte-corps">{{ vide("Aucun contrôle", "Scannez la pièce au moment de faire le colis.", "scan") }}</div>
+  {% endif %}
+</section>
+{% endblock %}

@@ -11,7 +11,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-VERSION = 9
+VERSION = 10
 
 # Nomenclature des pièces MacBook : code, nom, parent (ensemble qui la contient),
 # rôle, attributs qui distinguent deux pièces commercialement différentes,
@@ -120,6 +120,10 @@ def appliquer(conn: sqlite3.Connection) -> int:
     if version < 9:
         _v9(conn)
         conn.execute("PRAGMA user_version = 9")
+        conn.commit()
+    if version < 10:
+        _v10(conn)
+        conn.execute("PRAGMA user_version = 10")
         conn.commit()
     from . import apple
     apple.charger_reference(conn)  # base Apple : ajoute les nouveautés sans toucher aux modifications
@@ -552,3 +556,23 @@ def _v9(conn: sqlite3.Connection) -> None:
         texte = f"{fonction} · aspect {aspect}" if fonction and aspect else (fonction or aspect)
         if texte:
             conn.execute("UPDATE macs SET grade_fournisseur = ? WHERE id = ?", (texte[:60], mac_id))
+
+
+# --------------------------------------------------------------------------
+# Version 10 : contrôle d'envoi (scan de la pièce au moment du colis), gardé comme preuve.
+# --------------------------------------------------------------------------
+
+def _v10(conn: sqlite3.Connection) -> None:
+    """Nouvelle table seulement : aucune donnée existante n'est modifiée."""
+    conn.execute("""CREATE TABLE IF NOT EXISTS controles_envoi (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        commande_id TEXT NOT NULL,
+        ligne_id    TEXT NOT NULL,
+        code_scanne TEXT,
+        piece_id    INTEGER REFERENCES pieces(id) ON DELETE SET NULL,
+        resultat    TEXT NOT NULL,            -- ok | erreur
+        message     TEXT,
+        operateur   TEXT,
+        horodatage  TEXT NOT NULL
+    )""")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_controles_envoi_vente ON controles_envoi (commande_id, ligne_id)")

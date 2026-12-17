@@ -34,7 +34,7 @@ COMPTEUR_BACS = 90
 # Tables vidées par « Réinitialiser » (dans cet ordre : les dépendances d'abord).
 # Gardées : base Apple, types de pièces, points de diagnostic, fiches d'annonce, paramètres.
 TABLES_DONNEES = [
-    "ventes_pieces", "ebay_ventes", "ebay_annonces", "ebay_memoire", "annonces", "photos", "impressions",
+    "controles_envoi", "ventes_pieces", "ebay_ventes", "ebay_annonces", "ebay_memoire", "annonces", "photos", "impressions",
     "historique", "frais_lots", "demontages", "diagnostics", "tests", "pieces", "produits", "groupes", "gabarits",
     "bacs", "macs", "imports", "documents", "lots", "fournisseurs", "compteurs",
 ]

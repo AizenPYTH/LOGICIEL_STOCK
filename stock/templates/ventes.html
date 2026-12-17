@@ -84,6 +84,10 @@
             <button type="submit" class="petit">Remettre en stock</button>
           </form>
         {% endif %}
+        {% if not v.annulee and (v.produit_code or v.piece_code) %}
+          {% if (v.commande_id, v.ligne_id) in controlees %}<a class="badge ok" href="{{ url_for('stock.vente_controle', commande_id=v.commande_id, ligne_id=v.ligne_id) }}" title="Pièce scannée et vérifiée au colis">{{ icone('coche') }}contrôlé</a>
+          {% elif v.statut_envoi == 'a_expedier' %}<a class="bouton petit primaire" href="{{ url_for('stock.vente_controle', commande_id=v.commande_id, ligne_id=v.ligne_id) }}">{{ icone('scan') }}Contrôler le colis</a>{% endif %}
+        {% endif %}
         {% if v.url %}<a class="bouton discret petit" href="{{ v.url }}" target="_blank" rel="noopener">{{ icone('externe') }}Annonce</a>{% endif %}
       </td>
     </tr>

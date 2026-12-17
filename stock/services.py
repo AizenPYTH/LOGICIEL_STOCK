@@ -348,6 +348,37 @@ def bac_par_code(conn, code):
     ).fetchone()
 
 
+def bac_propose(conn, piece):
+    """Bac où ranger une pièce, s'il n'y a pas de doute : celui où sont déjà les pièces du même produit,
+    sinon le seul bac de sa catégorie. Plusieurs bacs possibles : None (on choisit au rangement)."""
+    if piece["groupe_id"]:
+        r = conn.execute(
+            "SELECT b.*, COUNT(*) AS n FROM pieces p JOIN bacs b ON b.id = p.bac_id WHERE p.groupe_id = ? AND p.id != ?"
+            " AND p.statut IN ('en_stock', 'interne', 'reservee') GROUP BY b.id ORDER BY n DESC, b.code LIMIT 1",
+            (piece["groupe_id"], piece["id"])).fetchone()
+        if r:
+            return r
+    bacs = conn.execute("SELECT * FROM bacs WHERE categorie_id = ? ORDER BY code", (piece["categorie_id"],)).fetchall()
+    return bacs[0] if len(bacs) == 1 else None
+
+
+def ranger_automatiquement(conn, operateur, piece_ids) -> list[str]:
+    """Pièces neuves (en stock ou gardées) sans bac : rangées dans le bac proposé quand il n'y a pas de doute.
+    Le QR de la pièce donne alors son emplacement dès l'impression de l'étiquette."""
+    rangees = []
+    for pid in piece_ids:
+        p = conn.execute("SELECT * FROM pieces WHERE id = ?", (pid,)).fetchone()
+        if not p or p["bac_id"] or p["statut"] not in ("en_stock", "interne"):
+            continue
+        bac = bac_propose(conn, p)
+        if bac:
+            conn.execute("UPDATE pieces SET bac_id = ? WHERE id = ?", (bac["id"], pid))
+            journaliser(conn, operateur, p["code"], "Emplacement attribué",
+                        f"Bac {bac['code']} — {bac['emplacement'] or 'emplacement non défini'} (à y ranger)")
+            rangees.append(p["code"])
+    return rangees
+
+
 def ranger(conn, operateur, code_piece: str, code_bac: str) -> dict:
     piece = piece_par_code(conn, code_piece)
     bac = bac_par_code(conn, code_bac)

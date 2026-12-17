@@ -581,8 +581,9 @@ def ventes():
     synchro.marquer_vues(c)
     c.commit()
     r = compte.reglages(c)
+    from . import envoi
     return render_template("ventes.html", onglet=onglet, onglets=ONGLETS_VENTES, comptes=comptes, lignes=lignes,
-                           reservations=reservations,
+                           reservations=reservations, controlees=envoi.ventes_controlees(c),
                            etat_ebay=compte.etat(c), synchro=synchro.etat(c), env=r["ebay_environnement"])
 
 
@@ -592,6 +593,22 @@ def vente_relier(commande_id, ligne_id):
     ecrire(lambda c: synchro.relier_vente(c, operateur(), commande_id, ligne_id, code),
            f"Vente reliée à {code} : la pièce est sortie du stock.")
     return redirect(retour_sur(url_for("stock.ventes")))
+
+
+@bp.route("/ventes/<commande_id>/<ligne_id>/controle", methods=["GET", "POST"])
+def vente_controle(commande_id, ligne_id):
+    """Contrôle d'envoi : je scanne la pièce en faisant le colis, le logiciel dit OK ou NON (et le garde)."""
+    from . import envoi
+    c = conn()
+    v = envoi.vente(c, commande_id, ligne_id)
+    if not v:
+        abort(404)
+    resultat = None
+    if request.method == "POST":
+        resultat, _ = ecrire(lambda cx: envoi.controler(cx, operateur(), commande_id, ligne_id, request.form.get("code", "")))
+        v = envoi.vente(c, commande_id, ligne_id)
+    return render_template("vente_controle.html", v=v, attendu=envoi.attendu(c, v), resultat=resultat,
+                           controles=envoi.controles(c, commande_id, ligne_id))
 
 
 @bp.route("/ventes/<commande_id>/<ligne_id>/remettre", methods=["POST"])

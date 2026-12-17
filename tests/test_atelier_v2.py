@@ -270,3 +270,20 @@ def test_passer_toutes_les_pieces_en_original(client, conn):
         p = services.piece_par_code(conn, code)
         assert p["origine"] == "apple" and "MacBook Apple" in p["preuve_origine"]
     assert atelier.pieces_non_originales(conn) == []
+
+
+def test_piece_demontee_rangee_dans_le_seul_bac_de_sa_categorie(client, conn):
+    ecr = categorie(conn, "ECR")["id"]
+    bac = services.creer_bac(conn, "Ali", ecr, "Étagère A2")
+    mac = macs_recus(conn, "A1466")[0]
+    r = outils.demonter(conn, "Ali", mac, [{"categorie_id": ecr, "grade": "A"}])
+    conn.commit()
+    p = services.piece_par_code(conn, r[0])
+    assert p["bac_code"] == bac and p["emplacement"] == "Étagère A2"
+    carte = client.get(f"/recherche-produit?code={r[0]}").get_data(as_text=True)
+    assert f"Bac {bac} — Étagère A2" in carte and "Libellé" in carte
+    # Deux bacs pour la même catégorie : pas de choix au hasard, l'emplacement se choisit au rangement.
+    services.creer_bac(conn, "Ali", ecr, "Étagère B1")
+    mac2 = macs_recus(conn, "A1466")[0]
+    r2 = outils.demonter(conn, "Ali", mac2, [{"categorie_id": ecr, "grade": "C"}])
+    assert services.piece_par_code(conn, r2[0])["bac_code"] is None

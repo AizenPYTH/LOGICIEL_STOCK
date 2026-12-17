@@ -730,11 +730,16 @@ def _carte(trouve: dict) -> dict:
                           " AND vp.statut = 'reservee'", (p["id"],)).fetchone()
         if vente:
             carte["commande"] = {"id": vente["commande_id"], "acheteur": vente["acheteur"]}
+        propose = services.bac_propose(c, p) if not p["bac_code"] and p["statut"] in ("en_stock", "interne", "reservee") else None
         carte["lignes"] = [
             f"Bac {p['bac_code']} — {p['emplacement'] or 'emplacement non défini'}" + (f" (zone {p['zone']})" if p["zone"] else "")
-            if p["bac_code"] else ("À ranger (dans aucun bac)" if p["statut"] in ("en_stock", "interne", "reservee")
-                                   else services.STATUTS_PIECE[p["statut"]]),
+            if p["bac_code"] else (
+                (f"À ranger dans le bac {propose['code']} — {propose['emplacement'] or 'emplacement non défini'}" if propose
+                 else "À ranger (dans aucun bac)") if p["statut"] in ("en_stock", "interne", "reservee")
+                else services.STATUTS_PIECE[p["statut"]]),
         ]
+        if p["groupe_libelle"]:
+            carte["infos"].insert(0, ("Libellé", p["groupe_libelle"]))
     elif trouve["type"] == "produit":
         pr = produits.produit_par_code(c, code)
         carte["titre"] = pr["libelle"]

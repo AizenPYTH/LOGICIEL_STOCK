@@ -451,6 +451,8 @@ def appliquer_demontage(conn, operateur, mac, decisions: dict, preuve_origine: s
     _mettre_a_jour_contenus(conn, mac["id"])
     for pid in touchees:
         produits.regrouper(conn, pid)
+    from .services import ranger_automatiquement
+    ranger_automatiquement(conn, operateur, touchees)
     conn.execute("UPDATE macs SET statut = CASE WHEN statut IN ('a_diagnostiquer', 'diagnostique') THEN 'demonte' ELSE statut END,"
                  " demonte_le = COALESCE(demonte_le, ?), demonte_par = COALESCE(demonte_par, ?) WHERE id = ?",
                  (maintenant(), operateur, mac["id"]))
