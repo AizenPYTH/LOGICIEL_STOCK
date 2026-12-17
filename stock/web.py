@@ -27,6 +27,7 @@ from flask import (
 from . import apple, atelier, db, etiquettes, impression, maj, produits, reseau, services, zebra
 from .ebay import annonces as ebay_annonces
 from .ebay import compte as ebay_compte
+from .ebay import poste as ebay_poste
 from .ebay import synchro as ebay_synchro
 from .ebay import produits_ebay
 from .icones import icone
@@ -400,8 +401,13 @@ def etiquettes_apercu():
     etiqs = [etiquettes.etiquette_test()] if request.args.get("test") else [
         e for e in (etiquettes.etiquette_pour(conn(), c) for c in codes) if e
     ]
+    # Imprimante ordinaire : toutes les étiquettes sur une feuille A4 (à découper), au lieu d'une par page.
+    feuille = request.args.get("feuille") or params.get("impression_feuille") or "etiquette"
+    autre = request.args.to_dict(flat=False)
+    autre.update(feuille=["etiquette" if feuille == "a4" else "a4"], imprimer=["0"])
     return render_template(
         "etiquettes.html", plans=[etiquettes.plan_mm(e, f) for e in etiqs], format=f,
+        a4=feuille == "a4", url_autre_feuille=url_for("stock.etiquettes_apercu", **autre),
         imprimer=request.args.get("imprimer") == "1", retour=retour_sur(url_for("stock.accueil")),
         ids_file=request.args.get("file", ""),
     )
@@ -517,9 +523,24 @@ def parametres():
     if request.method == "POST":
         if request.form.get("action") == "poste":
             valeurs = {k: "1" if request.form.get(k) == "1" else "0" for k in ("poste_ebay", "poste_zebra")}
+            p = services.parametres(c)
+            sans_imprimante = p.get("imprimante_mode") == "navigateur" and p.get("impression_auto") == "0"
             if request.form.get("poste_imprimante") != "1":
-                # Pas d'imprimante d'étiquettes : rien ne part tout seul, « Imprimer » ouvre la fenêtre de Windows (ou PDF).
-                valeurs.update(imprimante_mode="navigateur", impression_auto="0")
+                # Pas d'imprimante d'étiquettes : rien ne part tout seul ; « Imprimer » ouvre la fenêtre d'impression
+                # de Windows avec les étiquettes sur une feuille A4 (n'importe quelle imprimante, ou PDF).
+                valeurs.update(imprimante_mode="navigateur", impression_auto="0", impression_feuille="a4")
+            elif sans_imprimante:
+                valeurs.update(imprimante_mode="dymo", impression_auto="1", impression_feuille="etiquette")
+            prefixe = (request.form.get("poste_prefixe_sku") or "").strip().upper()
+            if prefixe != ebay_poste.prefixe(c):
+                if prefixe and not ebay_poste.FORMAT.match(prefixe):
+                    flash("Préfixe eBay refusé : 1 à 6 lettres ou chiffres, par exemple B.", "erreur")
+                    return redirect(url_for("stock.parametres"))
+                if not ebay_poste.peut_changer(c):
+                    flash("Le préfixe eBay ne peut plus changer : des annonces ont déjà été publiées depuis ce poste avec"
+                          " l'ancien.", "erreur")
+                    return redirect(url_for("stock.parametres"))
+                valeurs[ebay_poste.PARAMETRE] = prefixe
             ecrire(lambda c: services.enregistrer_parametres(c, valeurs), "Réglages de ce poste enregistrés.")
             return redirect(url_for("stock.parametres"))
         _enregistrer_reglages_impression("Réglages d'impression enregistrés.")
@@ -529,6 +550,7 @@ def parametres():
     nom_dymo = dymo.trouver(p.get("dymo_imprimante")) if dymo.disponible() else None
     return render_template(
         "parametres.html", p=p, imprimantes=impression.imprimantes_windows(),
+        prefixe_sku=ebay_poste.prefixe(c), prefixe_modifiable=ebay_poste.peut_changer(c),
         dymos=[x for x in dymo.imprimantes() if x["dymo"]] if dymo.disponible() else [],
         nom_dymo=nom_dymo, formats=dymo.formats(nom_dymo) if nom_dymo else [],
         sources=dymo.rouleaux(nom_dymo) if nom_dymo else [],

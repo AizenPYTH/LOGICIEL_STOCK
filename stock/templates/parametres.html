@@ -13,8 +13,11 @@
     <p class="aide" style="margin:0 0 6px">Pour un ordinateur sans compte eBay, sans imprimante d'étiquettes ou sans téléphone pour scanner : ces parties sont masquées, tout le reste fonctionne.</p>
     <label class="case-ligne"><input type="checkbox" name="poste_ebay" value="1" {{ 'checked' if poste_ebay }}>
       <span><strong>Compte eBay utilisé sur ce poste</strong><br>Décoché : menus, boutons et annonces eBay masqués. Les ventes se notent en scannant la pièce (« Vendue »).</span></label>
+    <label class="champ"><span>Préfixe eBay de ce poste <small>(seulement si un autre poste publie sur le même compte eBay)</small></span>
+      <input type="text" name="poste_prefixe_sku" value="{{ prefixe_sku }}" maxlength="6" pattern="[A-Za-z0-9]{0,6}" placeholder="vide sur le poste principal — ex. B chez un collègue" style="max-width:340px;text-transform:uppercase" {{ 'readonly' if not prefixe_modifiable }}>
+      <small>Laissez vide sur votre poste. Chez un collègue qui a son propre stock et publie sur le même compte : mettez par ex. <strong>B</strong> <em>avant</em> sa première annonce. Ses références eBay deviennent B-PR-00001… : elles ne remplacent jamais les vôtres, et chaque poste ne voit que ses propres annonces et ventes.{% if not prefixe_modifiable %} <strong>Verrouillé : des annonces ont déjà été publiées depuis ce poste.</strong>{% endif %}</small></label>
     <label class="case-ligne"><input type="checkbox" name="poste_imprimante" value="1" {{ 'checked' if not (p.imprimante_mode == 'navigateur' and p.impression_auto == '0') }}>
-      <span><strong>Imprimante d'étiquettes branchée</strong><br>Décoché : rien ne s'imprime tout seul ; « Imprimer » ouvre la fenêtre d'impression de Windows (n'importe quelle imprimante, ou PDF).</span></label>
+      <span><strong>Imprimante d'étiquettes branchée</strong> (DYMO ou Zebra)<br>Décoché : rien ne s'imprime tout seul ; « Imprimer » ouvre la fenêtre d'impression de Windows avec les étiquettes sur une <strong>feuille A4</strong> à découper (n'importe quelle imprimante, ou PDF).</span></label>
     <label class="case-ligne"><input type="checkbox" name="poste_zebra" value="1" {{ 'checked' if poste_zebra }}>
       <span><strong>Téléphone pour scanner (Zebra ou téléphone ordinaire)</strong><br>Décoché : l'état du téléphone n'est plus affiché dans la barre de gauche. La page de scan, la douchette USB et le clavier marchent toujours.</span></label>
   </div>

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Étiquettes — Stock Mac</title>
   <style>
-    @page { size: {{ format.largeur_mm }}mm {{ format.hauteur_mm }}mm; margin: 0; }
+    {% if a4 %}@page { size: A4; margin: 10mm; }{% else %}@page { size: {{ format.largeur_mm }}mm {{ format.hauteur_mm }}mm; margin: 0; }{% endif %}
     * { box-sizing: border-box; }
     @font-face { font-family: "Instrument Sans"; font-weight: 400 700; font-display: swap;
       src: url("{{ url_for('static', filename='polices/instrument-sans-latin.woff2') }}") format("woff2"); }
@@ -40,9 +40,14 @@
     @media print {
       body { background: #fff; }
       .barre { display: none; }
+      {% if a4 %}
+      .planche { display: flex; flex-wrap: wrap; gap: 4mm; padding: 0; }
+      .etiquette { outline: .2mm dashed #999; outline-offset: 1mm; border-radius: 0; box-shadow: none; break-inside: avoid; }
+      {% else %}
       .planche { display: block; padding: 0; }
       .etiquette { outline: 0; border-radius: 0; page-break-after: always; break-after: page; }
       .etiquette:last-child { page-break-after: auto; break-after: auto; }
+      {% endif %}
     }
   </style>
 </head>
@@ -56,7 +61,9 @@
     </form>
     {% endif %}
     {% if retour %}<a href="{{ retour }}">Retour</a>{% endif %}
-    <span class="aide">Format {{ format.largeur_mm }} × {{ format.hauteur_mm }} mm — dans la fenêtre d'impression, choisissez l'imprimante d'étiquettes, marges « aucune », échelle 100 %.</span>
+    <a href="{{ url_autre_feuille }}">{{ "Une étiquette par page (imprimante d'étiquettes)" if a4 else "Tout sur une feuille A4 (imprimante ordinaire)" }}</a>
+    {% if a4 %}<span class="aide">Feuille A4 : n'importe quelle imprimante (ou « Microsoft Print to PDF »), échelle 100 %. Découpez le long des pointillés et collez avec du scotch, ou imprimez sur une planche d'étiquettes autocollantes A4.</span>
+    {% else %}<span class="aide">Format {{ format.largeur_mm }} × {{ format.hauteur_mm }} mm — dans la fenêtre d'impression, choisissez l'imprimante d'étiquettes, marges « aucune », échelle 100 %.</span>{% endif %}
   </div>
   <div class="planche">
     {% for e in plans %}

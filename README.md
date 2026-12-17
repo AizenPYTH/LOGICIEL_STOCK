@@ -35,7 +35,8 @@ sur la pièce et je passe à la suivante.**
 13. [Ce qui a été vérifié, ce qui reste à essayer chez vous](#ce-qui-a-été-vérifié-ce-qui-reste-à-essayer-chez-vous)
 14. [Récupérer l'exe](#récupérer-lexe)
 15. [Donner le logiciel à quelqu'un (sans eBay, imprimante ni Zebra)](#donner-le-logiciel-à-quelquun-sans-ebay-imprimante-ni-zebra)
-16. [Pour les développeurs](#pour-les-développeurs)
+16. [Un collègue sur le même compte eBay (son propre stock)](#un-collègue-sur-le-même-compte-ebay-son-propre-stock)
+17. [Pour les développeurs](#pour-les-développeurs)
 
 ## Comment ça marche
 
@@ -1038,6 +1039,29 @@ Ce poste est déjà réglé dans **Paramètres → Ce poste** :
 Tout le reste est identique : palettes, factures, MacBook, diagnostic, démontage, pièces,
 photos, rangement, rentabilité, sauvegardes. Les cases se recochent à tout moment.
 Le zip est fabriqué par `outils/preparer_partage.py` (vérifié par `tests/test_partage.py`).
+
+## Un collègue sur le même compte eBay (son propre stock)
+
+Il télécharge `LogicielStock.exe` (page **Releases**), le met dans un dossier à lui et le lance.
+Ses données restent sur son PC ; vos deux stocks sont séparés.
+
+1. **Avant sa première annonce** : **Paramètres → Ce poste → Préfixe eBay de ce poste** = `B`
+   (laissez vide sur votre poste). Sans cela, son produit PR-00001 remplacerait sur eBay votre
+   annonce PR-00001 : vos deux logiciels numérotent de la même façon. Avec le préfixe, ses
+   références eBay deviennent B-PR-00001…, et chaque poste ne relit que **ses** annonces et **ses**
+   ventes (celles de l'autre sont ignorées, ses pièces ne sont jamais réservées par vos ventes).
+   Le préfixe se verrouille dès sa première annonce publiée.
+2. **eBay** : **Paramètres → eBay**. Les 3 clés de l'application eBay (Client ID, Client Secret, RuName)
+   sont reprises toutes seules si EBAY MANAGER est installé sur son PC ; sinon il les colle
+   (developer.ebay.com → Application Keys). Puis **Se connecter** : il tape l'identifiant et le mot
+   de passe du compte dans la fenêtre eBay (la session de son navigateur n'y passe pas).
+3. **Sans Zebra** : son téléphone scanne avec l'appareil photo (Paramètres → Téléphone).
+4. **Imprimante ordinaire** : décochez **Imprimante d'étiquettes branchée** dans « Ce poste » :
+   « Imprimer » ouvre la fenêtre d'impression avec les étiquettes sur une **feuille A4** à découper
+   (ou sur une planche d'étiquettes autocollantes A4). Une DYMO ou une Zebra se règlent dans
+   Paramètres → Imprimante.
+
+Pour essayer sans rien publier : lancez `LogicielStock.exe --demo` (données fictives, eBay désactivé).
 
 ## Pour les développeurs
 

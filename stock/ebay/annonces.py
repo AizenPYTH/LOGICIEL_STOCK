@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 
 from ..services import ErreurMetier, journaliser, maintenant
-from . import api, compte
+from . import api, compte, poste
 from .client import ErreurEbay
 
 STATUTS_ANNONCE = {"brouillon": "Brouillon", "publiee": "En ligne", "erreur": "Erreur", "terminee": "Retirée",
@@ -363,7 +363,7 @@ def publier(conn, operateur, p, dossier_photos: Path) -> dict:
     if not ligne:
         raise ErreurMetier("Enregistrez d'abord l'annonce.")
     a = {
-        "sku": p["code"], "titre": ligne["titre"], "description": ligne["description"], "prix": ligne["prix"],
+        "sku": poste.sku(conn, p["code"]), "titre": ligne["titre"], "description": ligne["description"], "prix": ligne["prix"],
         "etat": ligne["etat"], "categorie_id": ligne["categorie_ebay_id"],
         "aspects": json.loads(ligne["aspects"] or "{}"),
     }

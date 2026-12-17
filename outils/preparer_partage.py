@@ -25,6 +25,7 @@ REGLAGES = {
     "poste_zebra": "0",           # état du téléphone Zebra masqué
     "imprimante_mode": "navigateur",  # « Imprimer » ouvre la fenêtre d'impression de Windows (ou PDF)
     "impression_auto": "0",       # rien ne part tout seul à l'imprimante
+    "impression_feuille": "a4",   # étiquettes sur une feuille A4 à découper (imprimante ordinaire)
 }
 
 LISEZMOI = """STOCK MAC — mode d'emploi
@@ -44,8 +45,10 @@ Ce poste est réglé sans compte eBay, sans imprimante d'étiquettes et sans té
 Tout le reste fonctionne : palettes, factures fournisseur, MacBook, diagnostic, démontage,
 pièces, photos, rangement, ventes notées à la main, rentabilité, sauvegardes.
 - Une pièce vendue : ouvrez sa fiche (ou scannez-la) puis « Vendue ».
-- « Imprimer » ouvre la fenêtre d'impression de Windows (n'importe quelle imprimante,
-  ou « Microsoft Print to PDF »).
+- « Imprimer » ouvre la fenêtre d'impression de Windows avec les étiquettes sur une feuille A4
+  à découper (n'importe quelle imprimante, ou « Microsoft Print to PDF »).
+- Pas de Zebra ? Le téléphone sert de scanner avec son appareil photo :
+  Paramètres > Téléphone, scannez le QR code avec le téléphone (même Wi-Fi que le PC).
 - Pour changer ces choix : Paramètres > « Ce poste ».
 
 Mises à jour : quand une nouvelle version sort, un bandeau « Nouvelle version disponible »

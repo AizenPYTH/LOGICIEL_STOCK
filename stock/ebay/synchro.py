@@ -18,7 +18,7 @@ from xml.etree import ElementTree as ET
 
 from .. import db, services
 from ..services import ErreurMetier, journaliser, maintenant
-from . import client, compte, produits_ebay
+from . import client, compte, poste, produits_ebay
 from .client import ErreurEbay
 
 journal = logging.getLogger(__name__)
@@ -136,8 +136,9 @@ def page_annonces(environnement: str, jeton: str, page: int) -> tuple[list[dict]
 
 def piece_pour(conn, sku: str | None, item_id: str | None):
     """La pièce vendue par cette annonce : par SKU (= code de la pièce) ou par n° d'annonce."""
-    if sku and CODE_PIECE.match(sku.strip()):
-        p = services.piece_par_code(conn, sku.strip().upper())
+    code = poste.code_du_sku(conn, sku)
+    if code and CODE_PIECE.match(code):
+        p = services.piece_par_code(conn, code)
         if p:
             return p
     if item_id:
@@ -183,6 +184,8 @@ def _noter_annonce_du_produit(conn, produit_id: int, a: dict) -> None:
 def enregistrer_annonce(conn, a: dict, source: str = "importee", piece_id: int | None = None,
                         produit_id: int | None = None) -> bool:
     """Ajoute ou met à jour une annonce relue chez eBay. Renvoie True si elle est nouvelle."""
+    if source == "importee" and poste.etranger(conn, a.get("sku"), a["item_id"]):
+        return False  # annonce publiée par un autre poste Stock Mac sur ce compte
     avant = conn.execute("SELECT piece_id, produit_id FROM ebay_annonces WHERE item_id = ?", (a["item_id"],)).fetchone()
     if produit_id is None and not (avant and avant["produit_id"]):
         pr = produits_ebay.produit_pour(conn, a.get("sku"), a["item_id"])
@@ -265,8 +268,8 @@ def noter_publication(conn, p, a: dict, resultat: dict, photo: str | None, envir
     from .annonces import url_annonce
 
     enregistrer_annonce(conn, {
-        "item_id": resultat["annonce_id"], "sku": p["code"], "titre": a["titre"], "prix": a["prix"], "devise": "EUR",
-        "quantite": 1, "quantite_vendue": 0, "photo": photo, "url": url_annonce(resultat["annonce_id"], environnement),
+        "item_id": resultat["annonce_id"], "sku": a.get("sku") or p["code"], "titre": a["titre"], "prix": a["prix"],
+        "devise": "EUR", "quantite": 1, "quantite_vendue": 0, "photo": photo, "url": url_annonce(resultat["annonce_id"], environnement),
         "mise_en_ligne_le": maintenant(),
     }, source="logiciel", piece_id=p["id"])
 
@@ -326,6 +329,8 @@ def traiter_commande(conn, commande: dict) -> dict:
         if not ligne_id:
             continue
         item_id, sku = li.get("legacyItemId") or li.get("itemId"), li.get("sku")
+        if poste.etranger(conn, sku, item_id):
+            continue  # vente d'un produit d'un autre poste Stock Mac : c'est lui qui la traite
         montant, devise = _montant(li)
         avant = conn.execute("SELECT * FROM ebay_ventes WHERE commande_id = ? AND ligne_id = ?",
                              (commande_id, ligne_id)).fetchone()

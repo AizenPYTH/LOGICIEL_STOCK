@@ -21,7 +21,7 @@ from pathlib import Path
 
 from .. import db, fiches, photos, produits, services
 from ..services import ErreurMetier, journaliser, maintenant
-from . import api, compte
+from . import api, compte, poste
 from .annonces import (CATEGORIE_EBAY_AUTRES, CATEGORIES_EBAY_PAR_DEFAUT, DEPENDANTES_DU_MAC, TYPE_PAR_CATEGORIE,
                        _norm, _prix, lire_aspects_formulaire, memoire, reglages_manquants, url_annonce)
 from .client import ErreurEbay
@@ -57,8 +57,9 @@ def annonce_du_produit(conn, produit_id: int):
 
 def produit_pour(conn, sku: str | None, item_id: str | None = None):
     """Le produit vendu par une annonce : SKU PR-… ou n° d'annonce publiée par ce logiciel."""
-    if sku and CODE_PRODUIT.match(sku.strip()):
-        pr = produits.produit_par_code(conn, sku.strip().upper())
+    code = poste.code_du_sku(conn, sku)
+    if code and CODE_PRODUIT.match(code):
+        pr = produits.produit_par_code(conn, code)
         if pr:
             return pr
     if item_id:
@@ -521,7 +522,7 @@ def publier(conn, operateur, pr, dossier_photos: Path) -> dict:
     if not ligne:
         raise ErreurMetier(f"{pr['code']} : préparez d'abord l'annonce.")
     a = _depuis_ligne(ligne)
-    a.update(sku=pr["code"], categorie_id=ligne["categorie_ebay_id"],
+    a.update(sku=poste.sku(conn, pr["code"]), categorie_id=ligne["categorie_ebay_id"],
              quantite=quantite_publiee(pr["disponibles"], ligne["quantite_max"]))
     liste, _ = photos.pour_produit(conn, pr)
     # Même contrôle que l'atelier d'annonces : photo, prix, titre en double, champ {…} oublié.
@@ -561,7 +562,7 @@ def publier(conn, operateur, pr, dossier_photos: Path) -> dict:
                 f"annonce {resultat['annonce_id']} — {a['quantite']} pièce(s) à {float(a['prix']):.2f} €".replace(".", ",", 1))
     from . import synchro
     synchro.enregistrer_annonce(conn, {
-        "item_id": resultat["annonce_id"], "sku": pr["code"], "titre": a["titre"], "prix": a["prix"], "devise": "EUR",
+        "item_id": resultat["annonce_id"], "sku": a["sku"], "titre": a["titre"], "prix": a["prix"], "devise": "EUR",
         "quantite": a["quantite"], "quantite_vendue": 0, "photo": a["photos"][0] if a["photos"] else None,
         "url": url_annonce(resultat["annonce_id"], env), "mise_en_ligne_le": maintenant(),
     }, source="logiciel", produit_id=pr["id"])
@@ -603,7 +604,8 @@ def corriger_quantites(conn, operateur=None) -> dict:
     demandes = []
     for pr in lignes:
         ligne = annonce_du_produit(conn, pr["id"])
-        demandes.append({"sku": pr["code"], "offre_id": ligne["offre_id"], "avant": pr["annonce_quantite"],
+        demandes.append({"sku": poste.sku(conn, pr["code"]), "code": pr["code"], "offre_id": ligne["offre_id"],
+                         "avant": pr["annonce_quantite"],
                          "quantite": quantite_publiee(pr["disponibles"], ligne["quantite_max"])})
     resultats = api.mettre_a_jour_quantites(r["ebay_environnement"], compte.jeton_utilisateur(conn), demandes)
     maj, erreurs = 0, []
@@ -613,11 +615,11 @@ def corriger_quantites(conn, operateur=None) -> dict:
                          (d["quantite"], maintenant(), d["offre_id"]))
             conn.execute("UPDATE ebay_annonces SET quantite = quantite_vendue + ?, maj_le = ? WHERE sku = ?"
                          " AND statut = 'en_ligne'", (d["quantite"], maintenant(), d["sku"]))
-            journaliser(conn, operateur or "eBay", d["sku"], "Quantité eBay mise à jour",
+            journaliser(conn, operateur or "eBay", d["code"], "Quantité eBay mise à jour",
                         f"{d['avant'] if d['avant'] is not None else '?'} → {d['quantite']}")
             maj += 1
         else:
-            erreurs.append(f"{d['sku']} : {res['message'] or 'refusé par eBay'}")
+            erreurs.append(f"{d['code']} : {res['message'] or 'refusé par eBay'}")
             conn.execute("UPDATE annonces SET erreur = ?, maj_le = ? WHERE offre_id = ?",
                          (f"Quantité non mise à jour : {res['message']}"[:500], maintenant(), d["offre_id"]))
     return {"maj": maj, "erreurs": erreurs}
