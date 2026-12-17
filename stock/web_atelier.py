@@ -10,7 +10,7 @@ from pathlib import Path
 from flask import (abort, current_app, flash, jsonify, redirect, render_template, request, send_from_directory, url_for)
 from werkzeug.utils import secure_filename
 
-from . import apple, atelier, impression, photos, produits, reception, services
+from . import apple, atelier, factures, impression, photos, produits, reception, services
 from .services import ErreurMetier
 from .web import _imprimer, bp, conn, ecrire, operateur, retour_sur
 
@@ -69,18 +69,41 @@ def _enregistrer_fichiers(lot, fichiers):
                f"Document « {fichier.filename} » joint au lot.")
 
 
-def _lire_source(c) -> tuple[list[dict], str]:
-    """Lignes lues dans le texte collé et/ou le fichier envoyé (liste fournisseur, facture…)."""
-    lignes, sources = [], []
+def _lire_source(c) -> tuple[list[dict], str, dict | None, tuple[str, bytes] | None]:
+    """Lignes lues dans le texte collé et/ou le fichier envoyé (liste fournisseur, facture…).
+
+    Renvoie aussi la facture reconnue (PDF en tableau) et le fichier lui-même, pour le joindre à la palette.
+    """
+    lignes, sources, facture, piece_jointe = [], [], None, None
     texte = request.form.get("texte", "")
     if texte.strip():
         lignes += reception.lire_texte(c, texte)
         sources.append("saisie")
     fichier = request.files.get("liste")
     if fichier and fichier.filename:
-        lignes += reception.lire_fichier(c, fichier.filename, fichier.read(20 * 1024 * 1024))
+        contenu = fichier.read(20 * 1024 * 1024)
+        lues, facture = reception.lire_fichier_complet(c, fichier.filename, contenu)
+        lignes += lues
         sources.append(fichier.filename)
-    return lignes, " + ".join(sources)
+        if facture:
+            piece_jointe = (fichier.filename, contenu)
+    return lignes, " + ".join(sources), facture, piece_jointe
+
+
+def _joindre_facture(lot, piece_jointe) -> None:
+    """La facture PDF lue est gardée dans les documents de la palette (une seule fois)."""
+    if not piece_jointe:
+        return
+    nom_origine, contenu = piece_jointe
+    deja = conn().execute("SELECT 1 FROM documents WHERE lot_id = ? AND nom_origine = ?",
+                          (lot["id"], nom_origine)).fetchone()
+    if deja:
+        return
+    dossier = Path(current_app.config["DOSSIER_DOCUMENTS"])
+    dossier.mkdir(parents=True, exist_ok=True)
+    nom = f"{lot['code']}_{datetime.now():%Y%m%d%H%M%S%f}_{secure_filename(nom_origine) or 'facture.pdf'}"
+    (dossier / nom).write_bytes(contenu)
+    ecrire(lambda c: services.ajouter_document(c, operateur(), lot, nom_origine, nom))
 
 
 @bp.route("/reception", methods=["GET", "POST"], endpoint="reception")
@@ -90,7 +113,7 @@ def reception_page():
         f = request.form
         lot_code = f.get("lot", "").strip().upper()
         try:
-            lignes, source = _lire_source(c)
+            lignes, source, facture, piece_jointe = _lire_source(c)
         except ErreurMetier as exc:
             flash(str(exc), "erreur")
             return redirect(url_for("stock.reception", lot=lot_code or None))
@@ -100,20 +123,27 @@ def reception_page():
                 flash("Lot introuvable.", "erreur")
                 return redirect(url_for("stock.reception"))
         else:
+            fa = facture or {}
+            fournisseur = (f.get("fournisseur") or "").strip() or fa.get("fournisseur")
+            if not fournisseur:
+                flash("Indiquez le fournisseur de la palette.", "erreur")
+                return redirect(url_for("stock.reception"))
             code, erreur = ecrire(lambda c: services.creer_lot(
-                c, operateur(), f.get("fournisseur"), f.get("date_reception"), f.get("quantite"), f.get("reference"),
-                f.get("notes"), f.get("prix_achat")), lambda code: f"Palette {code} enregistrée.")
+                c, operateur(), fournisseur, f.get("date_reception"), f.get("quantite"),
+                f.get("reference") or fa.get("numero"), f.get("notes"), f.get("prix_achat")),
+                lambda code: f"Palette {code} enregistrée.")
             if erreur:
                 return redirect(url_for("stock.reception"))
             lot = services.lot_par_code(c, code)
             _enregistrer_fichiers(lot, request.files.getlist("documents"))
+        _joindre_facture(lot, piece_jointe)
         if not lignes:
             if not lot_code:
                 flash("Ajoutez maintenant les Mac de la palette : collez la liste ou importez le fichier du fournisseur.", "attention")
             else:
                 flash("Rien à importer : collez une liste ou choisissez un fichier.", "erreur")
             return redirect(url_for("stock.lot", code=lot["code"]))
-        import_id, erreur = ecrire(lambda c: reception.creer_import(c, lot, source, lignes))
+        import_id, erreur = ecrire(lambda c: reception.creer_import(c, lot, source, lignes, facture))
         if erreur:
             return redirect(url_for("stock.lot", code=lot["code"]))
         return redirect(url_for("stock.import_apercu", import_id=import_id))
@@ -178,8 +208,11 @@ def import_apercu(import_id):
         else:
             ecrire(lambda c: reception.mettre_a_jour_import(c, import_id, lignes), "Lignes vérifiées à nouveau.")
         return redirect(url_for("stock.import_apercu", import_id=import_id))
+    facture = reception.facture_de(imp)
+    if facture:
+        facture["controles"] = factures.controler(facture, [x for x in lignes if not x.get("ignoree")])
     return render_template(
-        "import.html", imp=imp, lot=lot, lignes=lignes, resume=reception.resume(lignes),
+        "import.html", imp=imp, lot=lot, lignes=lignes, resume=reception.resume(lignes), facture=facture,
         modeles=apple.modeles_par_reference(c), toutes_couleurs=[r["couleur"] for r in apple.toutes_couleurs(c)],
     )
 

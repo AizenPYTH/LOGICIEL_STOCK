@@ -64,7 +64,12 @@ def main() -> int:
                         help="serveur seul, sans fenêtre (téléphone Zebra et synchronisation eBay)")
     parser.add_argument("--verifier-fenetre", metavar="FICHIER", help=argparse.SUPPRESS)
     parser.add_argument("--verifier-impression", metavar="FICHIER", help=argparse.SUPPRESS)
+    parser.add_argument("--verifier-facture", nargs=2, metavar=("PDF", "RAPPORT"), help=argparse.SUPPRESS)
     args = parser.parse_args()
+
+    if args.verifier_facture:  # contrôle de fabrication : lecture d'une facture PDF depuis l'exe
+        from stock import factures
+        return factures.verifier_exe(*args.verifier_facture)
 
     if args.verifier_impression:  # contrôle de fabrication : impression Windows réelle, sans fenêtre
         from stock import impression

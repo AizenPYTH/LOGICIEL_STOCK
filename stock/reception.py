@@ -178,7 +178,24 @@ def lire_tableau(conn, lignes: list[list]) -> list[dict]:
 
 
 def lire_fichier(conn, nom: str, contenu: bytes) -> list[dict]:
+    return lire_fichier_complet(conn, nom, contenu)[0]
+
+
+def lire_fichier_complet(conn, nom: str, contenu: bytes) -> tuple[list[dict], dict | None]:
+    """(lignes, facture) : facture = en-tête, frais et totaux d'une facture PDF en tableau, sinon None."""
     extension = (nom.rsplit(".", 1)[-1] if "." in nom else "").lower()
+    if extension == "pdf":
+        from . import factures
+        try:
+            lu = factures.lire(conn, contenu)
+        except Exception:   # noqa: BLE001 — tableau illisible : lecture du texte ci-dessous
+            lu = None
+        if lu:
+            return lu["lignes"], lu["facture"]
+    return _lire_fichier(conn, nom, contenu, extension), None
+
+
+def _lire_fichier(conn, nom: str, contenu: bytes, extension: str) -> list[dict]:
     if extension in ("xlsx", "xlsm"):
         try:
             import openpyxl
@@ -252,6 +269,11 @@ def verifier(conn, lignes: list[dict]) -> list[dict]:
         ligne["reference"] = ref
         serie = (ligne.get("numero_serie") or "").upper().replace(" ", "") or None
         ligne["numero_serie"] = serie
+        if not ref and not serie and ligne.get("produit_facture"):
+            possibles = ligne.get("references_possibles") or []
+            ligne["erreurs"].append(f"Modèle « {ligne['produit_facture']} » : référence Apple à indiquer"
+                                    + (f" ({' ou '.join(possibles)})." if possibles else " (A1708, A1466…)."))
+            continue
         if not ref and not serie:
             ligne["ignoree"] = True
             ligne["infos"].append("Ni référence (A1466…) ni numéro de série : ligne ignorée.")
@@ -370,12 +392,23 @@ def resume(lignes: list[dict]) -> dict:
 # Imports enregistrés (en attente de validation)
 # --------------------------------------------------------------------------
 
-def creer_import(conn, lot, source: str, lignes: list[dict]) -> int:
+def creer_import(conn, lot, source: str, lignes: list[dict], facture: dict | None = None) -> int:
     lignes = verifier(conn, lignes)
     if not lignes:
         raise ErreurMetier("Aucune ligne lue : vérifiez le texte ou le fichier.")
-    return conn.execute("INSERT INTO imports (lot_id, source, lignes, cree_le) VALUES (?, ?, ?, ?)",
-                        (lot["id"], source, json.dumps(lignes, ensure_ascii=False), maintenant())).lastrowid
+    return conn.execute("INSERT INTO imports (lot_id, source, lignes, facture, cree_le) VALUES (?, ?, ?, ?, ?)",
+                        (lot["id"], source, json.dumps(lignes, ensure_ascii=False),
+                         json.dumps(facture, ensure_ascii=False) if facture else None, maintenant())).lastrowid
+
+
+def facture_de(imp) -> dict | None:
+    """Facture lue avec cet import (PDF en tableau), avec les contrôles recalculés."""
+    if not imp or "facture" not in imp.keys() or not imp["facture"]:
+        return None
+    try:
+        return json.loads(imp["facture"])
+    except ValueError:
+        return None
 
 
 def lire_import(conn, import_id: int):
@@ -404,6 +437,7 @@ def valider_import(conn, operateur, lot, import_id: int, lignes: list[dict]) -> 
         raise ErreurMetier(f"Il reste {r['erreurs']} erreur(s) à corriger avant de créer les Mac.")
     if not r["macs"]:
         raise ErreurMetier("Aucun Mac à créer.")
+    facture = facture_de(imp)
     codes = []
     for x in lignes:
         if x.get("ignoree"):
@@ -411,6 +445,8 @@ def valider_import(conn, operateur, lot, import_id: int, lignes: list[dict]) -> 
         for _ in range(int(x["quantite"])):
             codes.append(creer_mac(conn, operateur, lot, x.get("numero_serie"), None, x.get("reference"),
                                    x.get("couleur"), x.get("modele_id"), x.get("grade")))
+            if x.get("produit_facture"):
+                _completer_mac(conn, codes[-1], facture, x)
         if x.get("modele_id"):
             modele = apple.modele(conn, x["modele_id"])
             conn.execute(f"UPDATE macs SET modele = ? WHERE code IN ({','.join('?' * len(codes[-int(x['quantite']):]))})",
@@ -421,7 +457,47 @@ def valider_import(conn, operateur, lot, import_id: int, lignes: list[dict]) -> 
                      (lot["id"], lot["id"]))
     journaliser(conn, operateur, lot["code"], "Import validé",
                 f"{len(codes)} Mac créés ({imp['source']}) : " + ", ".join(f"{n} × {k}" for k, n in r["par_reference"][:6]))
+    if facture:
+        _completer_lot(conn, operateur, lot, facture, lignes)
     return codes
+
+
+def _completer_mac(conn, code: str, facture: dict | None, x: dict) -> None:
+    """Ce que la facture dit de ce Mac : prix payé, mémoire, SSD, clavier, défauts (dans les notes)."""
+    from . import factures
+    mac = conn.execute("SELECT id, modele_id FROM macs WHERE code = ?", (code,)).fetchone()
+    conn.execute(
+        "UPDATE macs SET prix_achat = ?, ram_go = ?, ssd_go = ?, clavier = ?, processeur_id = ?, notes = ? WHERE id = ?",
+        (x.get("prix_unitaire"), x.get("ram_go"), x.get("ssd_go"), x.get("clavier"),
+         factures._processeur(conn, mac["modele_id"], x.get("processeur_texte") or ""),
+         factures.notes_mac(facture, x), mac["id"]))
+
+
+def _completer_lot(conn, operateur, lot, facture: dict, lignes: list[dict]) -> None:
+    """Palette : n° de facture, prix d'achat des Mac (somme des lignes) et frais de la facture.
+
+    Rien n'est écrasé : un prix ou une référence déjà saisis à la main sont gardés,
+    et un frais déjà enregistré (même libellé, même montant) n'est pas ajouté deux fois.
+    """
+    from . import rentabilite
+    lot = conn.execute("SELECT * FROM lots WHERE id = ?", (lot["id"],)).fetchone()
+    actives = [x for x in lignes if not x.get("ignoree")]
+    articles = round(sum((x.get("prix_unitaire") or 0) * int(x.get("quantite") or 0) for x in actives), 2)
+    numero = facture.get("numero")
+    if numero and not lot["facture"]:
+        conn.execute("UPDATE lots SET facture = ? WHERE id = ?", (numero, lot["id"]))
+    if numero and not lot["reference"]:
+        conn.execute("UPDATE lots SET reference = ? WHERE id = ?", (numero, lot["id"]))
+    if lot["prix_achat"] is None and articles and all(x.get("prix_unitaire") is not None for x in actives):
+        conn.execute("UPDATE lots SET prix_achat = ? WHERE id = ?", (articles, lot["id"]))
+        journaliser(conn, operateur, lot["code"], "Prix d'achat d'après la facture",
+                    f"{articles:.2f} € pour {sum(int(x['quantite']) for x in actives)} Mac".replace(".", ","))
+    for f in facture.get("frais") or []:
+        deja = conn.execute("SELECT 1 FROM frais_lots WHERE lot_id = ? AND libelle = ? AND ABS(montant - ?) < 0.005",
+                            (lot["id"], f["libelle"][:120], f["montant"])).fetchone()
+        if not deja:
+            rentabilite.ajouter_frais(conn, operateur, lot, f.get("type") if f.get("type") in rentabilite.TYPES_FRAIS
+                                      else "autre", f["libelle"], f["montant"], facture.get("date"))
 
 
 def annuler_import(conn, import_id: int) -> None:

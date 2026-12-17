@@ -210,6 +210,32 @@ facture ou le bon de livraison. Puis donnez la liste des Mac, au choix :
 - **PDF** du fournisseur (facture avec du texte ; un PDF scanné en image ne peut
   pas être lu : saisissez la liste).
 
+**Facture en tableau (ex. Foxway)** : déposez simplement le PDF dans « Ou
+importez le fichier du fournisseur » (le fournisseur peut rester vide : il est lu
+sur la facture). Le logiciel lit le tableau même s'il fait plusieurs pages (une
+ligne coupée par un saut de page est recollée) :
+
+- le **modèle** est retrouvé d'après le nom : « MacBook Pro (13" 2016, 2 TBT3) » →
+  A1708 2016, « MacBook Pro (15" 2017) » → A1707 2017, « Macbook Pro (13" 2020, M1) »
+  → A2338… S'il reste un doute (« MacBook Pro (13" 2017) » sans le nombre de ports
+  = A1706 ou A1708), la ligne est en erreur et vous choisissez ;
+- la **couleur** (Space Gray → Gris sidéral, Silver → Argent, Gold → Or) ;
+- le **grade** : seulement le grade d'**aspect** (Appearance) écrit sur la facture.
+  « Grade D », « Grade E », « No Power » décrivent le **fonctionnement** : ils ne
+  deviennent pas un grade, ils sont gardés dans les notes du Mac ;
+- la **mémoire**, le **SSD** (vide si « missing drive » / « Drive destroyed »), le
+  **clavier** (SCA → QWERTY scandinave, INT → QWERTY international, USA, DEU…) ;
+- le **prix d'achat de chaque Mac** = le prix de sa ligne (rien n'est réparti) ;
+- dans les **notes du Mac** : tout ce que dit la facture (fonctionnement,
+  processeur, disque, batterie, défauts).
+
+Avant de créer les Mac, la carte **Facture** affiche le contrôle des montants
+(« Articles 5 000,00 + frais 205,00 = 5 205,00 = total de la facture »). À la
+création, la palette reçoit le n° de facture, le prix des Mac (s'il n'était pas
+déjà saisi) et les **frais de port** de la facture (une seule fois, même si la
+facture est importée deux fois) ; le PDF est rangé dans les documents de la
+palette.
+
 **Rien n'est créé tout de suite.** Le logiciel affiche une **vérification** ligne
 par ligne, contrôlée avec la base Apple :
 
@@ -774,7 +800,7 @@ Trois niveaux, à ne pas confondre : des **tests automatiques**, des **simulatio
 faux eBay, fausse DYMO, faux Zebra) et des **tests sur votre vrai matériel**, que seul
 vous pouvez faire.
 
-**Tests automatiques** (refaits sur GitHub à chaque modification) — 240 tests :
+**Tests automatiques** (refaits sur GitHub à chaque modification) — 274 tests :
 
 - réception (texte, Excel, CSV, PDF, contrôles de couleur, doublons), diagnostic,
   démontage, ensembles, preuve d'origine, démontage en série avec écran de contrôle et

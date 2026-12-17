@@ -22,6 +22,30 @@
       {% if resume.par_reference|length > 4 %}<span>… {{ resume.par_reference|length - 4 }} autre(s)</span>{% endif %}</span></div>
 </div>
 
+{% if facture %}
+<section class="carte" style="margin-bottom:18px">
+  <div class="carte-tete"><h2>{{ icone('document') }}Facture {{ facture.fournisseur or '' }}{% if facture.numero %} n° {{ facture.numero }}{% endif %}</h2>
+    <div class="actions"><span class="doux petit">{% if facture.pro_forma %}Pro forma{% endif %}{% if facture.date %} du {{ facture.date|date_fr }}{% endif %}</span></div></div>
+  <div class="carte-corps">
+    <div class="grille g4">
+      <div><span class="doux petit">Mac sur la facture</span><div class="nombre" style="font-size:1.3em"><strong>{{ facture.unites }}</strong></div></div>
+      <div><span class="doux petit">Prix des Mac (somme des lignes)</span><div class="nombre" style="font-size:1.3em"><strong>{{ '%.2f'|format(facture.total_articles)|replace('.', ',') }} {{ facture.devise or '€' }}</strong></div></div>
+      <div><span class="doux petit">Frais sur la facture</span>
+        {% for fr in facture.frais %}<div>{{ fr.libelle }} : <strong class="nombre">{{ '%.2f'|format(fr.montant)|replace('.', ',') }}</strong></div>{% else %}<div class="tres-doux">aucun</div>{% endfor %}</div>
+      <div><span class="doux petit">Total de la facture</span><div class="nombre" style="font-size:1.3em"><strong>{{ '%.2f'|format(facture.total_net)|replace('.', ',') if facture.total_net is not none else '—' }}</strong></div></div>
+    </div>
+    <div style="margin-top:10px">
+      {% for ct in facture.controles %}<div class="controle {{ 'ok' if ct.ok else 'erreur' }}">{{ icone('coche' if ct.ok else 'alerte') }}{{ ct.texte }}</div>{% endfor %}
+    </div>
+    <p class="doux petit" style="margin-top:8px">À la création des Mac : chaque Mac garde son <strong>prix d'achat</strong> (prix de sa ligne),
+      sa mémoire, son SSD, son clavier et, dans ses notes, tout ce que dit la facture (état de fonctionnement, défauts, batterie, disque).
+      La palette reçoit le n° de facture, le prix des Mac (s'il n'est pas déjà saisi) et les frais de la facture (une seule fois).
+      Le <strong>grade</strong> repris est le grade d'aspect de la facture ; « Grade D », « No Power »… décrivent le fonctionnement
+      et restent dans les notes : choisissez le grade dans le tableau si vous le connaissez.</p>
+  </div>
+</section>
+{% endif %}
+
 <form method="post">
 <section class="carte">
   <div class="carte-tete"><h2>{{ icone('liste') }}Lignes lues</h2>
@@ -34,7 +58,8 @@
       {% set i = loop.index0 %}
       <tr class="{{ 'ligne-ignoree' if x.ignoree else ('ligne-erreur' if x.erreurs else ('ligne-attention' if x.avertissements else '')) }}">
         <td class="doux nombre">{{ x.n }}</td>
-        <td class="sous" style="max-width:260px"><span class="mono">{{ x.source }}</span></td>
+        <td class="sous" style="max-width:320px;min-width:240px">{% if x.produit_facture %}<strong>{{ x.produit_facture }}</strong><br>{{ x.details_facture|map('last')|join(' · ') }}{% if x.prix_unitaire is not none %} · <strong class="nombre">{{ '%.2f'|format(x.prix_unitaire)|replace('.', ',') }} €</strong>{% endif %}
+          {% else %}<span class="mono">{{ x.source }}</span>{% endif %}</td>
         <td><input type="text" name="reference_{{ i }}" value="{{ x.reference or '' }}" placeholder="A1466" maxlength="6" class="mono" data-ref-ligne="{{ i }}" style="min-width:96px"></td>
         <td>
           {% if x.modeles_possibles|length > 1 %}

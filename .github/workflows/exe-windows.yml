@@ -37,6 +37,9 @@ jobs:
           --hidden-import PIL.ImageWin
           --hidden-import openpyxl
           --hidden-import pypdf
+          --hidden-import pdfplumber
+          --collect-submodules pdfminer
+          --collect-data pdfminer
           --hidden-import win32crypt
           --hidden-import clr
           --collect-all pythonnet
@@ -128,6 +131,17 @@ jobs:
           Get-Content $rapport
           $r = Get-Content $rapport -Raw | ConvertFrom-Json
           if (-not $r.ok) { Write-Error "Impression Windows en échec"; exit 1 }
+
+      # Lecture d'une facture PDF en tableau (facture fictive des tests) depuis l'exe.
+      - name: Vérifier la lecture des factures PDF depuis l'exe
+        shell: pwsh
+        run: |
+          $rapport = Join-Path $env:RUNNER_TEMP "facture.json"
+          $p = Start-Process -FilePath dist\LogicielStock.exe -ArgumentList "--verifier-facture", "tests\fixtures\facture_tableau_exemple.pdf", $rapport -PassThru
+          if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; Write-Error "Lecture de facture bloquée"; exit 1 }
+          Get-Content $rapport
+          $r = Get-Content $rapport -Raw | ConvertFrom-Json
+          if (-not $r.ok) { Write-Error "Lecture de facture PDF en échec dans l'exe"; exit 1 }
 
       - name: Préparer le dossier à télécharger
         shell: pwsh

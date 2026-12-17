@@ -29,7 +29,7 @@
       <div class="carte-corps formulaire">
         <div class="ligne-champs">
           <label class="champ"><span>Fournisseur *</span>
-            <input type="text" name="fournisseur" list="liste-fournisseurs" required autocomplete="off" placeholder="Nom du fournisseur"></label>
+            <input type="text" name="fournisseur" list="liste-fournisseurs" autocomplete="off" placeholder="Nom du fournisseur (lu sur la facture PDF si vide)"></label>
           <label class="champ"><span>Date de réception</span><input type="date" name="date_reception" value="{{ aujourdhui }}"></label>
           <label class="champ"><span>Prix d'achat <small>(€, facultatif)</small></span><input type="text" name="prix_achat" inputmode="decimal" placeholder="2450"></label>
         </div>
@@ -52,7 +52,7 @@
           <textarea name="texte" rows="8" class="mono" placeholder="15 × A1707 Silver&#10;8 x A1466 2017&#10;A2337 Gris sidéral C02XK1ZHJG5J&#10;C02YL0AJJHD2"></textarea></label>
         <div class="aide">Formats reconnus : <code>15 × A1707 Silver</code>, <code>A1466 x 8</code>, <code>Qté 25 A1932 Or</code>,
           un numéro de série par ligne, ou un tableau copié depuis Excel. Couleurs en français ou en anglais.</div>
-        <label class="depot">{{ icone('upload') }}<span><strong>Ou importez le fichier du fournisseur</strong><br><small>Excel (.xlsx), CSV, PDF avec texte, ou liste .txt</small></span>
+        <label class="depot">{{ icone('upload') }}<span><strong>Ou importez le fichier du fournisseur</strong><br><small>Facture PDF (ex. Foxway : modèle, couleur, grade, défauts et prix de chaque Mac), Excel (.xlsx), CSV ou liste .txt</small></span>
           <input type="file" name="liste" accept=".xlsx,.csv,.txt,.pdf,.tsv" data-nom-fichiers></label>
       </div>
     </section>

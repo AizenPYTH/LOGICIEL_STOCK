@@ -11,7 +11,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-VERSION = 7
+VERSION = 8
 
 # Nomenclature des pièces MacBook : code, nom, parent (ensemble qui la contient),
 # rôle, attributs qui distinguent deux pièces commercialement différentes,
@@ -112,6 +112,10 @@ def appliquer(conn: sqlite3.Connection) -> int:
     if version < 7:
         _v7(conn)
         conn.execute("PRAGMA user_version = 7")
+        conn.commit()
+    if version < 8:
+        _v8(conn)
+        conn.execute("PRAGMA user_version = 8")
         conn.commit()
     from . import apple
     apple.charger_reference(conn)  # base Apple : ajoute les nouveautés sans toucher aux modifications
@@ -511,3 +515,12 @@ def _v7(conn: sqlite3.Connection) -> None:
     if origine.get("dymo_gauche_largeur_mm", "57") == "57" and origine.get("dymo_gauche_hauteur_mm", "32") == "32":
         for cle, valeur in (("dymo_gauche_largeur_mm", "13"), ("dymo_gauche_hauteur_mm", "25")):
             conn.execute("INSERT OR REPLACE INTO parametres (cle, valeur) VALUES (?, ?)", (cle, valeur))
+
+
+# --------------------------------------------------------------------------
+# Version 8 : factures fournisseurs en PDF (en-tête, frais et totaux gardés avec l'import).
+# --------------------------------------------------------------------------
+
+def _v8(conn: sqlite3.Connection) -> None:
+    """Ajoute seulement une colonne : aucune donnée existante n'est modifiée."""
+    _ajouter(conn, "imports", "facture", "TEXT")

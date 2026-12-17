@@ -26,7 +26,8 @@ ORIGINES = {
     "reconditionne": "Reconditionné",
     "inconnue": "Origine inconnue",
 }
-CLAVIERS = ["AZERTY (FR)", "QWERTY (US)", "QWERTY (UK)", "QWERTZ (DE/CH)", "QWERTY (IT)", "QWERTY (ES)", "Autre"]
+CLAVIERS = ["AZERTY (FR)", "QWERTY (US)", "QWERTY (UK)", "QWERTY (International)", "QWERTZ (DE/CH)", "QWERTY (IT)",
+            "QWERTY (ES)", "QWERTY (Scandinave)", "Arabe", "Autre"]
 
 # Libellés des caractéristiques
 _NOMS_ATTRIBUTS = {"reference": "Référence Apple", "annee": "Année", "couleur": "Couleur", "processeur": "Processeur",

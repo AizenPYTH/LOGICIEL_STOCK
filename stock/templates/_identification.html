@@ -33,7 +33,8 @@
       <input type="number" name="ssd_go" value="{{ mac.ssd_go or '' }}" min="1" max="8192" list="liste-ssd" data-champ="ssd" placeholder="{{ (choisi.ssd|join(' / ')) if choisi and choisi.ssd else 'inconnu' }}"></label>
     <label class="champ"><span>Clavier</span>
       <select name="clavier"><option value="">Non précisé</option>
-        {% for k in claviers %}<option {{ 'selected' if mac.clavier == k }}>{{ k }}</option>{% endfor %}</select></label>
+        {% for k in claviers %}<option {{ 'selected' if mac.clavier == k }}>{{ k }}</option>{% endfor %}
+        {% if mac.clavier and mac.clavier not in claviers %}<option selected>{{ mac.clavier }}</option>{% endif %}</select></label>
   </div>
   <div class="ligne-champs">
     <label class="champ"><span>N° de série</span><input type="text" name="numero_serie" value="{{ mac.numero_serie or '' }}" class="mono" maxlength="14"></label>
