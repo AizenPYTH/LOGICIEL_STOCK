@@ -78,6 +78,30 @@
     </section>
     {% endif %}
 
+    {% if not mode_demo %}
+    {% if etat_ebay.connecte %}
+    {% call repli("Donner la connexion à un collègue", "utilisateur", cle="ebay-partage", resume="fichier protégé par mot de passe") %}
+      <form method="post" action="{{ url_for('stock.ebay_exporter_connexion') }}" class="carte-corps formulaire">
+        <p class="doux" style="margin:0">Pour le poste d'un collègue qui publie sur <strong style="color:var(--texte)">ce même compte eBay</strong> : il sera connecté sans clés à copier ni page de connexion eBay. Le fichier est chiffré avec le mot de passe choisi ici.</p>
+        <label class="champ"><span>Mot de passe du fichier <small>(8 caractères minimum)</small></span>
+          <input type="password" name="mot_de_passe" minlength="8" required autocomplete="new-password"></label>
+        <label class="champ"><span>Le même, une deuxième fois</span>
+          <input type="password" name="confirmation" minlength="8" required autocomplete="new-password"></label>
+        <div class="encart attention">{{ icone('alerte') }}<div>Ce fichier donne l'accès à votre compte eBay (publier, modifier, voir les ventes). Envoyez-le seulement à une personne de confiance, et le mot de passe <strong>par un autre moyen</strong> (SMS, appel). Pour lui retirer l'accès plus tard : dans votre compte eBay, retirez l'autorisation de l'application, puis reconnectez ce poste.</div></div>
+        <div class="actions"><button type="submit" class="primaire">{{ icone('telecharger') }}Créer le fichier de connexion</button></div>
+      </form>
+    {% endcall %}
+    {% endif %}
+    {% call repli("Recevoir la connexion d'un collègue", "telecharger", cle="ebay-recevoir", ouvert=not etat_ebay.configure, resume="fichier .stockmac + mot de passe") %}
+      <form method="post" action="{{ url_for('stock.ebay_importer_connexion') }}" enctype="multipart/form-data" class="carte-corps formulaire">
+        <p class="doux" style="margin:0">On vous a envoyé un fichier <span class="code">connexion-ebay.stockmac</span> et un mot de passe : choisissez le fichier, tapez le mot de passe, c'est connecté.</p>
+        <label class="champ"><span>Fichier de connexion</span><input type="file" name="fichier" accept=".stockmac" required></label>
+        <label class="champ"><span>Mot de passe</span><input type="password" name="mot_de_passe" required autocomplete="off"></label>
+        <div class="actions"><button type="submit" class="primaire">{{ icone('valider') }}Connecter avec ce fichier</button></div>
+      </form>
+    {% endcall %}
+    {% endif %}
+
     {% call repli("Identifiants de l'application", "reglages", cle="ebay-identifiants") %}
       <div class="repli-actions"><span class="label">developer.ebay.com</span></div>
     <form method="post">

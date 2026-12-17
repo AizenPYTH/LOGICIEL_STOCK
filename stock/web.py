@@ -170,7 +170,7 @@ def _cookie_bureau(reponse):
 # Mode démonstration : ce qui toucherait au vrai compte eBay est refusé avant même d'arriver à la page.
 ACTIONS_EBAY_INTERDITES_EN_DEMO = {
     "stock.ebay_connexion", "stock.ebay_code", "stock.ebay_reprendre", "stock.ebay_synchroniser",
-    "stock.ebay_actualiser", "stock.ebay_emplacement",
+    "stock.ebay_actualiser", "stock.ebay_emplacement", "stock.ebay_exporter_connexion", "stock.ebay_importer_connexion",
 }
 
 

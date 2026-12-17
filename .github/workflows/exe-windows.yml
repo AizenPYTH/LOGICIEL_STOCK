@@ -173,6 +173,17 @@ jobs:
           $r = Get-Content $rapport -Raw | ConvertFrom-Json
           if (-not $r.ok -or $r.codes[0] -ne "P-004217") { Write-Error "Lecture du QR par photo en échec dans l'exe"; exit 1 }
 
+      # Connexion eBay donnée à un collègue : chiffrement par mot de passe (scrypt + AES-GCM) depuis l'exe.
+      - name: Vérifier le chiffrement du fichier de connexion depuis l'exe
+        shell: pwsh
+        run: |
+          $rapport = Join-Path $env:RUNNER_TEMP "chiffrement.json"
+          $p = Start-Process -FilePath dist\LogicielStock.exe -ArgumentList "--verifier-chiffrement", $rapport -PassThru
+          if (-not $p.WaitForExit(120000)) { Stop-Process -Id $p.Id -Force; Write-Error "Chiffrement bloqué"; exit 1 }
+          Get-Content $rapport
+          $r = Get-Content $rapport -Raw | ConvertFrom-Json
+          if (-not $r.ok) { Write-Error "Chiffrement du fichier de connexion en échec dans l'exe"; exit 1 }
+
       - name: Préparer le dossier à télécharger
         shell: pwsh
         run: |

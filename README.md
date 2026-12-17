@@ -1051,10 +1051,14 @@ Ses données restent sur son PC ; vos deux stocks sont séparés.
    références eBay deviennent B-PR-00001…, et chaque poste ne relit que **ses** annonces et **ses**
    ventes (celles de l'autre sont ignorées, ses pièces ne sont jamais réservées par vos ventes).
    Le préfixe se verrouille dès sa première annonce publiée.
-2. **eBay** : **Paramètres → eBay**. Les 3 clés de l'application eBay (Client ID, Client Secret, RuName)
-   sont reprises toutes seules si EBAY MANAGER est installé sur son PC ; sinon il les colle
-   (developer.ebay.com → Application Keys). Puis **Se connecter** : il tape l'identifiant et le mot
-   de passe du compte dans la fenêtre eBay (la session de son navigateur n'y passe pas).
+2. **eBay, sans clés à copier** : sur **votre** poste, **Paramètres → eBay → Donner la connexion
+   à un collègue** : choisissez un mot de passe, le fichier `connexion-ebay.stockmac` est créé
+   (dans Téléchargements). Envoyez-lui le fichier, et le mot de passe **par un autre moyen** (SMS,
+   appel). Chez lui : **Paramètres → eBay → Recevoir la connexion d'un collègue** → le fichier +
+   le mot de passe → connecté (identifiants de l'application, connexion du compte, politiques et
+   emplacement d'expédition). Le fichier est chiffré (scrypt + AES-GCM) : sans le mot de passe il
+   est illisible. Il donne accès au compte : seulement à une personne de confiance. Pour lui retirer
+   l'accès : retirez l'autorisation de l'application dans votre compte eBay, puis reconnectez votre poste.
 3. **Sans Zebra** : son téléphone scanne avec l'appareil photo (Paramètres → Téléphone).
 4. **Imprimante ordinaire** : décochez **Imprimante d'étiquettes branchée** dans « Ce poste » :
    « Imprimer » ouvre la fenêtre d'impression avec les étiquettes sur une **feuille A4** à découper

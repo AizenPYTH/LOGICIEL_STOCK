@@ -66,8 +66,12 @@ def main() -> int:
     parser.add_argument("--verifier-impression", metavar="FICHIER", help=argparse.SUPPRESS)
     parser.add_argument("--verifier-facture", nargs=2, metavar=("PDF", "RAPPORT"), help=argparse.SUPPRESS)
     parser.add_argument("--verifier-qr", nargs=2, metavar=("PHOTO", "RAPPORT"), help=argparse.SUPPRESS)
+    parser.add_argument("--verifier-chiffrement", metavar="RAPPORT", help=argparse.SUPPRESS)
     args = parser.parse_args()
 
+    if args.verifier_chiffrement:  # contrôle de fabrication : fichier de connexion eBay chiffré, depuis l'exe
+        from stock.ebay import partage
+        return partage.verifier_exe(args.verifier_chiffrement)
     if args.verifier_qr:  # contrôle de fabrication : lecture d'un QR sur une photo depuis l'exe
         from stock import lecture_codes
         return lecture_codes.verifier_exe(*args.verifier_qr)

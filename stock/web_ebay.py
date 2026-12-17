@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flask import abort, current_app, flash, jsonify, redirect, render_template, request, send_from_directory, url_for
+from flask import Response, abort, current_app, flash, jsonify, redirect, render_template, request, send_from_directory, url_for
 
 from . import photos as photos_mod
 from . import produits, services
@@ -213,6 +213,37 @@ def ebay_synchroniser():
     else:
         flash("Une synchronisation est déjà en cours.", "info")
     return redirect(retour_sur(url_for("stock.ebay_annonces", onglet="sur_ebay")))
+
+
+@bp.route("/ebay/connexion/exporter", methods=["POST"])
+def ebay_exporter_connexion():
+    """Fichier de connexion protégé par mot de passe, pour le poste d'un collègue (même compte eBay)."""
+    from .ebay import partage
+    f = request.form
+    if f.get("mot_de_passe", "") != f.get("confirmation", ""):
+        flash("Les deux mots de passe ne sont pas identiques.", "erreur")
+        return redirect(url_for("stock.parametres_ebay"))
+    try:
+        contenu = partage.exporter(conn(), f.get("mot_de_passe", ""))
+    except ErreurMetier as exc:
+        flash(str(exc), "erreur")
+        return redirect(url_for("stock.parametres_ebay"))
+    services.journaliser(conn(), operateur(), "EBAY", "Connexion eBay exportée pour un collègue", partage.NOM_FICHIER)
+    conn().commit()
+    return Response(contenu, mimetype="application/octet-stream",
+                    headers={"Content-Disposition": f'attachment; filename="{partage.NOM_FICHIER}"'})
+
+
+@bp.route("/ebay/connexion/importer", methods=["POST"])
+def ebay_importer_connexion():
+    from .ebay import partage
+    fichier = request.files.get("fichier")
+    contenu = fichier.read(partage.TAILLE_MAX + 1) if fichier else b""
+    pseudo, erreur = ecrire(lambda c: partage.importer(c, contenu, request.form.get("mot_de_passe", "")))
+    if not erreur:
+        flash(f"Compte eBay connecté{(' : ' + pseudo) if pseudo else ''}. Pensez au préfixe eBay de ce poste"
+              " (Paramètres → Ce poste) avant la première annonce.", "ok")
+    return redirect(url_for("stock.parametres_ebay"))
 
 
 @bp.route("/ebay/deconnexion", methods=["POST"])
