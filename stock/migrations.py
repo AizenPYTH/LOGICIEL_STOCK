@@ -11,7 +11,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-VERSION = 10
+VERSION = 11
 
 # Nomenclature des pièces MacBook : code, nom, parent (ensemble qui la contient),
 # rôle, attributs qui distinguent deux pièces commercialement différentes,
@@ -124,6 +124,10 @@ def appliquer(conn: sqlite3.Connection) -> int:
     if version < 10:
         _v10(conn)
         conn.execute("PRAGMA user_version = 10")
+        conn.commit()
+    if version < 11:
+        _v11(conn)
+        conn.execute("PRAGMA user_version = 11")
         conn.commit()
     from . import apple
     apple.charger_reference(conn)  # base Apple : ajoute les nouveautés sans toucher aux modifications
@@ -576,3 +580,58 @@ def _v10(conn: sqlite3.Connection) -> None:
         horodatage  TEXT NOT NULL
     )""")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_controles_envoi_vente ON controles_envoi (commande_id, ligne_id)")
+
+
+# --------------------------------------------------------------------------
+# Version 11 : diagnostic par familles (4 états), démontage en trois axes
+# (état technique, grade esthétique, récupération).
+# --------------------------------------------------------------------------
+
+FAMILLES_DIAGNOSTIC = [
+    ("ecran", "Écran"),
+    ("top_case", "Top case (clavier, trackpad, rétroéclairage)"),
+    ("alimentation", "Batterie et alimentation"),
+    ("carte_mere", "Carte mère"),
+    ("connectivite", "Connectivité"),
+    ("audio", "Audio et refroidissement"),
+]
+FAMILLE_DES_POINTS = {
+    "ECRAN": "ecran", "WEBCAM": "ecran",
+    "CLAVIER": "top_case", "TRACKPAD": "top_case", "RETROECLAIRAGE": "top_case", "TOUCH_BAR": "top_case",
+    "TOUCH_ID": "top_case",
+    "BATTERIE": "alimentation", "CHARGE": "alimentation",
+    "CARTE_MERE": "carte_mere", "STOCKAGE": "carte_mere",
+    "WIFI": "connectivite", "PORTS": "connectivite", "CONNECTEURS": "connectivite",
+    "HAUT_PARLEURS": "audio", "MICRO": "audio", "VENTILATEUR": "audio",
+}
+POINTS_V11 = [
+    ("RETROECLAIRAGE", "Rétroéclairage du clavier", "CLA"),
+    ("CHARGE", "Connecteur de charge (MagSafe / USB-C)", "DCIN"),
+]
+
+
+def _v11(conn: sqlite3.Connection) -> None:
+    """Ajoute des colonnes et deux points de contrôle ; aucune valeur existante n'est modifiée.
+
+    - points_diagnostic.famille : rangement des points par famille (écran, top case…) ;
+    - demontages / pieces : etat_technique (fonctionnel, defectueux, non_teste, test_impossible) et
+      grade_esthetique (A, B, C), à côté du grade existant (A, B, C ou HS, qui reste tel quel).
+    Les valeurs connues sont reprises : grade HS ou décision « HS » = défectueux ; grade A/B/C = grade esthétique.
+    """
+    _ajouter(conn, "points_diagnostic", "famille", "TEXT")
+    ordre = conn.execute("SELECT COALESCE(MAX(ordre), 0) FROM points_diagnostic").fetchone()[0]
+    for i, (code, nom, pieces) in enumerate(POINTS_V11, start=1):
+        conn.execute("INSERT OR IGNORE INTO points_diagnostic (code, nom, pieces, ordre) VALUES (?, ?, ?, ?)",
+                     (code, nom, pieces, ordre + i))
+    for code, famille in FAMILLE_DES_POINTS.items():
+        conn.execute("UPDATE points_diagnostic SET famille = ? WHERE code = ? AND famille IS NULL", (famille, code))
+    conn.execute("UPDATE points_diagnostic SET famille = 'connectivite' WHERE famille IS NULL")
+    for table in ("demontages", "pieces"):
+        _ajouter(conn, table, "etat_technique", "TEXT")
+        _ajouter(conn, table, "grade_esthetique", "TEXT")
+        conn.execute(f"UPDATE {table} SET grade_esthetique = grade WHERE grade_esthetique IS NULL AND grade IN ('A', 'B', 'C')")
+    conn.execute("UPDATE demontages SET etat_technique = 'defectueux' WHERE etat_technique IS NULL"
+                 " AND (grade = 'HS' OR decision = 'inutilisable')")
+    conn.execute("UPDATE pieces SET etat_technique = CASE WHEN grade = 'HS' THEN 'defectueux'"
+                 " WHEN test_avant_demontage = 'ok' THEN 'fonctionnel' WHEN test_avant_demontage = 'defectueux' THEN 'defectueux'"
+                 " ELSE 'non_teste' END WHERE etat_technique IS NULL")

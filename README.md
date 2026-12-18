@@ -105,6 +105,24 @@ et une douchette USB branchée au PC ouvre directement la fiche scannée.
 
 ## Nouveautés de la version 1.1
 
+### Atelier : diagnostic, démontage, rangement (décembre 2026)
+
+- **Diagnostic par catégories** (écran, top case, batterie et alimentation, carte mère,
+  connectivité, audio et refroidissement), 4 états par point (Fonctionnel / Défectueux
+  / Non testé / Test impossible) et **alertes de contrôles complémentaires** — sans
+  jamais noter un autre point défectueux d'office. Voir « 3. Diagnostic ».
+- **Démontage simplifié** : récupération, état technique et grade esthétique A/B/C
+  séparés ; HS = défectueux (plus un grade) ; plus de « Vendre / Garder » ; boutons
+  **Retour / Annuler / Vérifier**, récapitulatif avec **Modifier**. Voir « 4. Démontage ».
+- **Rangement** en deux scans (pièce ou produit, puis bac), enregistrement bloqué si
+  un scan manque ou n'est pas valable. Voir « 8. Stock et rangement ».
+- **Recherche d'un MacBook par modèle** dans les palettes.
+- Une seule version du logiciel pour tout le monde (vous et votre collègue).
+- Mise à jour de la base **sans perte** : l'ancien grade HS devient l'état
+  « Défectueux », les grades A/B/C deviennent le grade esthétique, et deux points de
+  diagnostic sont ajoutés (rétroéclairage, connecteur de charge). Copie de sécurité
+  complète avant la mise à jour, comme toujours.
+
 ### Interface simplifiée (toutes les pages)
 
 Chaque page montre d'abord l'essentiel et **une seule action principale** (le bouton bleu).
@@ -293,41 +311,69 @@ données Apple** (vos modifications ne sont jamais écrasées par une mise à jo
 
 ### 3. Diagnostic
 
-**Diagnostics → choisir un Mac** (ou scanner son n° de série). Pour chaque point
-— Écran, Carte mère, Clavier, Trackpad, Batterie, Ventilateur, Haut-parleurs,
-Webcam, Wi-Fi / Bluetooth, Connecteurs internes / nappes, Ports, Stockage, et
-selon le modèle Touch Bar, Touch ID, Microphone — choisissez **Fonctionnel /
-Défectueux / Absent / Non testé**, avec un commentaire et des photos si besoin.
-Précisez aussi l'année, la couleur, le processeur, la RAM et le SSD : les listes
-ne proposent que ce qui existe pour ce modèle.
+**Diagnostics → choisir un Mac** (ou scanner son n° de série). Les points sont
+**rangés par catégorie** :
 
-« Tout fonctionnel » remplit les points pas encore notés. « Enregistrer et Mac
-suivant » enchaîne. **Le diagnostic est repris au démontage** : une pièce
-défectueuse n'est jamais proposée à la vente.
+| Catégorie | Points |
+|---|---|
+| Écran | Écran, Webcam |
+| Top case | Clavier, Trackpad, Rétroéclairage du clavier, Touch Bar, Touch ID |
+| Batterie et alimentation | Batterie, Connecteur de charge (MagSafe / USB-C) |
+| Carte mère | Carte mère, Stockage |
+| Connectivité | Wi-Fi / Bluetooth, Connecteurs internes / nappes, Ports |
+| Audio et refroidissement | Haut-parleurs, Microphone, Ventilateur |
+
+(Touch Bar, Touch ID… n'apparaissent que si le modèle en a.) Chaque point a **son
+propre état** : **Fonctionnel / Défectueux / Non testé / Test impossible**, avec une
+note et des photos si besoin. « Test impossible » sert quand on ne peut pas vérifier
+(ex. Mac qui ne démarre pas) : la pièce reste à tester, elle n'est pas défectueuse.
+
+**Alertes de contrôle** : dès qu'un point est noté défectueux, un encadré propose des
+**vérifications complémentaires** (ex. écran défectueux → vérifier la nappe écran et
+la carte mère ; batterie → vérifier le connecteur de charge). Ce ne sont que des
+conseils : **aucun autre point n'est jamais noté défectueux automatiquement**.
+
+Précisez aussi l'année, la couleur, le processeur, la RAM et le SSD : les listes
+ne proposent que ce qui existe pour ce modèle. « Tout fonctionnel » remplit les
+points pas encore notés. « Enregistrer et Mac suivant » enchaîne. **Le diagnostic
+est repris au démontage** : l'état technique de chaque pièce est pré-rempli.
 
 ### 4. Démontage
 
-**Démontage → choisir un Mac.** La liste des pièces est celle **du modèle**
-(un A1466 n'a pas de Touch Bar). Pour chaque pièce, décidez :
+**Démontage → choisir un Mac.** L'écran ne sert qu'au démontage : la liste des pièces
+est celle **du modèle** (un A1466 n'a pas de Touch Bar), dans le **sens du démontage**
+(du dessous du Mac vers le top case et l'écran). Pour chaque pièce, **trois réglages
+séparés** :
 
-| Décision | Effet |
+| Réglage | Choix | À savoir |
+|---|---|---|
+| **Récupération** | Récupérée / Non récup. / Absente (et « Ensemble » pour une pièce d'un ensemble : clavier dans le top case…) | Récupérée = une pièce `P-…` est créée, étiquette imprimée. Ensemble = elle reste dans son ensemble et ne peut pas être vendue à part (pas de double vente) |
+| **État technique** | Fonctionnel / Défectueux / Non testé / Test impossible | pré-rempli d'après le diagnostic |
+| **Grade esthétique** | A / B / C | l'aspect seulement ; inutile pour une pièce absente ou non récupérée |
+
+- **HS n'est pas un grade** : c'est l'état « Défectueux ». Une pièce **défectueuse peut
+  être récupérée** : elle apparaît alors avec le badge **HS** (vendue « pour pièces »)
+  et garde son grade esthétique.
+- Une pièce **absente** n'a pas de grade.
+- Les choix « Vendre » et « Garder » ont disparu de cet écran : une pièce récupérée
+  part en stock, la mise en vente se fait ensuite dans Pièces / Annonces eBay. (Une
+  pièce déjà gardée pour l'atelier le reste.)
+- L'origine, la quantité et un défaut particulier sont dans le petit bouton de
+  réglage au bout de la ligne ; « Autres pièces » affiche les pièces qu'on ne vend
+  jamais seules.
+
+**Corriger avant de valider** — en bas de l'écran :
+
+| Bouton | Effet |
 |---|---|
-| **Vendre séparément** | une pièce `P-…` est créée, en stock, étiquette imprimée |
-| **Reste dans l'ensemble** | la pièce reste dans son ensemble (ex. clavier dans le top case) : elle a sa fiche, mais **ne peut pas être vendue à part** tant qu'elle n'en est pas sortie (pas de double vente) |
-| **Garder (usage interne)** | en stock pour l'atelier, jamais mise en vente |
-| **Inutilisable** / **Non récupérée** / **Absente** | pas de pièce créée |
+| **Retour** | revient à la fiche du Mac sans rien enregistrer |
+| **Annuler** | efface les changements de la page |
+| **Vérifier avant de valider** | affiche le **récapitulatif** (récupérées avec état et grade, absentes, laissées dans leur ensemble, non récupérables) et signale les pièces récupérées **non testées**. **Rien n'est encore enregistré.** |
 
-Les **ensembles** (écran complet, top case, carte mère) peuvent être vendus entiers
-ou en pièces : si l'ensemble n'est pas gardé entier, ses composants passent
-automatiquement en « vendre séparément » (ou « non récupérée » pour les petites
-pièces sans valeur). Les pièces notées défectueuses au diagnostic sont
-proposées en « non récupérée » et grade HS.
-
-La page est volontairement simple : pour chaque pièce, la décision et le grade.
-L'origine, la quantité et le défaut sont dans le petit bouton de réglage au bout de
-la ligne. Les pièces sont listées **dans le sens du démontage** : du dessous du Mac
-(connecteur de charge, carte I/O, coque inférieure, ventilateur, carte mère) vers le
-top case et l'écran ; les pièces non récupérées d'office sont à la fin.
+Sur le récapitulatif : **Modifier** revient à la saisie (vos choix sont gardés),
+**Annuler** abandonne sans rien enregistrer, **Valider le démontage** crée les pièces
+(et « Valider et passer au suivant »). Le gabarit et « Valider et appliquer à d'autres
+Mac » sont dans **Plus d'options**.
 
 **Toutes les pièces sont « Original Apple » par défaut** (pièces démontées d'un
 MacBook Apple : la preuve est écrite automatiquement, et « ORIGINAL » apparaît dans
@@ -344,22 +390,23 @@ et **où la ranger**. Sinon elle est « à ranger » et le bac proposé est indi
 fiche du Mac liste chaque pièce avec son libellé et son emplacement, et le bouton
 **« Imprimer toutes les étiquettes »**.
 
-Pour chaque pièce : **grade** A / B / C / HS et **origine** : Original Apple,
+Pour chaque pièce, l'**origine** : Original Apple,
 Compatible, Reconditionné, Origine inconnue (par défaut). « Original Apple »
 **demande une preuve écrite** (Mac jamais ouvert, vis et étiquettes d'origine,
 numéro Apple sur la pièce…) ; sans preuve, la mention est refusée. La preuve est
 gardée sur la fiche avec le nom de l'opérateur et la date.
 
-**Valider** : les pièces sont créées et **leurs étiquettes sortent aussitôt de la
-DYMO**, sans fenêtre. Relancer un démontage met les pièces à jour sans jamais les
+**Valider le démontage** : les pièces sont créées et **leurs étiquettes sortent aussitôt de
+l'imprimante**, sans fenêtre. Relancer un démontage met les pièces à jour sans jamais les
 dupliquer ; une pièce vendue ou réservée ne peut pas être retirée.
 
-Astuce : **Enregistrer comme gabarit** garde vos décisions pour les réappliquer
+Astuce : **Plus d'options → Enregistrer comme gabarit** (sur le récapitulatif) garde vos
+choix ; « Remplir avec le gabarit », en haut de l'écran de démontage, les réapplique
 d'un clic au Mac suivant du même modèle.
 
 ### 5. Démontage en masse (« Appliquer à 19 autres Mac »)
 
-Sur la page de démontage d'un Mac, **Valider et appliquer à d'autres Mac** propose les Mac
+Sur le récapitulatif du démontage d'un Mac, **Plus d'options → Valider et appliquer à d'autres Mac** propose les Mac
 pas encore démontés : **même modèle**, **même configuration exacte**, ou **même
 palette**, puis vous cochez ceux à traiter. Pour chacun :
 
@@ -422,9 +469,33 @@ les captures d'écran sont mélangées aux photos : vérifiez la miniature avant
 
 ### 8. Stock et rangement
 
-Créez les bacs (`BAC-ECR-01`…) avec leur emplacement et leur zone. Au Zebra,
-mode **Ranger** : scannez le bac, puis les pièces. Mode **Déplacer** : un bac
-déplacé emmène toutes ses pièces. L'emplacement s'affiche à chaque scan.
+**Rangement** (menu de gauche) est l'étape de la personne qui range, en trois gestes :
+
+1. **Scanner la pièce** (`P-…`) **ou le produit** (`PR-…` : toutes ses pièces en stock
+   sont rangées ensemble). La ligne verte confirme ce qui a été lu et où c'est rangé
+   aujourd'hui.
+2. **Scanner le bac de destination** (`BAC-…`). La ligne verte donne son emplacement.
+3. **Enregistrer l'emplacement.**
+
+Le bouton reste **bloqué** tant qu'un des deux scans manque ou n'est pas valable :
+code inconnu, un bac scanné à la place de la pièce (ou l'inverse), pièce vendue ou
+restée dans son ensemble, bac réservé à un autre type de pièce. Au Zebra ou à la
+douchette, le « Entrée » final vérifie le scan ; il n'enregistre rien tout seul. Sur
+un téléphone ordinaire, le bouton appareil photo à droite de chaque champ lit
+l'étiquette sur une photo. Les derniers rangements sont listés dessous.
+
+**Bacs et pièces à ranger** (en haut de la page) : créez les bacs (`BAC-ECR-01`…) avec
+leur emplacement et leur zone, et voyez les pièces encore sans bac. Au Zebra, les modes
+**Ranger** (le bac, puis les pièces) et **Déplacer** (un bac déplacé emmène toutes ses
+pièces) restent disponibles.
+
+### Retrouver un MacBook dans les palettes
+
+En haut de **Palettes** (et de la fiche d'une palette), le champ **« Chercher un
+MacBook »** trouve un Mac par **modèle** : « Pro 13 », « Air », `A1706`, l'année, la
+couleur (« gris sidéral »), le grade, ou une partie du n° de série. Tous les mots
+doivent correspondre. Les Mac trouvés s'affichent avec leur palette et leur étape :
+cliquez sur la ligne (ou « Ouvrir la fiche ») pour ouvrir la fiche du bon Mac.
 
 ## Imprimante DYMO LabelWriter 450 Twin Turbo
 
@@ -986,8 +1057,14 @@ Trois niveaux, à ne pas confondre : des **tests automatiques**, des **simulatio
 faux eBay, fausse DYMO, faux Zebra) et des **tests sur votre vrai matériel**, que seul
 vous pouvez faire.
 
-**Tests automatiques** (refaits sur GitHub à chaque modification) — 302 tests :
+**Tests automatiques** (refaits sur GitHub à chaque modification) — 358 tests :
 
+- diagnostic par catégories et alertes (aucun point noté défectueux d'office) ; démontage
+  en trois réglages, vérification sans rien écrire, Modifier, Annuler, Valider, pièce
+  défectueuse récupérée = HS, pièce absente sans grade, saisies invalides refusées ;
+  rangement en deux scans (scan manquant, code inconnu, bac à la place de la pièce,
+  mauvaise catégorie de bac, pièce vendue : tous refusés sans rien écrire) ; recherche
+  d'un MacBook par modèle ; mise à jour d'une base 1.0 sans perte (état et grade repris) ;
 - réception (texte, Excel, CSV, PDF, contrôles de couleur, doublons), diagnostic,
   démontage, ensembles, preuve d'origine, démontage en série avec écran de contrôle et
   gabarits, modification groupée de Mac déjà démontés, regroupement en produits ;

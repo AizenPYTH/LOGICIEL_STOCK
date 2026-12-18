@@ -276,6 +276,7 @@ input[type=checkbox], input[type=radio] { width: 16px; height: 16px; accent-colo
 .segmente input:checked + span.s-ok { color: var(--ok); }
 .segmente input:checked + span.s-defectueux { color: var(--danger); }
 .segmente input:checked + span.s-absent { color: var(--doux); }
+.segmente input:checked + span.s-test_impossible { color: var(--attention, #b26a00); }
 .segmente input:checked + span.s-vente { color: var(--ok); }
 .segmente input:checked + span.s-ensemble { color: var(--accent-fonce); }
 .segmente input:checked + span.s-interne { color: var(--violet); }
@@ -353,14 +354,15 @@ a.maillon:hover { background: var(--surface-2); color: inherit; }
 .noeud .nom strong { font-weight: 600; }
 .noeud .reglages { display: flex; gap: 6px; align-items: center; }
 .noeud .reglages select { width: auto; height: 30px; font-size: 13px; padding-left: 8px; }
-.noeud.inactif .reglages { opacity: .45; pointer-events: none; }
+.noeud.inactif .reglages .plus-reglages { opacity: .45; pointer-events: none; }
 .noeud.defaut-diag { background: #fff9f7; }
 .etat-diag { font-size: 12px; }
 .pieces-deja { display: flex; gap: 4px; flex-wrap: wrap; }
 @media (max-width: 1250px) { .noeud { grid-template-columns: 1fr; } .noeud.enfant { padding-left: 36px; } }
-.arbre-simple .noeud { grid-template-columns: minmax(180px, 1fr) 390px 120px minmax(90px, .7fr); padding-top: 9px; padding-bottom: 9px; }
+.arbre-simple .noeud { grid-template-columns: minmax(160px, 1fr) 360px 270px minmax(70px, .5fr); padding-top: 9px; padding-bottom: 9px; }
 .arbre-simple .noeud .nom { grid-auto-flow: column; justify-content: start; align-items: center; gap: 8px; }
 .arbre-simple .reglages select { min-width: 58px; }
+.arbre-simple .reglages select[data-etat-tech] { min-width: 138px; }
 .plus-reglages { position: relative; }
 .plus-reglages > summary { list-style: none; cursor: pointer; display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 7px; border: 1px solid var(--bord); color: var(--doux); }
 .plus-reglages > summary::-webkit-details-marker { display: none; }
@@ -946,7 +948,8 @@ button.texte-danger:hover { background: var(--danger-doux); color: var(--danger)
 .fiche-piece .apercu-etiquette img { max-width: 190px; height: auto; }
 .repli-actions { display: flex; gap: 8px; align-items: center; justify-content: flex-end; padding: 10px 20px 0; flex-wrap: wrap; }
 .point-ligne .segmente { flex-wrap: nowrap; }
-.point-ligne { grid-template-columns: minmax(150px, 1fr) auto minmax(160px, 1.2fr); }
+.point-ligne { grid-template-columns: minmax(130px, 1fr) auto minmax(0, .9fr); }
+.point-ligne .point-commentaire { min-width: 0; width: 100%; }
 .filtres .case-ligne { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; width: auto; }
 .filtres input[type=checkbox] { width: 16px; height: 16px; flex: none; }
 
@@ -980,7 +983,7 @@ td.empile > input, td.empile > select, td.empile > .grade-fournisseur{display:bl
 
 /* Démontage : pièces jamais vendues seules repliées ; pas de grade pour une pièce laissée dans son ensemble */
 .arbre.reduit .noeud.secondaire{display:none}
-.noeud.dans-ensemble .reglages{visibility:hidden}
+.noeud.dans-ensemble .reglages [data-grade-esth],.noeud.dans-ensemble .reglages .plus-reglages{visibility:hidden}
 .choix-communs.reduit tr.secondaire{display:none}
 
 /* Photo douteuse (capture d'écran de téléphone) */
@@ -988,3 +991,23 @@ td.empile > input, td.empile > select, td.empile > .grade-fournisseur{display:bl
 .alerte-photo{position:absolute;left:4px;top:4px;z-index:1;display:inline-flex;align-items:center;gap:3px;padding:1px 6px;border-radius:999px;
   background:var(--attention);color:#fff;font-size:11px;font-weight:600;line-height:18px}
 .alerte-photo svg{width:12px;height:12px}
+
+/* Étape Rangement : deux scans, enregistrement seulement si les deux sont valides */
+.rangement .etape-rangement { margin-bottom: 14px; }
+.champ-scan-ligne { display: flex; gap: 8px; align-items: stretch; }
+.champ-scan-ligne input { flex: 1; font-size: 1.1rem; }
+.statut-scan { min-height: 1.4em; margin-top: 6px; font-size: .92rem; }
+.statut-scan.ok { color: var(--ok, #1d7a3e); font-weight: 600; }
+.statut-scan.ok::before { content: "✓ "; }
+.statut-scan.erreur { color: var(--danger, #b3261e); font-weight: 600; }
+.statut-scan.erreur::before { content: "✕ "; }
+.rangement .barre-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+
+/* Recherche rapide d'un MacBook par modèle (palettes) */
+.recherche-mac { display: flex; align-items: center; gap: 8px; margin: 0 0 16px; padding: 8px 10px; background: var(--surface, #fff);
+  border: 1px solid var(--bord, #e6e4de); border-radius: 10px; }
+.recherche-mac > svg { width: 18px; height: 18px; opacity: .6; flex: none; }
+.recherche-mac input[type=search] { flex: 1; border: 0; background: transparent; font-size: 1rem; min-width: 0; }
+.recherche-mac input[type=search]:focus { outline: none; }
+tr.ligne-cliquable { cursor: pointer; }
+tr.ligne-cliquable:hover td { background: var(--survol, rgba(0,0,0,.03)); }

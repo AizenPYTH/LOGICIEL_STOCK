@@ -1,7 +1,55 @@
 {% extends "base.html" %}
 {% from "macros.html" import tete, badge, repli with context %}
-{% block titre %}Diagnostic {{ mac.code }}{% endblock %}
-{% block fil %}<a href="{{ url_for('stock.diagnostic_liste') }}">Diagnostics</a><span class="sep">/</span><a href="{{ url_for('stock.mac', code=mac.code) }}">{{ mac.code }}</a><span class="sep">/</span><strong>Diagnostic</strong>{% endblock %}
+{% block titre %}Diagnostic {{ mac.code }}<script>
+(function () {
+  var form = document.getElementById('form-diagnostic');
+  var boite = form && form.querySelector('[data-alertes-diag]');
+  if (!boite) { return; }
+  var liste = boite.querySelector('[data-alertes-liste]');
+  function majAlertes() {
+    var items = [];
+    form.querySelectorAll('[data-point]').forEach(function (p) {
+      var c = p.querySelector('input[type=radio]:checked');
+      if (c && c.value === 'defectueux' && p.dataset.controle) {
+        var li = document.createElement('li');
+        var b = document.createElement('strong'); b.textContent = p.dataset.nom;
+        li.appendChild(b); li.appendChild(document.createTextNode(' : ' + p.dataset.controle));
+        items.push(li);
+      }
+    });
+    liste.replaceChildren.apply(liste, items);
+    boite.hidden = items.length === 0;
+  }
+  form.addEventListener('change', function (e) { if (e.target.matches('input[type=radio]')) { majAlertes(); } });
+  form.addEventListener('click', function (e) { if (e.target.closest('[data-tout-etat]')) { setTimeout(majAlertes, 0); } });
+})();
+</script>
+{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.diagnostic_liste') }}">Diagnostics</a><span class="sep">/</span><a href="{{ url_for('stock.mac', code=mac.code) }}">{{ mac.code }}</a><span class="sep">/</span><strong>Diagnostic</strong><script>
+(function () {
+  var form = document.getElementById('form-diagnostic');
+  var boite = form && form.querySelector('[data-alertes-diag]');
+  if (!boite) { return; }
+  var liste = boite.querySelector('[data-alertes-liste]');
+  function majAlertes() {
+    var items = [];
+    form.querySelectorAll('[data-point]').forEach(function (p) {
+      var c = p.querySelector('input[type=radio]:checked');
+      if (c && c.value === 'defectueux' && p.dataset.controle) {
+        var li = document.createElement('li');
+        var b = document.createElement('strong'); b.textContent = p.dataset.nom;
+        li.appendChild(b); li.appendChild(document.createTextNode(' : ' + p.dataset.controle));
+        items.push(li);
+      }
+    });
+    liste.replaceChildren.apply(liste, items);
+    boite.hidden = items.length === 0;
+  }
+  form.addEventListener('change', function (e) { if (e.target.matches('input[type=radio]')) { majAlertes(); } });
+  form.addEventListener('click', function (e) { if (e.target.closest('[data-tout-etat]')) { setTimeout(majAlertes, 0); } });
+})();
+</script>
+{% endblock %}
 {% block contenu %}
 {% call tete(mac.modele or mac.reference or "MacBook à identifier", "Palette " ~ mac.lot_code ~ (" — S/N " ~ mac.numero_serie if mac.numero_serie else ""), surtitre="Diagnostic", code=mac.code) %}
   {% if suivant %}<a class="bouton discret" href="{{ url_for('stock.mac_diagnostic', code=suivant) }}">Passer au suivant ({{ suivant }}) {{ icone('fleche') }}</a>{% endif %}
@@ -15,9 +63,16 @@
         <button type="button" class="secondaire petit" data-tout-etat="ok">{{ icone('coche') }}Tout fonctionnel</button>
         <button type="button" class="discret petit" data-tout-etat="non_teste">Réinitialiser</button>
       </div></div>
+    {% set alertes = alertes_diagnostic(points) %}
+    <div class="encart attention alertes-diag" data-alertes-diag {{ 'hidden' if not alertes }} style="margin:0 14px 10px">
+      {{ icone('alerte') }}<div><strong>Contrôles complémentaires conseillés</strong> (rien n'est noté défectueux d'office) :
+        <ul data-alertes-liste style="margin:4px 0 0 18px">{% for a in alertes %}<li><strong>{{ a.point }}</strong> : {{ a.texte }}</li>{% endfor %}</ul></div>
+    </div>
     <div class="points">
-      {% for pt in points %}
-      <div class="point-ligne {{ pt.etat }}" data-point>
+      {% for famille in points_par_famille(points) %}
+      <h3 class="famille-diag" style="margin:14px 14px 4px;font-size:.95rem;color:var(--doux, #555)">{{ famille.nom }}</h3>
+      {% for pt in famille.points %}
+      <div class="point-ligne {{ pt.etat }}" data-point data-nom="{{ pt.nom }}" data-controle="{{ pt.controle or '' }}">
         <div class="point-nom"><strong>{{ pt.nom }}</strong>
           {% set n = (photos_par_point.get(pt.id) or [])|length %}
           <label class="lien-photo" title="Photo du défaut" data-photos data-url="{{ url_for('stock.mac_photos', code=mac.code, point=pt.id) }}" data-sans-rechargement>
@@ -25,12 +80,13 @@
             <input type="file" accept="image/*" capture="environment" multiple data-envoi-photos hidden></label>
         </div>
         <div class="segmente" role="radiogroup" aria-label="{{ pt.nom }}">
-          {% for k, v in ETATS.items() %}
-            <label><input type="radio" name="etat_{{ pt.id }}" value="{{ k }}" {{ 'checked' if pt.etat == k }}><span class="s-{{ k }}">{{ v }}</span></label>
+          {% for k in ETATS_DIAGNOSTIC + (('absent',) if pt.etat == 'absent' else ()) %}
+            <label><input type="radio" name="etat_{{ pt.id }}" value="{{ k }}" {{ 'checked' if pt.etat == k }}><span class="s-{{ k }}">{{ ETATS[k] }}</span></label>
           {% endfor %}
         </div>
-        <input type="text" name="commentaire_{{ pt.id }}" value="{{ pt.commentaire or '' }}" placeholder="Commentaire (rayure, pixel mort, touche…)" class="point-commentaire">
+        <input type="text" name="commentaire_{{ pt.id }}" value="{{ pt.commentaire or '' }}" placeholder="Note…" title="Commentaire (rayure, pixel mort, touche…)" class="point-commentaire">
       </div>
+      {% endfor %}
       {% endfor %}
     </div>
   </section>
@@ -47,7 +103,8 @@
         <label class="champ"><span>Calculé à partir des points (un défaut = Mac défectueux)</span>
           <select name="global"><option value="">Automatique</option>
             {% for k in ('ok', 'defectueux', 'non_teste') %}<option value="{{ k }}">Forcer : {{ RESULTATS[k] }}</option>{% endfor %}</select></label>
-        <p class="aide">Les pièces liées à un point défectueux ou absent ne seront jamais proposées à la vente au démontage.</p>
+        <p class="aide">Au démontage, chaque pièce reprend l'état de son test (Défectueux, Non testé, Test impossible) :
+          vous pouvez le corriger pièce par pièce. Un défaut n'est jamais reporté sur une autre pièce.</p>
       </div>
     {% endcall %}
   </div>
@@ -60,4 +117,28 @@
   <button type="submit" name="suite" value="suivant" class="primaire">{{ icone('fleche') }}Enregistrer et Mac suivant</button>
 </div>
 </form>
+<script>
+(function () {
+  var form = document.getElementById('form-diagnostic');
+  var boite = form && form.querySelector('[data-alertes-diag]');
+  if (!boite) { return; }
+  var liste = boite.querySelector('[data-alertes-liste]');
+  function majAlertes() {
+    var items = [];
+    form.querySelectorAll('[data-point]').forEach(function (p) {
+      var c = p.querySelector('input[type=radio]:checked');
+      if (c && c.value === 'defectueux' && p.dataset.controle) {
+        var li = document.createElement('li');
+        var b = document.createElement('strong'); b.textContent = p.dataset.nom;
+        li.appendChild(b); li.appendChild(document.createTextNode(' : ' + p.dataset.controle));
+        items.push(li);
+      }
+    });
+    liste.replaceChildren.apply(liste, items);
+    boite.hidden = items.length === 0;
+  }
+  form.addEventListener('change', function (e) { if (e.target.matches('input[type=radio]')) { majAlertes(); } });
+  form.addEventListener('click', function (e) { if (e.target.closest('[data-tout-etat]')) { setTimeout(majAlertes, 0); } });
+})();
+</script>
 {% endblock %}

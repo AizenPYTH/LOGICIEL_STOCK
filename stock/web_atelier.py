@@ -252,10 +252,41 @@ def import_apercu(import_id):
 # Fournisseurs et lots
 # --------------------------------------------------------------------------
 
+def _normaliser_recherche(texte: str) -> str:
+    import unicodedata
+    texte = unicodedata.normalize("NFKD", texte or "").encode("ascii", "ignore").decode().lower()
+    for signe in ('"', "''", "”", "“", "pouces", "pouce", ","):
+        texte = texte.replace(signe, " ")
+    return texte
+
+
+def chercher_macs(c, q: str, lot_id: int | None = None, limite: int = 60) -> list:
+    """Recherche rapide d'un MacBook par modèle (« Pro 13 », A1706, 2017, couleur, grade, n° de série, palette…).
+    Tous les mots doivent correspondre ; le nom du modèle vient aussi de la base Apple quand le Mac n'a que sa référence."""
+    mots = _normaliser_recherche(q).split()
+    if not mots:
+        return []
+    noms = apple.noms_references(c)
+    sql = SQL_MACS + (" WHERE m.lot_id = ?" if lot_id else "") + " ORDER BY m.reference IS NULL, m.reference, m.couleur, m.id"
+    resultats = []
+    for m in c.execute(sql, (lot_id,) if lot_id else ()):
+        texte = _normaliser_recherche(" ".join(str(x) for x in (
+            "macbook", m["code"], m["numero_serie"], m["modele"], m["reference"], noms.get(m["reference"] or ""),
+            m["couleur"], m["grade"] and f"grade {m['grade']}", m["lot_code"], m["processeur_nom"],
+            services.STATUTS_MAC.get(m["statut"])) if x))
+        if all(mot in texte for mot in mots):
+            resultats.append(m)
+            if len(resultats) >= limite:
+                break
+    return resultats
+
+
 @bp.route("/lots")
 def lots():
     c = conn()
-    return render_template("lots.html", lots=services.lots(c), fournisseurs=services.fournisseurs(c))
+    q = request.args.get("q", "").strip()
+    return render_template("lots.html", lots=services.lots(c), fournisseurs=services.fournisseurs(c),
+                           q=q, resultats_macs=chercher_macs(c, q) if q else None)
 
 
 @bp.route("/fournisseurs/<int:fid>", methods=["GET", "POST"])
@@ -318,6 +349,8 @@ def lot(code):
         documents=c.execute("SELECT * FROM documents WHERE lot_id = ? ORDER BY id", (lot_["id"],)).fetchall(),
         imports=c.execute("SELECT * FROM imports WHERE lot_id = ? ORDER BY id DESC", (lot_["id"],)).fetchall(),
         historique=services.historique(c, lot_["code"], 50), fournisseurs=services.fournisseurs(c),
+        q=request.args.get("q", "").strip(),
+        resultats_macs=chercher_macs(c, request.args["q"], lot_["id"]) if request.args.get("q", "").strip() else None,
     )
 
 
@@ -563,6 +596,8 @@ def mac_diagnostic(code):
     for ph in photos.du_mac(c, m["id"]):
         photos_par_point.setdefault(ph["point_id"], []).append(ph)
     return render_template("diagnostic.html", mac=m, points=points, photos_par_point=photos_par_point,
+                           points_par_famille=atelier.points_par_famille, alertes_diagnostic=atelier.alertes_diagnostic,
+                           ETATS_DIAGNOSTIC=atelier.ETATS_DIAGNOSTIC,
                            suivant=_suivant("a_diagnostiquer", m), **_contexte_mac(c, m))
 
 
@@ -597,10 +632,25 @@ def demontage_liste():
 
 
 def _decisions_du_formulaire(plan) -> dict:
+    """Écran Démontage : récupération + état technique + grade esthétique (ou anciens champs « decision_* »)."""
     f = request.form
     decisions = {}
     for ligne in plan:
         i = ligne["id"]
+        if f"recuperation_{i}" in f:
+            recuperation = f.get(f"recuperation_{i}")
+            if recuperation not in atelier.RECUPERATIONS:
+                raise services.ErreurMetier(f"{ligne['nom']} : choisissez la récupération.")
+            absente = recuperation == "absente"
+            decisions[i] = {
+                "decision": atelier.decision_de(recuperation, ligne["decision"]),
+                "etat_technique": f.get(f"etat_{i}") or ligne["etat_technique"],
+                "grade_esthetique": None if absente else (f.get(f"grade_esthetique_{i}") or ligne["grade_esthetique"]),
+                "origine": f.get(f"origine_{i}") or "inconnue", "quantite": f.get(f"quantite_{i}") or 1,
+                "note": f.get(f"note_{i}"), "dommage": f.get(f"dommage_{i}") == "1",
+                "dommage_note": f.get(f"dommage_note_{i}"),
+            }
+            continue
         if f"decision_{i}" not in f:
             continue
         decisions[i] = {
@@ -612,13 +662,58 @@ def _decisions_du_formulaire(plan) -> dict:
     return decisions
 
 
+def _recapitulatif(plan, decisions) -> dict:
+    """Écran de vérification : ce que le technicien a saisi, regroupé (récupérées, ensemble, non récupérées, absentes)."""
+    groupes = {"recuperee": [], "ensemble": [], "non_recuperable": [], "absente": []}
+    a_tester = []
+    for ligne in atelier.ordre_affichage(plan):
+        d = decisions.get(ligne["id"])
+        if not d:
+            continue
+        recuperation = atelier.recuperation_de(d["decision"])
+        technique = d.get("etat_technique") or ligne["etat_technique"]
+        esthetique = d.get("grade_esthetique") if "grade_esthetique" in d else ligne["grade_esthetique"]
+        groupes[recuperation].append({
+            "nom": ligne["nom"], "enfant": ligne["parent"] is not None, "etat_technique": technique,
+            "grade_esthetique": esthetique, "hs": technique == "defectueux" and recuperation in ("recuperee", "ensemble"),
+            "quantite": int(d.get("quantite") or 1), "pieces": ligne["pieces"],
+        })
+        if recuperation == "recuperee" and technique in ("non_teste", "test_impossible"):
+            a_tester.append(ligne["nom"])
+    return {"groupes": groupes, "a_tester": a_tester}
+
+
 @bp.route("/macs/<code>/demontage", methods=["GET", "POST"])
 def mac_demontage(code):
+    """Démontage : saisie -> « Vérifier » (récapitulatif, rien n'est écrit) -> Valider, Modifier ou Annuler."""
     c = conn()
     m = _mac_ou_404(code)
     plan = atelier.plan_demontage(c, m)
     if request.method == "POST":
-        decisions = _decisions_du_formulaire(plan)
+        etape = request.form.get("etape") or "valider"
+        if etape == "annuler":
+            flash(f"Démontage de {m['code']} annulé : rien n'a été enregistré.", "info")
+            return redirect(url_for("stock.mac", code=m["code"]))
+        try:
+            decisions = _decisions_du_formulaire(plan)
+        except services.ErreurMetier as exc:
+            flash(str(exc), "erreur")
+            return redirect(url_for("stock.mac_demontage", code=m["code"]))
+        preuve = request.form.get("preuve_origine", "")
+        if etape == "modifier":
+            return render_template("demontage.html", mac=m, plan=_plan_avec_formulaire(plan, decisions),
+                                   preuve=preuve, **_contexte_demontage(c, m))
+        if etape == "verifier":
+            try:
+                simule = atelier.simuler(c, atelier.appliquer_demontage, operateur(), m, decisions, preuve, imprimer=False)
+            except services.ErreurMetier as exc:
+                flash(str(exc), "erreur")
+                return render_template("demontage.html", mac=m, plan=_plan_avec_formulaire(plan, decisions),
+                                       preuve=preuve, **_contexte_demontage(c, m))
+            champs = [(k, v) for k, valeurs in request.form.lists() for v in valeurs if k not in ("etape", "suite")]
+            return render_template("demontage_verification.html", mac=m, recap=_recapitulatif(plan, decisions),
+                                   simule=simule, champs=champs, **_contexte_demontage(c, m))
+        suite = {"valider_suivant": "suivant", "valider_masse": "masse"}.get(etape) or request.form.get("suite")
         resultat, erreur = ecrire(
             lambda cx: atelier.appliquer_demontage(cx, operateur(), m, decisions, request.form.get("preuve_origine")),
             lambda r: f"{m['code']} démonté : {len(r['crees'])} pièce(s) créée(s), dont {r['a_vendre']} à vendre"
@@ -629,7 +724,6 @@ def mac_demontage(code):
         if request.form.get("nom_gabarit"):
             ecrire(lambda cx: atelier.enregistrer_gabarit(cx, request.form.get("nom_gabarit"), m),
                    f"Gabarit « {request.form.get('nom_gabarit')} » enregistré.")
-        suite = request.form.get("suite")
         if suite == "masse":
             return redirect(url_for("stock.demontage_masse", source=m["code"], portee=request.form.get("portee", "modele")))
         if suite == "suivant":
@@ -729,7 +823,12 @@ def _plan_avec_formulaire(plan, decisions):
     for ligne in plan:
         d = decisions.get(ligne["id"])
         if d:
-            ligne.update(decision=d["decision"], grade=d["grade"], origine=d["origine"], quantite=d["quantite"], note=d["note"])
+            ligne.update(decision=d["decision"], grade=d.get("grade") or ligne["grade"], origine=d["origine"],
+                         quantite=d["quantite"], note=d["note"], recuperation=atelier.recuperation_de(d["decision"]))
+            if d.get("etat_technique"):
+                ligne["etat_technique"] = d["etat_technique"]
+            if d.get("grade_esthetique"):
+                ligne["grade_esthetique"] = d["grade_esthetique"]
     return plan
 
 
@@ -742,6 +841,7 @@ def _contexte_demontage(c, m) -> dict:
         "suivant": _suivant("diagnostique", m),
         "ordre_affichage": atelier.ordre_affichage,
         "preuve_defaut": atelier.preuve_par_defaut(m) if atelier.original_par_defaut(c) else "",
+        "ETATS_TECHNIQUES": atelier.ETATS_TECHNIQUES, "RECUPERATIONS": atelier.RECUPERATIONS,
     }
 
 
@@ -1253,6 +1353,45 @@ def bacs():
         emplacements=services.emplacements_connus(c),
         zones=[r[0] for r in c.execute("SELECT DISTINCT zone FROM bacs WHERE zone IS NOT NULL AND zone != '' ORDER BY zone")],
     )
+
+
+@bp.route("/rangement", methods=["GET", "POST"])
+def rangement():
+    """Étape Rangement : 1) scanner la pièce ou le produit, 2) scanner le bac, 3) enregistrer l'emplacement."""
+    c = conn()
+    article, bac_ = request.form.get("article", "").strip(), request.form.get("bac", "").strip()
+    if request.method == "POST":
+        r, erreur = ecrire(
+            lambda cx: services.ranger_article(cx, operateur(), article, bac_),
+            lambda r: (f"{r['article']['code']} rangé dans {r['bac']}"
+                       + (f" — {r['emplacement']}" if r["emplacement"] else "")
+                       + (f" ({len(r['rangees'])} pièce(s))" if r["article"]["type"] == "produit" else "")
+                       + (" : déjà à cet emplacement." if not r["rangees"] else ".")))
+        if not erreur:
+            return redirect(url_for("stock.rangement"))
+    derniers = c.execute("SELECT * FROM historique WHERE action = 'Rangée' ORDER BY id DESC LIMIT 8").fetchall()
+    return render_template("rangement.html", article=article if request.method == "POST" else "",
+                           bac=bac_ if request.method == "POST" else "", derniers=derniers)
+
+
+@bp.route("/api/rangement/verifier", methods=["POST"])
+def api_rangement_verifier():
+    """Vérifie un scan du rangement sans rien écrire : l'article seul, ou l'article + le bac (compatibilité comprise)."""
+    donnees = request.get_json(silent=True) or {}
+    c = conn()
+    try:
+        article = services.article_a_ranger(c, str(donnees.get("article") or ""))
+        if "bac" not in donnees:
+            ou = ", ".join(article["bacs_actuels"]) or "aucun bac"
+            texte = article["code"] + (f" — {len(article['pieces'])} pièce(s)" if article["type"] == "produit" else "")
+            return jsonify({"ok": True, "code": article["code"], "message": f"{texte} · {article['nom']} · actuellement : {ou}"})
+        r = atelier.simuler(c, services.ranger_article, operateur(), article["code"], str(donnees.get("bac") or ""))
+    except ErreurMetier as exc:
+        return jsonify({"ok": False, "message": str(exc)})
+    deja = not r["rangees"]
+    return jsonify({"ok": True, "code": r["bac"], "deja": deja,
+                    "message": f"{r['bac']} — {r['emplacement'] or 'emplacement non défini'}"
+                               + (" (déjà rangé ici)" if deja else "")})
 
 
 @bp.route("/bacs/<code>")

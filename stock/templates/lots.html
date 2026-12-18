@@ -1,10 +1,12 @@
 {% extends "base.html" %}
-{% from "macros.html" import tete, vide, repli with context %}
+{% from "macros.html" import tete, vide, repli, badge, couleur, grade with context %}
 {% block titre %}Palettes{% endblock %}
 {% block contenu %}
 {% call tete("Palettes", "Ouvrez une palette pour voir où elle en est et la prochaine étape.") %}
   <a class="bouton primaire" href="{{ url_for('stock.reception') }}">{{ icone('camion') }}Réceptionner une palette</a>
 {% endcall %}
+
+{% with action=url_for('stock.lots') %}{% include "_recherche_macs.html" %}{% endwith %}
 
   <section class="carte">
     <div class="carte-tete"><h2>{{ icone('palette') }}Palettes<span class="compte-repli">{{ lots|length }}</span></h2></div>

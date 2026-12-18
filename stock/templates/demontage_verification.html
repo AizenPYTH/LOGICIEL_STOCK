@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete with context %}
+{% block titre %}Vérifier le démontage {{ mac.code }}{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.demontage_liste') }}">Démontage</a><span class="sep">/</span><a href="{{ url_for('stock.mac', code=mac.code) }}">{{ mac.code }}</a><span class="sep">/</span><strong>Vérification</strong>{% endblock %}
+{% block contenu %}
+{% call tete(mac.modele or mac.reference or "MacBook à identifier", "Vérifiez avant de valider : rien n'est encore enregistré.", surtitre="Démontage — vérification", code=mac.code) %}{% endcall %}
+
+{% set g = recap.groupes %}
+<div class="encart info" style="margin-bottom:14px" data-verification>{{ icone('info') }}<div>
+  <strong>{{ g.recuperee|sum(attribute='quantite') }} pièce(s) récupérée(s)</strong>
+  {%- if g.ensemble %} · {{ g.ensemble|sum(attribute='quantite') }} laissée(s) dans leur ensemble{% endif %}
+  {%- if g.non_recuperable %} · {{ g.non_recuperable|length }} non récupérable(s){% endif %}
+  {%- if g.absente %} · {{ g.absente|length }} absente(s){% endif %}
+  {%- if simule.retirees %} · {{ simule.retirees }} retirée(s) du stock{% endif %}.
+  Corrigez avec « Modifier », abandonnez avec « Annuler », ou validez.</div></div>
+{% if recap.a_tester %}
+<div class="encart attention" style="margin-bottom:14px" data-a-tester>{{ icone('alerte') }}<div>
+  <strong>Pièces récupérées sans test :</strong> {{ recap.a_tester|join(', ') }}. Elles seront notées « non testées » (à tester avant la vente).</div></div>
+{% endif %}
+
+{% for cle, titre, ouvert in [('recuperee', 'Récupérées', true), ('absente', 'Absentes', true), ('ensemble', "Laissées dans leur ensemble", false), ('non_recuperable', 'Non récupérables', false)] %}
+{% if g[cle] %}
+<details class="carte plus-carte" style="margin-bottom:12px" data-groupe="{{ cle }}" {{ 'open' if ouvert }}>
+  <summary class="carte-tete"><h2>{{ titre }}<span class="compte-repli">{{ g[cle]|length }}</span></h2>
+    {% if not ouvert %}<span class="doux petit">Afficher</span>{% endif %}</summary>
+  <div class="tableau-conteneur"><table class="tableau compact">
+    <thead><tr><th>Pièce</th>{% if cle != 'absente' %}<th>État technique</th>{% endif %}{% if cle == 'recuperee' %}<th>Grade esthétique</th>{% endif %}</tr></thead>
+    <tbody>
+    {% for l in g[cle] %}
+      <tr><td>{{ '↳ ' if l.enfant }}{{ l.nom }}{% if l.quantite > 1 %} × {{ l.quantite }}{% endif %}</td>
+        {% if cle != 'absente' %}<td>{% if l.etat_technique == 'defectueux' %}<span class="badge defectueux">{{ ETATS_TECHNIQUES[l.etat_technique] }}</span>{% else %}{{ ETATS_TECHNIQUES[l.etat_technique] }}{% endif %}</td>{% endif %}
+        {% if cle == 'recuperee' %}<td>{% if l.hs %}<span class="badge hs">HS</span> <span class="doux petit">(aspect {{ l.grade_esthetique }})</span>{% else %}{{ l.grade_esthetique }}{% endif %}</td>{% endif %}</tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</details>
+{% endif %}
+{% endfor %}
+
+<form method="post" action="{{ url_for('stock.mac_demontage', code=mac.code) }}" id="form-verification">
+  {% for k, v in champs %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+  <details class="carte plus-carte" style="margin-top:14px">
+    <summary class="carte-tete"><h2>{{ icone('etoile') }}Plus d'options</h2><span class="doux petit">Gabarit, autres Mac identiques</span></summary>
+    <div class="carte-corps formulaire">
+      <label class="champ"><span>Enregistrer comme gabarit (nom)</span><input type="text" name="nom_gabarit" placeholder="Ex. : A1706 complet"></label>
+      <label class="champ"><span>Appliquer ensuite à</span>
+        <select name="portee" style="width:auto">
+          {% if cibles.config %}<option value="config">même configuration ({{ cibles.config }})</option>{% endif %}
+          <option value="modele" {{ 'selected' if not cibles.config }}>même référence{% if cibles.modele %} ({{ cibles.modele }}){% endif %}</option>
+          {% if cibles.lot %}<option value="lot">même palette ({{ cibles.lot }})</option>{% endif %}
+        </select></label>
+      <button type="submit" name="etape" value="valider_masse" class="secondaire">Valider et appliquer à d'autres Mac</button>
+    </div>
+  </details>
+  <div class="barre-collante">
+    <button type="submit" name="etape" value="modifier" class="discret">{{ icone('retour') }}Modifier</button>
+    <button type="submit" name="etape" value="annuler" class="discret">Annuler</button>
+    {% if suivant %}<button type="submit" name="etape" value="valider_suivant" class="secondaire">Valider et passer au suivant ({{ suivant }})</button>{% endif %}
+    <button type="submit" name="etape" value="valider" class="primaire">{{ icone('valider') }}Valider le démontage</button>
+  </div>
+</form>
+{% endblock %}

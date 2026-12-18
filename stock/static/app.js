@@ -235,17 +235,18 @@
   if (formDiag) {
     var resumeDiag = formDiag.querySelector('[data-resume-diag]');
     var majDiag = function () {
-      var n = { ok: 0, defectueux: 0, absent: 0, non_teste: 0 };
+      var n = { ok: 0, defectueux: 0, absent: 0, non_teste: 0, test_impossible: 0 };
       formDiag.querySelectorAll('[data-point]').forEach(function (ligne) {
         var coche = ligne.querySelector('input[type=radio]:checked');
         var etat = coche ? coche.value : 'non_teste';
         n[etat] = (n[etat] || 0) + 1;
-        ligne.classList.remove('ok', 'defectueux', 'absent', 'non_teste');
+        ligne.classList.remove('ok', 'defectueux', 'absent', 'non_teste', 'test_impossible');
         ligne.classList.add(etat);
       });
       if (resumeDiag) {
         resumeDiag.innerHTML = '<strong>' + n.ok + '</strong> fonctionnels · <strong style="color:var(--danger)">' + n.defectueux +
-          '</strong> défectueux · ' + n.absent + ' absents · ' + n.non_teste + ' non testés';
+          '</strong> défectueux · ' + n.non_teste + ' non testés' + (n.test_impossible ? ' · ' + n.test_impossible + ' test impossible' : '') +
+          (n.absent ? ' · ' + n.absent + ' absents' : '');
       }
     };
     formDiag.addEventListener('change', majDiag);
@@ -334,8 +335,29 @@
       });
     }
     var noeuds = Array.prototype.slice.call(formDem.querySelectorAll('[data-noeud]'));
-    var decision = function (n) { var c = n.querySelector('input[type=radio]:checked'); return c ? c.value : (n.querySelector('input[type=hidden][name^=decision_]') || {}).value; };
-    var choisir = function (n, v) { var r = n.querySelector('input[type=radio][value="' + v + '"]'); if (r) { r.checked = true; } };
+    // Récupération (récupérée, ensemble, non récupérable, absente) <-> décision enregistrée (vente, ensemble…)
+    var VERS_DECISION = { recuperee: 'vente', ensemble: 'ensemble', non_recuperable: 'non_recupere', absente: 'absent' };
+    var VERS_RECUP = { vente: 'recuperee', interne: 'recuperee', ensemble: 'ensemble', non_recupere: 'non_recuperable', absent: 'absente' };
+    var decision = function (n) {
+      var c = n.querySelector('input[type=radio]:checked');
+      if (c) { return VERS_DECISION[c.value] || c.value; }
+      return (n.querySelector('input[type=hidden][name^=decision_]') || {}).value;
+    };
+    var choisir = function (n, v) {
+      var r = n.querySelector('input[type=radio][value="' + (VERS_RECUP[v] || v) + '"]');
+      if (r) { r.checked = true; }
+    };
+    var majAxes = function (n) {
+      // Grade esthétique inutile pour une pièce absente ou non récupérée ; « HS » si récupérée défectueuse.
+      var d = decision(n);
+      var grade = n.querySelector('[data-grade-esth]');
+      var etat = n.querySelector('[data-etat-tech]');
+      var hs = n.querySelector('[data-badge-hs]');
+      var recuperee = ['vente', 'ensemble', 'interne'].indexOf(d) >= 0;
+      if (grade) { grade.disabled = !recuperee; grade.style.opacity = recuperee ? '' : '.35'; }
+      if (etat) { etat.disabled = d === 'absent'; etat.style.opacity = d === 'absent' ? '.35' : ''; }
+      if (hs) { hs.hidden = !(recuperee && etat && etat.value === 'defectueux'); }
+    };
     var resumeDem = formDem.querySelector('[data-resume-demontage]');
     var blocPreuve = document.querySelector('[data-bloc-preuve]');
     var majDem = function (source) {
@@ -362,6 +384,7 @@
         var cree = ['vente', 'ensemble', 'interne'].indexOf(decision(n)) >= 0;
         n.classList.toggle('inactif', !cree);
         n.classList.toggle('dans-ensemble', decision(n) === 'ensemble');
+        majAxes(n);
       });
       var vente = 0, ensemble = 0, interne = 0, apple = false;
       noeuds.forEach(function (n) {
@@ -372,7 +395,7 @@
         if (o && o.value === 'apple' && ['vente', 'ensemble', 'interne'].indexOf(d) >= 0) { apple = true; }
       });
       if (resumeDem) {
-        resumeDem.innerHTML = '<strong>' + vente + '</strong> pièce(s) à vendre' + (interne ? ', ' + interne + ' gardée(s)' : '') +
+        resumeDem.innerHTML = '<strong>' + (vente + interne) + '</strong> pièce(s) récupérée(s)' +
           (ensemble ? ' <span class="doux">· ' + ensemble + ' laissée(s) dans leur ensemble</span>' : '');
       }
       if (blocPreuve) {
@@ -887,3 +910,109 @@
     setTimeout(suivreMaj, 800);
   }
 })();
+
+// ---------- Rangement : scan de la pièce / du produit, puis du bac ; enregistrement seulement si les deux sont valides ----------
+(function () {
+  var form = document.querySelector('[data-rangement]');
+  if (!form) { return; }
+  var champs = { article: form.querySelector('[data-scan="article"]'), bac: form.querySelector('[data-scan="bac"]') };
+  var valide = { article: false, bac: false };
+  var bouton = form.querySelector('[data-enregistrer]');
+  var prise = form.querySelector('[data-prise]');
+  var cible = null;
+
+  function statut(role, ok, texte) {
+    var el = form.querySelector('[data-statut="' + role + '"]');
+    el.className = 'statut-scan' + (ok === true ? ' ok' : ok === false ? ' erreur' : '');
+    el.textContent = texte || '';
+  }
+  function maj() { bouton.disabled = !(valide.article && valide.bac); }
+  function invalider(role) {
+    valide[role] = false;
+    if (role === 'article') { valide.bac = false; }
+    maj();
+  }
+  function verifier(role) {
+    var valeur = champs[role].value.trim();
+    invalider(role);
+    if (!valeur) { statut(role, null, ''); return; }
+    if (role === 'bac' && !valide.article) {
+      statut('bac', false, champs.article.value.trim() ? "Attendez la vérification de la pièce." : "Scannez d'abord la pièce ou le produit.");
+      if (!champs.article.value.trim()) { champs.article.focus(); }
+      return;
+    }
+    var corps = { article: champs.article.value.trim() };
+    if (role === 'bac') { corps.bac = valeur; }
+    statut(role, null, 'Vérification…');
+    fetch(form.getAttribute('data-api'), {
+      method: 'POST', credentials: 'same-origin', body: JSON.stringify(corps),
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }
+    }).then(function (r) { return r.json(); })
+      .catch(function () { return { ok: false, message: 'Logiciel injoignable : réessayez.' }; })
+      .then(function (r) {
+        if (champs[role].value.trim() !== valeur) { return; }      // le champ a changé entre-temps
+        if (role === 'bac' && corps.article !== champs.article.value.trim()) { return; }
+        valide[role] = !!r.ok;
+        if (r.ok && r.code) { champs[role].value = r.code; }
+        statut(role, !!r.ok, r.message || (r.ok ? '' : 'Scan non valable.'));
+        maj();
+        if (!r.ok) { champs[role].select(); return; }
+        if (role === 'article') {
+          if (champs.bac.value.trim()) { verifier('bac'); } else { champs.bac.focus(); }
+        } else {
+          bouton.focus();                                           // « Entrée » enregistre
+        }
+      });
+  }
+
+  ['article', 'bac'].forEach(function (role) {
+    var champ = champs[role];
+    champ.addEventListener('input', function () { invalider(role); statut(role, null, ''); });
+    champ.addEventListener('change', function () { verifier(role); });
+    champ.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter') { return; }
+      e.preventDefault();                                           // le Zebra finit par « Entrée » : on vérifie, on n'envoie pas
+      verifier(role);
+    });
+  });
+  form.addEventListener('submit', function (e) {
+    if (!(valide.article && valide.bac)) {
+      e.preventDefault();
+      if (!valide.article) { statut('article', false, champs.article.value.trim() ? 'Pièce ou produit non valable.' : "Scannez d'abord la pièce ou le produit."); }
+      else { statut('bac', false, champs.bac.value.trim() ? 'Bac non valable.' : 'Scannez le bac de destination.'); }
+    }
+  });
+
+  // Téléphone : photo de l'étiquette -> code lu -> même vérification.
+  form.querySelectorAll('[data-photo]').forEach(function (b) {
+    b.addEventListener('click', function () { cible = b.getAttribute('data-photo'); prise.value = ''; prise.click(); });
+  });
+  prise.addEventListener('change', function () {
+    var fichier = prise.files && prise.files[0];
+    if (!fichier || !cible) { return; }
+    var role = cible;
+    statut(role, null, 'Lecture du code…');
+    var reduction = window.StockPhotos ? window.StockPhotos.reduire(fichier, 2000) : Promise.resolve(fichier);
+    reduction.then(function (image) {
+      var donnees = new FormData();
+      donnees.append('photo', image, 'scan.jpg');
+      return fetch(form.getAttribute('data-api-photo'), { method: 'POST', body: donnees, credentials: 'same-origin',
+        headers: { 'Accept': 'application/json' } }).then(function (r) { return r.json(); });
+    }).catch(function () { return { ok: false, message: 'Logiciel injoignable.' }; }).then(function (r) {
+      if (!r.ok) { statut(role, false, r.message || 'Aucun code lu.'); return; }
+      var prefixe = role === 'bac' ? /^BAC-/i : /^(P|PR)-/i;
+      var code = r.codes.filter(function (c) { return prefixe.test(c); })[0] || r.codes[0];
+      champs[role].value = code;
+      verifier(role);
+    });
+  });
+
+  if (champs.article.value.trim()) { verifier('article'); }
+})();
+
+// ---------- Lignes cliquables (résultats de recherche d'un MacBook) : toute la ligne ouvre la fiche ----------
+document.addEventListener('click', function (e) {
+  var ligne = e.target.closest && e.target.closest('tr.ligne-cliquable[data-lien]');
+  if (!ligne || e.target.closest('a, button, input, select, label')) { return; }
+  window.location.href = ligne.getAttribute('data-lien');
+});

@@ -9,7 +9,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-RESULTATS = {"ok": "Fonctionnel", "defectueux": "Défectueux", "absent": "Absent", "non_teste": "Non testé"}
+RESULTATS = {"ok": "Fonctionnel", "defectueux": "Défectueux", "absent": "Absent", "non_teste": "Non testé",
+             "test_impossible": "Test impossible"}
 
 STATUTS_MAC = {
     "a_diagnostiquer": "À diagnostiquer",
@@ -400,6 +401,62 @@ def ranger(conn, operateur, code_piece: str, code_bac: str) -> dict:
     ancien = f" (avant : {piece['bac_code']})" if piece["bac_code"] else ""
     journaliser(conn, operateur, piece["code"], "Rangée", f"Bac {bac['code']} — {bac['emplacement'] or 'emplacement non défini'}{ancien}")
     return {"deja": False, "piece": piece["code"], "bac": bac["code"]}
+
+
+def article_a_ranger(conn, code: str) -> dict:
+    """Rangement, 1er scan : la pièce ou le produit à ranger (rien n'est écrit).
+
+    Un produit (PR-…) range toutes ses pièces en stock ; une pièce restée dans son ensemble se range avec lui.
+    """
+    from . import produits
+    saisie = (code or "").strip()
+    if not saisie:
+        raise ErreurMetier("Scannez d'abord la pièce ou le produit à ranger.")
+    trouve = resoudre(conn, saisie)
+    if not trouve:
+        raise ErreurMetier(f"Code inconnu : {saisie}.")
+    if trouve["type"] == "piece":
+        piece = piece_par_code(conn, trouve["code"])
+        if piece["statut"] == "integree":
+            raise ErreurMetier(f"{piece['code']} est dans l'ensemble {piece['parent_code_piece']} : scannez l'ensemble.")
+        if piece["statut"] not in ("en_stock", "interne", "reservee"):
+            raise ErreurMetier(f"{piece['code']} est marquée « {STATUTS_PIECE[piece['statut']]} » : elle ne se range pas.")
+        return {"type": "piece", "code": piece["code"], "nom": piece["groupe_libelle"] or piece["categorie"],
+                "pieces": [piece["code"]], "bacs_actuels": [piece["bac_code"]] if piece["bac_code"] else []}
+    if trouve["type"] == "produit":
+        produit = produits.produit_par_code(conn, trouve["code"])
+        pieces = produits.pieces_du_groupe(conn, produit["groupe_id"])
+        if not pieces:
+            raise ErreurMetier(f"{produit['code']} n'a aucune pièce en stock à ranger.")
+        return {"type": "produit", "code": produit["code"], "nom": produit["libelle"], "pieces": [x["code"] for x in pieces],
+                "bacs_actuels": sorted({x["bac_code"] for x in pieces if x["bac_code"]})}
+    if trouve["type"] == "bac":
+        raise ErreurMetier(f"{trouve['code']} est un bac : scannez d'abord la pièce ou le produit, puis le bac.")
+    raise ErreurMetier(f"{trouve['code']} n'est ni une pièce ni un produit : scannez l'étiquette de la pièce ou du produit.")
+
+
+def bac_de_destination(conn, code: str):
+    """Rangement, 2e scan : le bac de destination."""
+    saisie = (code or "").strip()
+    if not saisie:
+        raise ErreurMetier("Scannez le bac de destination.")
+    trouve = resoudre(conn, saisie)
+    if not trouve:
+        raise ErreurMetier(f"Bac inconnu : {saisie}.")
+    if trouve["type"] != "bac":
+        raise ErreurMetier(f"{trouve['code']} n'est pas un bac : scannez l'étiquette du bac de destination.")
+    return bac_par_code(conn, trouve["code"])
+
+
+def ranger_article(conn, operateur, code_article: str, code_bac: str) -> dict:
+    """Étape Rangement : associe la pièce (ou toutes les pièces en stock d'un produit) au bac scanné.
+    Refusé si l'un des deux scans manque ou n'est pas valable ; rien n'est écrit en cas d'erreur."""
+    article = article_a_ranger(conn, code_article)
+    bac = bac_de_destination(conn, code_bac)
+    resultats = [ranger(conn, operateur, code, bac["code"]) for code in article["pieces"]]
+    return {"article": article, "bac": bac["code"], "emplacement": bac["emplacement"],
+            "rangees": [r["piece"] for r in resultats if not r["deja"]],
+            "deja": [r["piece"] for r in resultats if r["deja"]]}
 
 
 def deplacer_bac(conn, operateur, code_bac: str, emplacement: str, zone=None) -> int:

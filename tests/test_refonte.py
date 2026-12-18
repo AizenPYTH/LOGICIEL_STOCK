@@ -54,4 +54,4 @@ def test_demontage_replie_les_pieces_jamais_vendues(client, conn):
     nb = sum(1 for l in plan.values() if l["secondaire"])
     assert f"Autres pièces ({nb})" in page and page.count(" secondaire ") == nb
     assert 'class="arbre arbre-simple reduit"' in page
-    assert f'name="decision_{plan["COQ"]["id"]}" value="non_recupere" checked' in page    # toujours envoyée
+    assert f'name="recuperation_{plan["COQ"]["id"]}" value="non_recuperable" checked' in page    # toujours envoyée

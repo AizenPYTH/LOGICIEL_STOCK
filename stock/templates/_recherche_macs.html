@@ -1,0 +1,33 @@
+{# Recherche rapide d'un MacBook par modèle (palettes et fiche d'une palette). Variables : q, resultats_macs, action. #}
+<form method="get" action="{{ action }}" class="recherche-mac" role="search">
+  {{ icone('recherche') }}
+  <input type="search" name="q" value="{{ q }}" placeholder="Chercher un MacBook : Pro 13, A1706, 2017, gris, n° de série…" aria-label="Chercher un MacBook par modèle">
+  <button type="submit" class="secondaire">Chercher</button>
+  {% if q %}<a class="bouton discret" href="{{ action }}">Effacer</a>{% endif %}
+</form>
+{% if resultats_macs is not none %}
+<section class="carte" data-resultats-macs style="margin-bottom:16px">
+  <div class="carte-tete"><h2>{{ icone('portable') }}« {{ q }} »<span class="compte-repli">{{ resultats_macs|length }}</span></h2>
+    <span class="doux petit">Cliquez sur le bon MacBook pour ouvrir sa fiche</span></div>
+  {% if resultats_macs %}
+  <div class="tableau-conteneur"><table class="tableau compact">
+    <thead><tr><th>Mac</th><th>Modèle</th><th>Couleur</th><th>Grade</th><th>Palette</th><th>Étape</th><th></th></tr></thead>
+    <tbody>
+    {% for m in resultats_macs %}
+      <tr class="ligne-cliquable" data-lien="{{ url_for('stock.mac', code=m.code) }}">
+        <td><a class="code" href="{{ url_for('stock.mac', code=m.code) }}">{{ m.code }}</a>{% if m.numero_serie %}<div class="sous mono">{{ m.numero_serie }}</div>{% endif %}</td>
+        <td>{{ m.modele or m.reference or '' }}{% if m.modele and m.reference %} <span class="doux">{{ m.reference }}</span>{% endif %}{% if not m.modele and not m.reference %}<span class="inconnu">à identifier</span>{% endif %}</td>
+        <td>{{ couleur(m.couleur) }}</td>
+        <td>{{ grade(m.grade) }}</td>
+        <td><a class="code" href="{{ url_for('stock.lot', code=m.lot_code) }}">{{ m.lot_code }}</a></td>
+        <td>{{ badge(m.statut, STATUTS_MAC) }}{% if m.nb_defauts %} <span class="badge defectueux">{{ m.nb_defauts }} défaut{{ 's' if m.nb_defauts > 1 }}</span>{% endif %}</td>
+        <td class="droite"><a class="bouton petit secondaire" href="{{ url_for('stock.mac', code=m.code) }}">Ouvrir la fiche</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+  <div class="carte-corps doux">Aucun MacBook ne correspond. Essayez la référence (A1706), l'année, la couleur ou le n° de série.</div>
+  {% endif %}
+</section>
+{% endif %}

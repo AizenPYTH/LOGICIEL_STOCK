@@ -2,7 +2,8 @@
 {% from "macros.html" import tete, vide, badge, grade, repli with context %}
 {% block titre %}Rangement{% endblock %}
 {% block contenu %}
-{% call tete("Rangement", "Au Zebra : scannez le bac, puis les pièces.") %}
+{% call tete("Bacs", "Les bacs, leur emplacement et les pièces à ranger.") %}
+  <a class="bouton primaire" href="{{ url_for('stock.rangement') }}">{{ icone('bac') }}Ranger (scan pièce + bac)</a>
   <a class="bouton secondaire" href="{{ url_for('stock.recherche_produit') }}">{{ icone('scan') }}Scanner / chercher</a>
 {% endcall %}
 

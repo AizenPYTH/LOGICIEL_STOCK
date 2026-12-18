@@ -14,7 +14,49 @@ import sqlite3
 from . import apple, db, produits
 from .services import (ErreurMetier, _entier, _prix, _texte, journaliser, maintenant, parametres, prochain_numero)
 
-ETATS = {"ok": "Fonctionnel", "defectueux": "Défectueux", "absent": "Absent", "non_teste": "Non testé"}
+ETATS = {"ok": "Fonctionnel", "defectueux": "Défectueux", "non_teste": "Non testé", "test_impossible": "Test impossible",
+         "absent": "Absent"}
+# Les quatre états proposés au diagnostic (« Absent » n'est plus proposé : gardé tel quel sur les anciens diagnostics)
+ETATS_DIAGNOSTIC = ("ok", "defectueux", "non_teste", "test_impossible")
+
+# Démontage, trois axes séparés pour chaque pièce
+ETATS_TECHNIQUES = {"fonctionnel": "Fonctionnel", "defectueux": "Défectueux", "non_teste": "Non testé",
+                    "test_impossible": "Test impossible"}
+DIAG_VERS_TECHNIQUE = {"ok": "fonctionnel", "defectueux": "defectueux", "non_teste": "non_teste",
+                       "test_impossible": "test_impossible", "absent": "non_teste"}
+GRADES_ESTHETIQUES = ("A", "B", "C")
+RECUPERATIONS = {"recuperee": "Récupérée", "ensemble": "Dans l'ensemble", "non_recuperable": "Non récupérable",
+                 "absente": "Absente"}
+
+FAMILLES = [
+    ("ecran", "Écran"),
+    ("top_case", "Top case (clavier, trackpad, rétroéclairage)"),
+    ("alimentation", "Batterie et alimentation"),
+    ("carte_mere", "Carte mère"),
+    ("connectivite", "Connectivité"),
+    ("audio", "Audio et refroidissement"),
+]
+
+# Panne constatée -> contrôles complémentaires conseillés. Rien n'est jamais déclaré défectueux d'office.
+CONTROLES_LIES = {
+    "ECRAN": "Avant de conclure : vérifier la nappe écran et la carte mère (rétroéclairage) — un écran externe aide à trancher.",
+    "WEBCAM": "Vérifier la nappe écran : la caméra passe par elle.",
+    "CLAVIER": "Vérifier la nappe du clavier et le rétroéclairage.",
+    "TRACKPAD": "Vérifier la nappe du trackpad et la batterie (une batterie gonflée bloque le clic).",
+    "RETROECLAIRAGE": "Vérifier la nappe de rétroéclairage et le capteur de luminosité.",
+    "TOUCH_BAR": "Vérifier la nappe de la Touch Bar et le Touch ID.",
+    "TOUCH_ID": "Vérifier la nappe Touch ID ; sur ces modèles, Touch ID est lié à la carte mère.",
+    "BATTERIE": "Vérifier la charge (autre chargeur, connecteur de charge) et la nappe batterie.",
+    "CHARGE": "Tester un autre chargeur et un autre port ; vérifier la carte I/O et la batterie.",
+    "CARTE_MERE": "Ne rien conclure sur les autres pièces : testez-les sur un autre Mac ou notez « Test impossible ».",
+    "STOCKAGE": "Vérifier la nappe SSD ; sur les modèles à SSD soudé, la carte mère est concernée.",
+    "WIFI": "Vérifier les antennes Wi-Fi (dans l'écran) et la carte Wi-Fi.",
+    "PORTS": "Vérifier la carte I/O / ports et sa nappe.",
+    "CONNECTEURS": "Repérer la nappe en cause avant de déclarer une pièce défectueuse.",
+    "HAUT_PARLEURS": "Vérifier la nappe audio et la sortie casque.",
+    "MICRO": "Vérifier la nappe du micro.",
+    "VENTILATEUR": "Contrôler la température de la carte mère et le dissipateur (pâte thermique).",
+}
 
 DECISIONS = {
     "vente": "Vendre séparément",
@@ -39,7 +81,7 @@ FAIBLE_VALEUR = {"DISS", "NAPE", "NAPT", "NAPB", "MIC", "ANT", "NAP", "AUT", "AL
 # Points de diagnostic qui n'existent pas sur tous les modèles
 _POINTS_SI = {"TOUCH_BAR": "touch_bar", "TOUCH_ID": "touch_id", "VENTILATEUR": "ventilateur"}
 
-_GRAVITE = {"defectueux": 3, "absent": 2, "ok": 1, "non_teste": 0}
+_GRAVITE = {"defectueux": 3, "absent": 2, "test_impossible": 1.5, "ok": 1, "non_teste": 0}
 
 
 # --------------------------------------------------------------------------
@@ -138,9 +180,23 @@ def points_du_mac(conn, mac) -> list[dict]:
             continue
         r = enregistres.get(pt["id"])
         resultat.append({"id": pt["id"], "code": pt["code"], "nom": pt["nom"], "pieces": pt["pieces"],
+                         "famille": (pt["famille"] if "famille" in pt.keys() else None) or "connectivite",
                          "etat": r["etat"] if r else "non_teste", "commentaire": r["commentaire"] if r else "",
-                         "photos": nb_photos.get(pt["id"], 0)})
+                         "photos": nb_photos.get(pt["id"], 0), "controle": CONTROLES_LIES.get(pt["code"])})
+    rang = {f: i for i, (f, _) in enumerate(FAMILLES)}
+    resultat.sort(key=lambda x: rang.get(x["famille"], len(rang)))  # tri stable : l'ordre dans la famille reste
     return resultat
+
+
+def points_par_famille(points: list[dict]) -> list[dict]:
+    """[{code, nom, points}] dans l'ordre des familles (écran, top case…), familles vides omises."""
+    return [{"code": f, "nom": nom, "points": [p for p in points if p["famille"] == f]}
+            for f, nom in FAMILLES if any(p["famille"] == f for p in points)]
+
+
+def alertes_diagnostic(points: list[dict]) -> list[dict]:
+    """Contrôles complémentaires conseillés pour chaque point défectueux (aucun état n'est modifié)."""
+    return [{"point": p["nom"], "texte": p["controle"]} for p in points if p["etat"] == "defectueux" and p["controle"]]
 
 
 def enregistrer_diagnostic(conn, operateur, mac, etats: dict, infos: dict | None = None, global_force=None) -> str:
@@ -211,6 +267,38 @@ def decision_par_defaut(categorie, etat: str, decision_parent: str | None) -> st
     return "vente"
 
 
+def recuperation_de(decision: str) -> str:
+    """Décision enregistrée -> récupération affichée (récupérée, dans l'ensemble, non récupérable, absente)."""
+    if decision in ("vente", "interne"):
+        return "recuperee"
+    if decision == "ensemble":
+        return "ensemble"
+    if decision == "absent":
+        return "absente"
+    return "non_recuperable"
+
+
+def decision_de(recuperation: str, ancienne: str | None = None) -> str:
+    """Récupération choisie -> décision enregistrée. Une pièce déjà « gardée (usage interne) » le reste."""
+    if recuperation == "recuperee":
+        return "interne" if ancienne == "interne" else "vente"
+    if recuperation == "ensemble":
+        return "ensemble"
+    if recuperation == "absente":
+        return "absent"
+    if recuperation == "non_recuperable":
+        return "inutilisable" if ancienne == "inutilisable" else "non_recupere"
+    raise ErreurMetier("Récupération inconnue.")
+
+
+def grade_commercial(etat_technique: str | None, grade_esthetique: str | None, grade_defaut: str) -> str:
+    """Grade utilisé pour les produits et eBay : HS pour une pièce défectueuse (état distinct, jamais un grade D),
+    sinon le grade esthétique A, B ou C."""
+    if etat_technique == "defectueux":
+        return "HS"
+    return grade_esthetique if grade_esthetique in GRADES_ESTHETIQUES else grade_defaut
+
+
 def _categories_du_mac(conn, mac) -> list[sqlite3.Row]:
     """Nomenclature du modèle + catégories où le Mac a déjà des pièces, dans l'ordre de l'arbre."""
     applicables = apple.pieces_applicables(conn, apple.modele(conn, mac["modele_id"]))
@@ -267,10 +355,15 @@ def plan_demontage(conn, mac) -> list[dict]:
         r = deja.get(c["id"])
         if r:
             decision, grade, origine, quantite, note = r["decision"], r["grade"], r["origine"], r["quantite"], r["note"]
+            technique = r["etat_technique"] if "etat_technique" in r.keys() and r["etat_technique"] else (
+                "defectueux" if grade == "HS" or decision == "inutilisable" else DIAG_VERS_TECHNIQUE.get(etat, "non_teste"))
+            esthetique = (r["grade_esthetique"] if "grade_esthetique" in r.keys() else None) or (
+                grade if grade in GRADES_ESTHETIQUES else grade_defaut)
         else:
             decision = decision_par_defaut(c, etat, decisions.get(c["parent_code"]))
             grade = "HS" if etat == "defectueux" else grade_defaut
             origine, quantite, note = origine_defaut, 1, None
+            technique, esthetique = DIAG_VERS_TECHNIQUE.get(etat, "non_teste"), grade_defaut
         decisions[c["code"]] = decision
         existantes = pieces.get(c["id"], [])
         plan.append({
@@ -278,6 +371,8 @@ def plan_demontage(conn, mac) -> list[dict]:
             "role": c["role"], "etat": etat, "point": info["point"] if info else None,
             "commentaire": info["commentaire"] if info else None,
             "decision": decision, "grade": grade, "origine": origine, "quantite": quantite or 1, "note": note,
+            "etat_technique": technique, "grade_esthetique": esthetique if esthetique in GRADES_ESTHETIQUES else "B",
+            "recuperation": recuperation_de(decision),
             "pieces": existantes, "enregistre": r is not None,
             "verrouillee": any(p["statut"] in ("reservee", "vendue")
                                or (p["statut"] == "integree" and p["parent_statut"] in ("reservee", "vendue")) for p in existantes),
@@ -351,6 +446,10 @@ def appliquer_demontage(conn, operateur, mac, decisions: dict, preuve_origine: s
             raise ErreurMetier(f"{categories[cid]['nom']} : choisissez ce que devient la pièce.")
         if d.get("grade") and d["grade"] not in produits.GRADES:
             raise ErreurMetier("Grade inconnu.")
+        if d.get("etat_technique") and d["etat_technique"] not in ETATS_TECHNIQUES:
+            raise ErreurMetier(f"{categories[cid]['nom']} : état technique inconnu.")
+        if d.get("grade_esthetique") and d["grade_esthetique"] not in GRADES_ESTHETIQUES:
+            raise ErreurMetier(f"{categories[cid]['nom']} : le grade esthétique est A, B ou C.")
         if (d.get("origine") or "inconnue") not in produits.ORIGINES:
             raise ErreurMetier("Origine inconnue.")
         if d.get("origine") == "apple" and not _texte(preuve_origine):
@@ -372,15 +471,28 @@ def appliquer_demontage(conn, operateur, mac, decisions: dict, preuve_origine: s
     for cid in ordre:
         c, d = categories[cid], decisions[cid]
         decision = d["decision"]
-        grade = d.get("grade") or grade_defaut
+        technique = d.get("etat_technique")
+        esthetique = d.get("grade_esthetique")
+        if technique:  # nouvel écran : le grade suit l'état technique (HS si défectueuse) et le grade esthétique
+            grade = grade_commercial(technique, esthetique, d.get("grade") or grade_defaut)
+        else:          # anciens parcours (fiche du Mac, série, gabarits) : grade donné, état déduit
+            grade = d.get("grade") or grade_defaut
+            technique = "defectueux" if grade == "HS" or decision == "inutilisable" else DIAG_VERS_TECHNIQUE.get(
+                _etat_test(conn, mac["id"], c), "non_teste")
+            esthetique = esthetique or (grade if grade in GRADES_ESTHETIQUES else None)
+        if decision == "absent":
+            esthetique = None  # une pièce absente n'a pas de grade
         origine = d.get("origine") or "inconnue"
         quantite = max(1, min(_entier(d.get("quantite"), "La quantité doit être un nombre.") or 1, 20))
         conn.execute(
-            "INSERT INTO demontages (mac_id, categorie_id, decision, grade, origine, quantite, note, maj_le, maj_par)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(mac_id, categorie_id) DO UPDATE SET decision = excluded.decision,"
+            "INSERT INTO demontages (mac_id, categorie_id, decision, grade, origine, quantite, note, maj_le, maj_par,"
+            " etat_technique, grade_esthetique)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(mac_id, categorie_id) DO UPDATE SET decision = excluded.decision,"
             " grade = excluded.grade, origine = excluded.origine, quantite = excluded.quantite, note = excluded.note,"
-            " maj_le = excluded.maj_le, maj_par = excluded.maj_par",
-            (mac["id"], cid, decision, grade, origine, quantite, _texte(d.get("note")), maintenant(), operateur))
+            " maj_le = excluded.maj_le, maj_par = excluded.maj_par, etat_technique = excluded.etat_technique,"
+            " grade_esthetique = excluded.grade_esthetique",
+            (mac["id"], cid, decision, grade, origine, quantite, _texte(d.get("note")), maintenant(), operateur,
+             technique, esthetique))
         existantes = conn.execute("SELECT * FROM pieces WHERE mac_id = ? AND categorie_id = ? AND statut != 'rebut'"
                                   " ORDER BY id", (mac["id"], cid)).fetchall()
         cible = quantite if decision in CREE_PIECE else 0
@@ -426,10 +538,11 @@ def appliquer_demontage(conn, operateur, mac, decisions: dict, preuve_origine: s
             attrs = attrs_mac | ({"contenu": produits.lire_attributs(p).get("contenu")} if c["role"] == "ensemble" else {})
             conn.execute(
                 "UPDATE pieces SET statut = ?, grade = ?, origine = ?, preuve_origine = ?, parent_id = ?, attributs = ?,"
-                " dommage = ?, dommage_note = ?, bac_id = CASE WHEN ? IN ('integree') THEN NULL ELSE bac_id END WHERE id = ?",
+                " dommage = ?, dommage_note = ?, bac_id = CASE WHEN ? IN ('integree') THEN NULL ELSE bac_id END,"
+                " etat_technique = ?, grade_esthetique = ? WHERE id = ?",
                 (nouveau_statut, grade, origine, preuve_piece, parent_id, json.dumps(attrs, ensure_ascii=False),
                  1 if d.get("dommage") else p["dommage"], _texte(d.get("dommage_note")) or p["dommage_note"],
-                 nouveau_statut, p["id"]))
+                 nouveau_statut, technique, esthetique, p["id"]))
             if (p["statut"], p["grade"], p["origine"], p["parent_id"]) != (nouveau_statut, grade, origine, parent_id):
                 journaliser(conn, operateur, p["code"], "Fiche mise à jour",
                             f"{DECISIONS[decision]} — {produits.GRADES[grade]} — {produits.ORIGINES[origine]}")
@@ -441,12 +554,12 @@ def appliquer_demontage(conn, operateur, mac, decisions: dict, preuve_origine: s
             attrs = attrs_mac | ({"contenu": []} if c["role"] == "ensemble" else {})
             pid = conn.execute(
                 "INSERT INTO pieces (code, mac_id, categorie_id, description, test_avant_demontage, dommage, dommage_note,"
-                " statut, grade, origine, preuve_origine, parent_id, attributs, cree_le, cree_par)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " statut, grade, origine, preuve_origine, parent_id, attributs, cree_le, cree_par, etat_technique,"
+                " grade_esthetique) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (code, mac["id"], cid, _texte(d.get("description")), _etat_test(conn, mac["id"], c),
                  1 if d.get("dommage") else 0, _texte(d.get("dommage_note")), statut, grade, origine,
                  preuve if origine == "apple" else None, parent_id, json.dumps(attrs, ensure_ascii=False),
-                 maintenant(), operateur)).lastrowid
+                 maintenant(), operateur, technique, esthetique)).lastrowid
             parent_txt = ""
             if parent_id:
                 parent_txt = " — dans " + conn.execute("SELECT code FROM pieces WHERE id = ?", (parent_id,)).fetchone()[0]
@@ -476,7 +589,7 @@ def appliquer_demontage(conn, operateur, mac, decisions: dict, preuve_origine: s
 
 def _etat_test(conn, mac_id, categorie) -> str:
     etat = etat_des_pieces(conn, mac_id).get(categorie["code"], {}).get("etat", "non_teste")
-    return etat if etat in ("ok", "defectueux", "non_teste") else "non_teste"
+    return etat if etat in ("ok", "defectueux", "non_teste", "test_impossible") else "non_teste"
 
 
 def _mettre_a_jour_contenus(conn, mac_id: int) -> None:
@@ -881,9 +994,11 @@ def modifier_piece(conn, operateur, piece, grade=None, origine=None, preuve=None
         raise ErreurMetier(f"{piece['code']} est vendue : sa fiche n'est plus modifiable.")
     dommage = piece["dommage"] if dommage is None else (1 if dommage else 0)
     conn.execute("UPDATE pieces SET grade = ?, origine = ?, preuve_origine = ?, dommage = ?, dommage_note = ?,"
-                 " description = COALESCE(?, description) WHERE id = ?",
+                 " description = COALESCE(?, description),"
+                 " etat_technique = CASE WHEN ? = 'HS' THEN 'defectueux' ELSE etat_technique END,"
+                 " grade_esthetique = CASE WHEN ? IN ('A', 'B', 'C') THEN ? ELSE grade_esthetique END WHERE id = ?",
                  (grade, origine, preuve_finale, dommage, _texte(dommage_note) if dommage else None, _texte(description),
-                  piece["id"]))
+                  grade, grade, grade, piece["id"]))
     changements = []
     if grade != piece["grade"]:
         changements.append(f"grade {piece['grade'] or '?'} → {grade}")

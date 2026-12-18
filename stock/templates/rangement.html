@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete with context %}
+{% block titre %}Rangement{% endblock %}
+{% block contenu %}
+{% call tete("Rangement", "1. Scannez la pièce ou le produit. 2. Scannez le bac où vous le posez. 3. Enregistrez.") %}
+  <a class="bouton discret" href="{{ url_for('stock.bacs') }}">{{ icone('bac') }}Bacs et pièces à ranger</a>
+{% endcall %}
+
+<form method="post" class="carte rangement" data-rangement autocomplete="off"
+      data-api="{{ url_for('stock.api_rangement_verifier') }}" data-api-photo="{{ url_for('stock.api_scan_photo') }}">
+  <div class="carte-corps formulaire">
+    <div class="etape-rangement">
+      <label class="champ"><span>1. Pièce ou produit à ranger</span>
+        <span class="champ-scan-ligne">
+          <input type="text" name="article" value="{{ article }}" placeholder="Scannez l'étiquette (P-… ou PR-…)" autofocus data-scan="article">
+          <button type="button" class="secondaire" data-photo="article" title="Scanner avec l'appareil photo du téléphone">{{ icone('photo') }}</button>
+        </span></label>
+      <div class="statut-scan" data-statut="article" aria-live="polite"></div>
+    </div>
+    <div class="etape-rangement">
+      <label class="champ"><span>2. Bac de destination</span>
+        <span class="champ-scan-ligne">
+          <input type="text" name="bac" value="{{ bac }}" placeholder="Scannez l'étiquette du bac (BAC-…)" data-scan="bac">
+          <button type="button" class="secondaire" data-photo="bac" title="Scanner avec l'appareil photo du téléphone">{{ icone('photo') }}</button>
+        </span></label>
+      <div class="statut-scan" data-statut="bac" aria-live="polite"></div>
+    </div>
+    <input type="file" accept="image/*" capture="environment" hidden data-prise>
+  </div>
+  <div class="carte-pied barre-actions">
+    <a class="bouton discret" href="{{ url_for('stock.rangement') }}">Recommencer</a>
+    <button type="submit" class="primaire" data-enregistrer disabled title="Les deux scans doivent être valides">{{ icone('valider') }}Enregistrer l'emplacement</button>
+  </div>
+</form>
+
+{% if derniers %}
+<section class="carte" style="margin-top:14px">
+  <div class="carte-tete"><h2>{{ icone('historique') }}Derniers rangements</h2></div>
+  <div class="tableau-conteneur"><table class="tableau compact">
+    <tbody>
+    {% for h in derniers %}
+      <tr><td class="code"><a href="{{ url_for('stock.piece', code=h.objet) }}">{{ h.objet }}</a></td><td class="sous">{{ h.details }}</td>
+        <td class="doux petit">{{ h.horodatage[:16]|replace('T', ' ') }}{% if h.operateur %} · {{ h.operateur }}{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endif %}
+{% endblock %}
