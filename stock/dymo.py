@@ -132,6 +132,18 @@ def _infos(nom: str):
     return info["pPortName"], info["pDevMode"]
 
 
+def _pilote(nom: str) -> str:
+    try:
+        win32print = _win32()
+        h = win32print.OpenPrinter(nom)
+        try:
+            return win32print.GetPrinter(h, 2).get("pDriverName") or ""
+        finally:
+            win32print.ClosePrinter(h)
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def rouleaux(nom: str) -> list[str]:
     """Sources de papier annoncées par le pilote (Twin Turbo : rouleau gauche, droit…)."""
     if not disponible():
@@ -181,6 +193,24 @@ def deux_rouleaux(nom: str, noms_bacs: list[str]) -> bool:
     return all(any(m in t for t in textes for m in mots) for mots in _MOTS_ROULEAU.values())
 
 
+def source_papier(nom: str, noms_bacs: list[str], codes_bacs: list[int], rouleau: str | None,
+                  strict: bool) -> int | None:
+    """Source de papier à imposer au pilote (None = garder celle du pilote).
+
+    450 Twin Turbo : le rouleau demandé, reconnu à son nom (strict : sinon rien n'est imprimé).
+    Un seul rouleau (LabelWriter 550, 450, 450 Turbo) : rien à choisir, aucune erreur de rouleau.
+    """
+    if not rouleau or not deux_rouleaux(nom, noms_bacs):
+        return None
+    bac = _choisir_bac(noms_bacs, codes_bacs, rouleau)
+    if strict and bac is None:
+        raise ErreurDymo(f"Rouleau {rouleau} introuvable dans le pilote de {nom} (sources : "
+                         f"{', '.join(noms_bacs) or 'aucune'}). Rien n'a été imprimé.")
+    if bac is None and len(codes_bacs) >= 2:
+        bac = codes_bacs[0] if rouleau == "gauche" else codes_bacs[1]
+    return bac
+
+
 def choisir_format(noms: list[str], voulu: str | None, indice: str | None = None) -> str | None:
     """Format de papier du pilote : celui choisi dans Paramètres, sinon (indice « 11353 ») le format DYMO
     dont le nom contient ce numéro. None = garder le format réglé dans le pilote."""
@@ -214,20 +244,14 @@ def imprimer(nom: str, pages: list, rouleau: str | None = None, format_papier: s
 
     port, devmode = _infos(nom)
     rouleau_utilise, format_utilise = None, None
+    modele = f"{nom} {_pilote(nom)}"  # le pilote de la Twin Turbo garde son nom même si l'imprimante est renommée
     if devmode is not None:
         try:
             noms_bacs = list(win32print.DeviceCapabilities(nom, port, _DC_BINNAMES, devmode))
             codes_bacs = list(win32print.DeviceCapabilities(nom, port, _DC_BINS, devmode))
         except Exception:
             noms_bacs, codes_bacs = [], []
-        if rouleau and not deux_rouleaux(nom, noms_bacs):
-            rouleau = None  # un seul rouleau (LabelWriter 550…) : rien à choisir, la source du pilote est la bonne
-        bac = _choisir_bac(noms_bacs, codes_bacs, rouleau)
-        if strict and rouleau and bac is None:
-            raise ErreurDymo(f"Rouleau {rouleau} introuvable dans le pilote de {nom} (sources : "
-                             f"{', '.join(noms_bacs) or 'aucune'}). Rien n'a été imprimé.")
-        if rouleau and bac is None and len(codes_bacs) >= 2:
-            bac = codes_bacs[0] if rouleau == "gauche" else codes_bacs[1]
+        bac = source_papier(modele, noms_bacs, codes_bacs, rouleau, strict)
         if bac is not None:
             devmode.DefaultSource = bac
             devmode.Fields |= _DM_DEFAULTSOURCE
@@ -245,7 +269,7 @@ def imprimer(nom: str, pages: list, rouleau: str | None = None, format_papier: s
                 format_utilise = choisi
             elif format_papier:
                 raise ErreurDymo(f"Format « {format_papier} » inconnu du pilote {nom} : choisissez-le à nouveau dans Paramètres.")
-    elif strict and rouleau and deux_rouleaux(nom, []):
+    elif strict and rouleau and deux_rouleaux(modele, []):
         raise ErreurDymo(f"Réglages du pilote de {nom} illisibles : rouleau {rouleau} impossible à garantir, rien n'a été imprimé.")
 
     hdc = win32gui.CreateDC("WINSPOOL", nom, devmode)

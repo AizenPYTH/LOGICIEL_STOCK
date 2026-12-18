@@ -591,59 +591,99 @@ def _couper_lignes(d, texte: str, police, largeur: int, maxi: int) -> list[str]:
     return [_couper_px(d, x, police, largeur) for x in lignes]
 
 
-def image_petite(e: Etiquette, largeur_px: int, hauteur_px: int, dpi: int = 300, avec_nom: bool = True):
-    """Petite étiquette (13 × 25 mm) : grand QR, identifiant en clair, nom de la pièce.
+# Petite étiquette : jamais de texte plus petit que 2 mm (environ 6 points) ; ce qui ne tient pas est
+# abrégé ou laissé de côté (le QR renvoie à la fiche complète dans Stock Mac).
+TEXTE_MINI_MM = 2.0
+MARGE_PETITE_MM = 0.7
+_ABREVIATIONS = {
+    "carte wi-fi / bluetooth": "Carte Wi-Fi BT", "carte i/o / ports": "Carte I/O", "nappes / câbles": "Nappes",
+    "connecteur de charge": "Conn. charge", "caméra facetime": "Caméra", "coque inférieure": "Coque inf.",
+    "antennes wi-fi": "Antennes", "mémoire ram": "RAM", "haut-parleurs": "Haut-parl.",
+}
+_MOTS_ABREGES = {
+    "complet": "compl.", "complète": "compl.", "inférieure": "inf.", "inférieur": "inf.", "supérieure": "sup.",
+    "supérieur": "sup.", "connecteur": "conn.", "bluetooth": "BT", "haut-parleurs": "HP", "haut-parleur": "HP",
+    "ventilateur": "ventilo", "dissipateur": "dissip.", "microphone": "micro", "charnières": "charn.",
+    "antennes": "antenne",
+}
 
-    Debout (plus haute que large) : QR en haut sur toute la largeur, identifiant dessous, puis le nom.
-    Couchée : QR à gauche, identifiant et nom à droite. Rien ne dépasse de la zone.
+
+def abreger(texte: str) -> str:
+    """Nom de pièce abrégé (« Connecteur de charge » → « Conn. charge ») pour les petites étiquettes."""
+    t = " ".join((texte or "").split())
+    if t.lower() in _ABREVIATIONS:
+        return _ABREVIATIONS[t.lower()]
+
+    def court(mot):
+        a = _MOTS_ABREGES.get(mot.lower(), mot)
+        return a[:1].upper() + a[1:] if mot[:1].isupper() else a
+    mots = [m for m in t.split() if m.lower() not in ("de", "du", "des", "la", "le", "/")]
+    return " ".join(court(m) for m in mots) or t
+
+
+def _nom_court(d, texte: str, tailles: list[int], largeur: int, maxi: int):
+    """Le nom en au plus « maxi » lignes et sa police : entier s'il tient (taille normale, puis un peu plus
+    petite mais jamais sous 2 mm), sinon abrégé, sinon coupé avec « … »."""
+    for essai in (texte, abreger(texte)):
+        for taille in tailles:
+            police = _police("DejaVuSans-Bold.ttf", taille)
+            lignes = _couper_lignes(d, essai, police, largeur, maxi)
+            if " ".join(lignes) == " ".join(essai.split()) and not any(x.endswith("…") for x in lignes):
+                return lignes, police
+    police = _police("DejaVuSans-Bold.ttf", tailles[-1])
+    return _couper_lignes(d, abreger(texte), police, largeur, maxi), police
+
+
+def image_petite(e: Etiquette, largeur_px: int, hauteur_px: int, dpi: int = 300, avec_nom: bool = True):
+    """Petite étiquette (DYMO 11353 : 13 × 25 mm, LabelWriter 450 Twin Turbo ou 550).
+
+    Debout : QR en haut sur toute la largeur, identifiant en gros dessous, puis le nom (abrégé si besoin),
+    puis « A1466 Gr.A » et le Mac d'origine s'il reste la place. Couchée : QR à gauche, textes à droite.
+    Aucun texte sous 2 mm, rien dans la marge de 0,7 mm ni hors de l'étiquette.
     """
     from PIL import Image, ImageDraw
 
     img = Image.new("1", (largeur_px, hauteur_px), 1)
     d = ImageDraw.Draw(img)
     mm = dpi / 25.4
-    m = max(3, round(0.7 * mm))                 # marge intérieure (zone de silence du QR comprise)
+    m = max(3, round(MARGE_PETITE_MM * mm))     # marge intérieure (zone de silence du QR comprise)
+    mini = round(TEXTE_MINI_MM * mm)
     gros = "JetBrainsMono-ExtraBold.ttf"
     lignes = _lignes_courtes(e, avec_nom)
-    if hauteur_px >= largeur_px:
-        cote = min(largeur_px - 2 * m, int(hauteur_px * 0.58))
+    debout = hauteur_px >= largeur_px
+    if debout:
+        cote = min(largeur_px - 2 * m, int(hauteur_px * 0.5))
         reel = _dessiner_qr(d, e.code, (largeur_px - cote) // 2, m, cote)
-        y = m + (cote + reel) // 2 + max(2, round(0.4 * mm))
-        larg = largeur_px - 2 * m
-        h_id = round(2.6 * mm)
-        police = _ajuster(d, e.code, gros, h_id, larg, mini=6)
-        d.text((largeur_px // 2, y), e.code, font=police, fill=0, anchor="ma")
+        x, y, larg, ancre = largeur_px // 2, m + (cote + reel) // 2 + max(2, round(0.4 * mm)), largeur_px - 2 * m, "ma"
+        taille_id = round(3.0 * mm)
+    else:
+        cote = hauteur_px - 2 * m
+        reel = _dessiner_qr(d, e.code, m, m, cote)
+        x = m + reel + max(2, round(0.8 * mm))
+        y, larg, ancre = m, largeur_px - x - m, "la"
+        taille_id = round(2.8 * mm)
+        if larg < round(4 * mm):
+            return img
+    bas = hauteur_px - m
+
+    def ecrire(texte, police):
+        nonlocal y
+        d.text((x, y), texte, font=police, fill=0, anchor=ancre)
         y += round(police.size * 1.15)
-        bas = hauteur_px - m
-        for i, texte in enumerate(lignes):
-            taille = round((1.9 if i == 0 else 1.6) * mm)
-            if y + taille > bas:
-                break
-            police = _police("DejaVuSans-Bold.ttf" if i == 0 else "DejaVuSans.ttf", taille)
-            place = max(1, (bas - y) // round(taille * 1.15))
-            for morceau in _couper_lignes(d, texte, police, larg, min(2 if i == 0 else 1, place)):
-                if y + taille > bas:
-                    break
-                d.text((largeur_px // 2, y), morceau, font=police, fill=0, anchor="ma")
-                y += round(taille * 1.15)
-        return img
-    cote = hauteur_px - 2 * m
-    reel = _dessiner_qr(d, e.code, m, m, cote)
-    x = m + reel + max(2, round(0.8 * mm))
-    larg = largeur_px - x - m
-    if larg < round(3 * mm):
-        return img
-    y = m
-    police = _ajuster(d, e.code, gros, round(2.4 * mm), larg, mini=6)
-    d.text((x, y), e.code, font=police, fill=0)
-    y += round(police.size * 1.2)
+
+    ecrire(e.code, _ajuster(d, e.code, gros, taille_id, larg, mini=mini))
     for i, texte in enumerate(lignes):
-        taille = round((1.7 if i == 0 else 1.5) * mm)
-        if y + taille > hauteur_px - m:
+        taille = round((2.2 if i == 0 else 2.0) * mm)
+        place = (bas - y) // round(taille * 1.15) if y + taille <= bas else 0
+        if not place:
             break
-        police = _police("DejaVuSans-Bold.ttf" if i == 0 else "DejaVuSans.ttf", taille)
-        d.text((x, y), _couper_px(d, texte, police, larg), font=police, fill=0)
-        y += round(taille * 1.15)
+        if i == 0:
+            morceaux, police = _nom_court(d, texte, [taille, mini], larg, min(2, place))
+        else:  # le reste : entier ou rien
+            police = _police("DejaVuSans.ttf", taille)
+            morceaux = [texte] if d.textlength(texte, font=police) <= larg else []
+        for morceau in morceaux:
+            ecrire(morceau, police)
     return img
 
 

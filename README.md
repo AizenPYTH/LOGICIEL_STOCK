@@ -515,8 +515,14 @@ en USB (pilote ZDesigner), ou la fenêtre d'impression du navigateur (secours).
 
 **LabelWriter 550** (ou 450 / 450 Turbo, un seul rouleau) : installez DYMO Connect for
 Desktop, branchez-la en USB, c'est tout. Elle est trouvée automatiquement et imprime
-directement, sans rouleau à choisir. La 550 n'accepte que des étiquettes DYMO
-d'origine (11353 ou autre format réglé dans Paramètres → Imprimante).
+directement, sans rouleau à choisir. Mêmes étiquettes 11353 / S0722530 (13 × 25 mm,
+deux côte à côte = 26 × 25 mm), même rendu que sur la Twin Turbo : grand QR (≥ 10 mm),
+identifiant en gras dessous, nom de la pièce (abrégé s'il ne tient pas : « Conn.
+charge »), puis la référence et le grade s'il reste la place. Aucun texte sous 2 mm ;
+le reste se retrouve en scannant le QR. Les deux étiquettes d'une rangée portent
+toujours deux identifiants différents. Si l'étiquette sort décalée ou à la mauvaise
+taille : Paramètres → Imprimante → format « 11353 » et décalage. Essai sur une vraie 550
+encore à faire.
 
 **PC sans DYMO** (n'importe quelle imprimante, même une grande imprimante de bureau) :
 rien à régler. Quand aucune DYMO n'est installée dans Windows, « Imprimer » ouvre la
