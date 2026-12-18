@@ -428,9 +428,24 @@ def etiquette_image(code):
     e = etiquettes.etiquette_pour(conn(), code)
     if e is None:
         abort(404)
+    from . import dymo
+    if (params.get("imprimante_mode") or "dymo") == "dymo" and dymo.disponible() and \
+            dymo.etiqueteuse_simple(dymo.trouver(params.get("dymo_imprimante"))):
+        return Response(etiquettes.png_bande(e, params.get("makeid_bande")), mimetype="image/png",
+                        headers={"Cache-Control": "no-store"})
     mode = request.args.get("mode") if request.args.get("mode") in impression.CODES else r["code"]
     contenu = etiquettes.png(e, r["largeur_mm"], r["hauteur_mm"], mode, r["nom"])
     return Response(contenu, mimetype="image/png", headers={"Cache-Control": "no-store"})
+
+
+@bp.route("/etiquettes/bande/<code>.png")
+def etiquette_bande_image(code):
+    """Aperçu d'une étiquette sur bande MakeID D50 (26 ou 50 mm), à la taille réelle à 300 dpi."""
+    format_bande = request.args.get("format") or services.parametres(conn()).get("makeid_bande")
+    e = etiquettes.etiquette_pour(conn(), code)
+    if e is None:
+        abort(404)
+    return Response(etiquettes.png_bande(e, format_bande), mimetype="image/png", headers={"Cache-Control": "no-store"})
 
 
 @bp.route("/etiquettes/rangee.png")
@@ -506,7 +521,7 @@ CLES_IMPRESSION = [
     "dymo_gauche_format", "dymo_gauche_largeur_mm", "dymo_gauche_hauteur_mm", "dymo_gauche_code",
     "dymo_droit_format", "dymo_droit_largeur_mm", "dymo_droit_hauteur_mm", "dymo_droit_code",
     "dymo_rouleaux", "dymo_gauche_par_rangee", "dymo_gauche_espace_mm", "dymo_gauche_decalage_x_mm",
-    "dymo_gauche_decalage_y_mm", "dymo_gauche_disposition",
+    "dymo_gauche_decalage_y_mm", "dymo_gauche_disposition", "makeid_bande",
 ]
 REGLAGES_11353 = {"dymo_rouleaux": "gauche", "dymo_gauche_par_rangee": "2", "dymo_gauche_largeur_mm": "13",
                   "dymo_gauche_hauteur_mm": "25", "dymo_gauche_espace_mm": "0", "dymo_gauche_disposition": "auto"}
@@ -554,6 +569,7 @@ def parametres():
     from . import dymo
     p = services.parametres(c)
     nom_dymo = dymo.trouver(p.get("dymo_imprimante")) if dymo.disponible() else None
+    makeid = dymo.etiqueteuse_simple(nom_dymo)
     return render_template(
         "parametres.html", p=p, imprimantes=impression.imprimantes_windows(),
         prefixe_sku=ebay_poste.prefixe(c), prefixe_modifiable=ebay_poste.peut_changer(c),
@@ -561,6 +577,8 @@ def parametres():
         nom_dymo=nom_dymo, formats=dymo.formats(nom_dymo) if nom_dymo else [],
         sources=dymo.rouleaux(nom_dymo) if nom_dymo else [],
         etat_imp=impression.verifier_imprimante(p), windows=dymo.disponible(),
+        makeid=makeid, bandes=etiquettes.BANDES,
+        longueur_makeid=etiquettes.longueur_bande_mm(etiquettes.etiquette_test(), p.get("makeid_bande")) if makeid else None,
     )
 
 

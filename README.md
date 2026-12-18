@@ -524,6 +524,21 @@ toujours deux identifiants différents. Si l'étiquette sort décalée ou à la 
 taille : Paramètres → Imprimante → format « 11353 » et décalage. Essai sur une vraie 550
 encore à faire.
 
+**MakeID Label Printer D50** (bande continue, cartouches ZD26-8 de 26 mm ou ZD50-8 de
+50 mm) : installez le pilote Windows MakeID (makeid.com, rubrique support), branchez-la
+en USB. Elle est trouvée automatiquement (une DYMO branchée reste prioritaire). Dans
+Paramètres → Imprimante, choisissez la **cartouche** (26 ou 50 mm) : l'aperçu s'affiche
+à côté. Une étiquette par pièce, envoyée seule à Windows, avec une longueur calculée
+d'après le contenu (environ 5 cm en 26 mm, 7 à 9 cm en 50 mm) :
+- 26 mm : QR + identifiant + nom abrégé ;
+- 50 mm : QR + identifiant + nom + modèle du Mac + grade (s'il y a la place).
+Aucun format DYMO (11353, 50 × 20 mm) n'est imposé. La D50 coupe à la fin de chaque
+impression ; si les étiquettes sortent collées, activez la coupe automatique dans les
+Options d'impression du pilote MakeID. Si le pilote refuse la longueur sur mesure,
+l'étiquette est posée au début de sa page. Pas encore essayé sur une vraie D50 ; si
+seul MakeID Connect est installé (pas d'imprimante dans Windows), l'aperçu PNG de
+Paramètres peut y être ouvert et imprimé.
+
 **PC sans DYMO** (n'importe quelle imprimante, même une grande imprimante de bureau) :
 rien à régler. Quand aucune DYMO n'est installée dans Windows, « Imprimer » ouvre la
 fenêtre d'impression de Windows avec les étiquettes sur une **feuille A4** à découper ;

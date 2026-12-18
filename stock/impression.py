@@ -158,6 +158,16 @@ def rangee(reglages: dict):
                   decalage_y_mm=reglages["decalage_y_mm"], disposition=reglages["disposition"])
 
 
+def params_pour(params: dict, nom: str | None) -> dict:
+    """Réglages appliqués à l'imprimante utilisée : une MakeID (D50…) imprime une étiquette par page, au
+    format de la cassette réglé dans son pilote (pas de rangée de deux, pas de rouleau, pas de format DYMO)."""
+    from . import dymo
+    if not nom or not dymo.etiqueteuse_simple(nom):
+        return params
+    return {**params, "dymo_rouleaux": "gauche", "dymo_gauche_par_rangee": "1", "dymo_droit_par_rangee": "1",
+            "dymo_gauche_format": "", "dymo_droit_format": "", "_makeid": "1"}
+
+
 def pages_en_rangees(etiqs: list, par_rangee: int) -> list[list]:
     """Remplit les rangées dans l'ordre de la file : [a, b], [c, d]… ; s'il en reste une seule,
     la place d'à côté reste vide (None) — jamais un identifiant inventé ou recopié."""
@@ -208,6 +218,9 @@ def imprimer_test(conn, rouleau: str, operateur=None) -> int:
     if rouleau not in ROULEAUX:
         raise ErreurImpression("Rouleau inconnu.")
     params = parametres(conn)
+    if (params.get("imprimante_mode") or "dymo") == "dymo" and ENVOYEUR is None:
+        from . import dymo
+        params = params_pour(params, dymo.trouver(params.get("dymo_imprimante")) if dymo.disponible() else None)
     if rouleau == "droit" and gauche_seul(params):
         raise ErreurImpression("Le rouleau droit n'est pas utilisé (réglage « rouleau gauche uniquement »).")
     if reglages_rouleau(params, rouleau)["par_rangee"] == 2:
@@ -343,8 +356,8 @@ def verifier_imprimante(params: dict) -> dict:
             nom = dymo.trouver(params.get("dymo_imprimante"))
             if not nom:
                 r = {"pret": False, "imprimante": None,
-                     "message": "Aucune DYMO trouvée : branchez-la en USB et installez le pilote DYMO (DYMO Connect"
-                                " ou DYMO Label Software 8.7)."}
+                     "message": "Aucune DYMO ni MakeID trouvée : branchez-la en USB et installez son pilote Windows"
+                                " (DYMO Connect, ou le pilote MakeID)."}
             else:
                 e = dymo.etat(nom)
                 r = {"pret": e["pret"], "imprimante": nom, "message": e["message"]}
@@ -379,6 +392,9 @@ def pages_dymo(params, rouleau, etiqs: list) -> list:
         # Le nom de la pièce est toujours imprimé : sur 7 étiquettes d'un même Mac, on sait laquelle va où.
         return [lambda L, H, dpi, page=page: etiquettes.image_rangee(page, r, L, H, dpi, True)
                 for page in pages_en_rangees(etiqs, 2)]
+    if params.get("_makeid"):  # MakeID D50 : bande continue 26 mm, une étiquette par page (et par travail)
+        fb = params.get("makeid_bande")
+        return [lambda L, H, dpi, e=e: etiquettes.image_bande_page(e, L, H, dpi, fb) for e in etiqs]
     return [lambda L, H, dpi, e=e: etiquettes.image(e, L, H, dpi, reglages["code"], reglages["nom"]) for e in etiqs]
 
 
@@ -388,6 +404,12 @@ def _envoyer_dymo(conn, params, nom, rouleau, lot):
     pages = pages_dymo(params, rouleau, [e for _, e in lot])
     titre = f"Stock Mac — {lot[0][1].code}" + (f" (+{len(lot) - 1})" if len(lot) > 1 else "")
     format_auto = FORMAT_11353 if reglages["par_rangee"] == 2 else None
+    if params.get("_makeid"):
+        # Une étiquette par travail : longueur de découpe sur mesure, et la D50 coupe à la fin de chaque travail.
+        from .etiquettes import bande, longueur_bande_mm
+        fb = params.get("makeid_bande")
+        taille = (bande(fb)["largeur"], max(longueur_bande_mm(e, fb) for _, e in lot))
+        return dymo.imprimer(nom, pages, rouleau=None, titre=titre, taille_mm=taille)
     return dymo.imprimer(nom, pages, rouleau=rouleau, format_papier=reglages["format"] or None, titre=titre,
                          strict=gauche_seul(params), format_auto=format_auto)
 
@@ -420,14 +442,17 @@ def traiter_file(conn) -> dict:
     if not e["pret"]:
         bilan["message"] = e["message"]
         return bilan
+    if mode == "dymo" and ENVOYEUR is None:
+        params = params_pour(params, e["imprimante"])
     par_rouleau: dict[str, list] = {}
     for ligne in attente:
         # Rouleau gauche uniquement : même une étiquette mise en file pour le droit (avant ce réglage) part à gauche
         r = "gauche" if gauche_seul(params) else (ligne["rouleau"] or rouleau_pour(params, ligne["code"]))
         par_rouleau.setdefault(r, []).append(ligne)
     for rouleau, lignes in par_rouleau.items():
-        for debut in range(0, len(lignes), LOT_MAX):
-            lot = _etiquettes(conn, lignes[debut:debut + LOT_MAX])
+        taille_lot = 1 if params.get("_makeid") else LOT_MAX
+        for debut in range(0, len(lignes), taille_lot):
+            lot = _etiquettes(conn, lignes[debut:debut + taille_lot])
             inconnues = [ligne for ligne, et in lot if et is None]
             for ligne in inconnues:
                 conn.execute("UPDATE impressions SET statut = 'erreur', erreur = ? WHERE id = ?",
@@ -491,7 +516,7 @@ def _suivre_travaux(conn, params) -> None:
             conn.execute(f"UPDATE impressions SET statut = 'imprimee' WHERE id IN ({','.join('?' * len(ids))})", ids)
         elif suivi["etat"] == "bloque":
             # Une page = une rangée : en 2 par 2, chaque page sortie compte pour deux étiquettes
-            par_page = reglages_rouleau(params, lignes[0]["rouleau"] or "gauche")["par_rangee"]
+            par_page = reglages_rouleau(params_pour(params, nom), lignes[0]["rouleau"] or "gauche")["par_rangee"]
             sorties = min(len(ids), (suivi.get("pages") or 0) * par_page)
             try:
                 dymo.supprimer_travail(nom, travail)

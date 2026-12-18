@@ -687,6 +687,127 @@ def image_petite(e: Etiquette, largeur_px: int, hauteur_px: int, dpi: int = 300,
     return img
 
 
+# --------------------------------------------------------------------------
+# Bande continue MakeID D50 : cartouches ZD26-8 (26 mm) et ZD50-8 (50 mm), non prédécoupées
+# --------------------------------------------------------------------------
+
+# Tailles en mm. Le QR est à gauche sur la hauteur utile ; les textes à droite ; la longueur suit le contenu.
+BANDES = {
+    "26": {"nom": "ZD26-8 — bande 26 mm", "largeur": 26.0, "marge": 2.5, "qr": 21.0, "texte_maxi": 30.0,
+           "id": (4.2, 3.2), "nom_piece": (3.2, 2.8), "lignes_nom": 1, "infos": False},
+    "50": {"nom": "ZD50-8 — bande 50 mm", "largeur": 50.0, "marge": 3.0, "qr": 34.0, "texte_maxi": 46.0,
+           "id": (6.5, 4.5), "nom_piece": (5.0, 4.0), "lignes_nom": 2, "infos": True},
+}
+BANDE_PAR_DEFAUT = "26"
+BANDE_DEBUT_MM = 2.0           # avant le QR, entre le QR et le texte, après le texte
+BANDE_LARGEUR_MM = BANDES["26"]["largeur"]
+
+
+def bande(code: str | None) -> dict:
+    return BANDES.get(str(code or ""), BANDES[BANDE_PAR_DEFAUT])
+
+
+def _infos_bande(e: Etiquette) -> list[str]:
+    """Bande de 50 mm : le modèle du Mac, puis le grade (seulement s'ils existent)."""
+    import re
+    if not e.lignes:
+        return []
+    texte = " ".join(e.lignes)
+    grade = re.search(r"\bGrade [ABC]\b|\bHS pour pièces\b", texte)
+    modele = e.lignes[0] if not (grade and e.lignes[0].startswith(grade.group(0))) else None
+    return [x for x in (modele, grade.group(0) if grade else None) if x]
+
+
+def _modele_court(d, texte: str, police, largeur: int) -> str:
+    """« MacBook Pro 13" A1708 (2016) » s'il tient, sinon « MBP 13" A1708 » : la référence A reste lisible."""
+    import re
+    essais = [texte, re.sub(r"\s*\(.*?\)", "", texte)]
+    essais.append(essais[-1].replace("MacBook Pro", "MBP").replace("MacBook Air", "MBA").replace("MacBook", "MB"))
+    for t in essais:
+        if d.textlength(t, font=police) <= largeur:
+            return t
+    return _couper_px(d, essais[-1], police, largeur)
+
+
+def _plan_bande(e: Etiquette, dpi: int, fmt: dict):
+    from PIL import Image, ImageDraw
+    mm = dpi / 25.4
+    d = ImageDraw.Draw(Image.new("1", (4, 4)))
+    haut = round(fmt["largeur"] * mm)
+    marge, ecart = round(fmt["marge"] * mm), round(BANDE_DEBUT_MM * mm)
+    cote = min(haut - 2 * marge, round(fmt["qr"] * mm))
+    maxi = round(fmt["texte_maxi"] * mm)
+    lignes = _lignes_courtes(e, True)
+    blocs = [(e.code, _ajuster(d, e.code, "JetBrainsMono-ExtraBold.ttf", round(fmt["id"][0] * mm), maxi,
+                               mini=round(fmt["id"][1] * mm)))]
+    if lignes and lignes[0]:
+        morceaux, police = _nom_court(d, lignes[0], [round(t * mm) for t in fmt["nom_piece"]], maxi, fmt["lignes_nom"])
+        blocs += [(m, police) for m in morceaux]
+    if fmt["infos"]:
+        police = _police("DejaVuSans.ttf", round(fmt["nom_piece"][1] * mm))
+        blocs += [(_modele_court(d, t, police, maxi), police) for t in _infos_bande(e)]
+    pas = [round(p.size * 1.2) for _, p in blocs]
+    while sum(pas) > cote and len(blocs) > 1:   # jamais de texte rogné : la dernière ligne saute
+        blocs.pop(), pas.pop()
+    largeur_txt = max(int(d.textlength(t, font=p)) + 1 for t, p in blocs)
+    longueur = ecart + cote + ecart + largeur_txt + ecart
+    return {"haut": haut, "marge": (haut - cote) // 2, "ecart": ecart, "cote": cote, "blocs": blocs, "pas": pas,
+            "longueur": longueur}
+
+
+def longueur_bande_mm(e: Etiquette, format_bande: str | None = None) -> float:
+    """Longueur de découpe juste suffisante pour le contenu (plus 1 mm, au demi-millimètre supérieur)."""
+    plan = _plan_bande(e, 300, bande(format_bande))
+    return math.ceil(plan["longueur"] / (300 / 25.4) * 2 + 2) / 2
+
+
+def image_bande(e: Etiquette, dpi: int = 300, longueur_px: int | None = None, format_bande: str | None = None):
+    """Étiquette couchée (longueur × largeur de bande) : QR à gauche, identifiant et textes à droite."""
+    from PIL import Image, ImageDraw
+    plan = _plan_bande(e, dpi, bande(format_bande))
+    img = Image.new("1", (max(plan["longueur"], longueur_px or 0), plan["haut"]), 1)
+    d = ImageDraw.Draw(img)
+    reel = _dessiner_qr(d, e.code, plan["ecart"], plan["marge"], plan["cote"])
+    x = plan["ecart"] + (plan["cote"] + reel) // 2 + plan["ecart"]
+    y = plan["marge"] + (plan["cote"] - sum(plan["pas"])) // 2
+    for (texte, police), pas in zip(plan["blocs"], plan["pas"]):
+        d.text((x, y), texte, font=police, fill=0)
+        y += pas
+    return img
+
+
+def image_bande_page(e: Etiquette, largeur_px: int, hauteur_px: int, dpi: int = 300, format_bande: str | None = None):
+    """L'étiquette posée dans la page du pilote (largeur de bande × longueur demandée) : tournée si la page
+    est debout, au début de la page. Si le pilote a gardé une page trop petite : mise en page de secours."""
+    from PIL import Image
+    debout = hauteur_px > largeur_px
+    long_page, trav_page = (hauteur_px, largeur_px) if debout else (largeur_px, hauteur_px)
+    essai = image_bande(e, dpi, format_bande=format_bande)
+    if essai.width > long_page or essai.height > trav_page + round(dpi / 25.4):
+        return image_seule(e, largeur_px, hauteur_px, dpi)
+    img = image_bande(e, dpi, long_page, format_bande).crop((0, 0, long_page, min(essai.height, trav_page)))
+    if debout:
+        img = img.rotate(90, expand=True)
+    page = Image.new("1", (largeur_px, hauteur_px), 1)
+    page.paste(img, ((largeur_px - img.width) // 2, 0) if debout else (0, (hauteur_px - img.height) // 2))
+    return page
+
+
+def png_bande(e: Etiquette, format_bande: str | None = None, dpi: int = 300) -> bytes:
+    """Aperçu à la taille réelle (aussi utilisable dans MakeID Connect : image PNG à 300 dpi)."""
+    sortie = io.BytesIO()
+    image_bande(e, dpi, format_bande=format_bande).save(sortie, format="PNG", dpi=(dpi, dpi))
+    return sortie.getvalue()
+
+
+def image_seule(e: Etiquette, largeur_px: int, hauteur_px: int, dpi: int = 300):
+    """Une étiquette qui remplit la page du pilote (MakeID D50…) : mise en page des petites étiquettes
+    jusqu'à 30 mm de petit côté, sinon la mise en page normale (QR + textes)."""
+    if min(largeur_px, hauteur_px) / (dpi / 25.4) <= 30:
+        return image_petite(e, largeur_px, hauteur_px, dpi, True)
+    return image(e, largeur_px, hauteur_px, dpi, "qr", True)
+
+
 def image_rangee(etiqs: list, r: Rangee, largeur_px: int, hauteur_px: int, dpi: int = 300,
                  avec_nom: bool = True, contours: bool = False):
     """Une page du pilote = une rangée : chaque étiquette dans sa zone, une zone vide reste blanche.

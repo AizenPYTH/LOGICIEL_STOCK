@@ -20,6 +20,7 @@ import time
 # Codes Windows (winspool.h, wingdi.h)
 _DC_PAPERS, _DC_BINS, _DC_BINNAMES, _DC_PAPERNAMES = 2, 6, 12, 16
 _DM_ORIENTATION, _DM_PAPERSIZE, _DM_DEFAULTSOURCE = 0x1, 0x2, 0x200
+_DM_PAPERLENGTH, _DM_PAPERWIDTH, _DMPAPER_USER = 0x4, 0x8, 256
 _HORZRES, _VERTRES, _LOGPIXELSX, _LOGPIXELSY = 8, 10, 88, 90
 
 _STATUTS_BLOQUANTS = {
@@ -46,6 +47,9 @@ _MOTS_ROULEAU = {
 _MOTS_AUTO = ("auto", "both", "deux", "les 2", "beide", "ambos", "entramb", "entrambi", "continu", "any", "select")
 
 
+journal_dymo = __import__("logging").getLogger("stock.dymo")
+
+
 class ErreurDymo(Exception):
     pass
 
@@ -62,9 +66,21 @@ def _win32():
         raise ErreurDymo("Module d'impression Windows absent.") from exc
 
 
+def est_makeid(nom: str, pilote: str = "") -> bool:
+    """Étiqueteuse MakeID (D50…) : une étiquette par page, au format de la cassette réglé dans son pilote."""
+    texte = f"{nom} {pilote}".lower().replace(" ", "").replace("-", "")
+    return "makeid" in texte
+
+
 def est_dymo(nom: str, pilote: str = "") -> bool:
+    """Étiqueteuse prise en charge par l'impression directe : DYMO LabelWriter, ou MakeID."""
     texte = f"{nom} {pilote}".lower()
-    return "dymo" in texte or "labelwriter" in texte
+    return "dymo" in texte or "labelwriter" in texte or est_makeid(nom, pilote)
+
+
+def etiqueteuse_simple(nom: str | None) -> bool:
+    """MakeID (nom de l'imprimante ou de son pilote, même renommée dans Windows)."""
+    return bool(nom) and (est_makeid(nom) or est_makeid(_pilote(nom)))
 
 
 def imprimantes() -> list[dict]:
@@ -87,7 +103,8 @@ def trouver(nom_choisi: str | None) -> str | None:
     if nom_choisi and any(p["nom"] == nom_choisi for p in liste):
         return nom_choisi
     dymos = [p for p in liste if p["dymo"]]
-    dymos.sort(key=lambda p: ("twin" not in f"{p['nom']} {p['pilote']}".lower(), p["nom"]))
+    dymos.sort(key=lambda p: ("twin" not in f"{p['nom']} {p['pilote']}".lower(), est_makeid(p["nom"], p["pilote"]),
+                              p["nom"]))
     return dymos[0]["nom"] if dymos else None
 
 
@@ -223,7 +240,7 @@ def choisir_format(noms: list[str], voulu: str | None, indice: str | None = None
 
 def imprimer(nom: str, pages: list, rouleau: str | None = None, format_papier: str | None = None,
              titre: str = "Etiquettes Stock Mac", fichier_sortie: str | None = None, strict: bool = False,
-             format_auto: str | None = None) -> dict:
+             format_auto: str | None = None, taille_mm: tuple[float, float] | None = None) -> dict:
     """Envoie des étiquettes (une page = une étiquette, ou une rangée de deux) dans un seul travail Windows.
 
     pages : fonctions dessiner(largeur_px, hauteur_px, dpi) -> image PIL, appelées une fois la taille
@@ -231,6 +248,8 @@ def imprimer(nom: str, pages: list, rouleau: str | None = None, format_papier: s
     strict : le rouleau demandé doit être trouvé par son nom dans le pilote, sinon rien n'est imprimé
     (pas de choix au hasard, jamais l'autre rouleau ni la source automatique).
     format_auto : numéro de format DYMO (ex. « 11353 ») choisi si aucun format n'est réglé.
+    taille_mm : (largeur, longueur) d'une page sur mesure (bande continue MakeID : 26 mm × longueur du contenu) ;
+    si le pilote refuse la taille sur mesure, sa propre taille de page est gardée et le dessin s'y adapte.
     """
     if not disponible():
         raise ErreurDymo("L'impression DYMO fonctionne sous Windows.")
@@ -269,6 +288,15 @@ def imprimer(nom: str, pages: list, rouleau: str | None = None, format_papier: s
                 format_utilise = choisi
             elif format_papier:
                 raise ErreurDymo(f"Format « {format_papier} » inconnu du pilote {nom} : choisissez-le à nouveau dans Paramètres.")
+        if taille_mm:
+            try:
+                devmode.PaperSize = _DMPAPER_USER
+                devmode.PaperWidth = round(taille_mm[0] * 10)     # dixièmes de millimètre
+                devmode.PaperLength = round(taille_mm[1] * 10)
+                devmode.Fields |= _DM_PAPERSIZE | _DM_PAPERWIDTH | _DM_PAPERLENGTH
+                format_utilise = f"{taille_mm[0]:g} × {taille_mm[1]:g} mm"
+            except Exception:  # noqa: BLE001 — pilote sans taille sur mesure : on garde sa page
+                journal_dymo.info("Taille sur mesure refusée par le pilote %s", nom)
     elif strict and rouleau and deux_rouleaux(modele, []):
         raise ErreurDymo(f"Réglages du pilote de {nom} illisibles : rouleau {rouleau} impossible à garantir, rien n'a été imprimé.")
 
@@ -421,6 +449,17 @@ def controle_direct() -> dict:
         resultat["octets"] = taille
         resultat["ok"] = (bool(r.get("travail")) and suivi.get("etat") == "imprime" and taille > 1000
                           and Path(sortie).read_bytes()[:5] == b"%PDF-")
+        # MakeID D50 : même chemin avec une page sur mesure (bande 26 mm × longueur du contenu), sans rouleau
+        sortie_bande = str(Path(sortie).with_name("bande.pdf"))
+        longueur = etiquettes.longueur_bande_mm(e, "26")
+        rb = imprimer(cible, [lambda L, H, dpi: etiquettes.image_bande_page(e, L, H, dpi, "26")], rouleau=None,
+                      titre="Contrôle bande MakeID", fichier_sortie=sortie_bande, taille_mm=(26.0, longueur))
+        for _ in range(60):
+            if Path(sortie_bande).exists() and Path(sortie_bande).stat().st_size > 1000:
+                break
+            time.sleep(1)
+        resultat["bande_makeid"] = {**rb, "octets": Path(sortie_bande).stat().st_size if Path(sortie_bande).exists() else 0}
+        resultat["ok"] = resultat["ok"] and resultat["bande_makeid"]["octets"] > 1000
     except Exception as exc:  # noqa: BLE001
         resultat["erreur"] = repr(exc)
     return resultat
