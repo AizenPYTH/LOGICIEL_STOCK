@@ -34,7 +34,7 @@
           {% if not etat_imp.pret and p.imprimante_mode == 'dymo' %}<br><small>Les étiquettes restent dans la file et partent dès que l'imprimante est de nouveau disponible.</small>{% endif %}</div></div>
 
         {% set modes = [
-          ('dymo', "DYMO LabelWriter (USB) — recommandé", "Impression directe par le pilote Windows DYMO : aucune fenêtre, l'étiquette sort à la validation. Gère les deux rouleaux de la 450 Twin Turbo."),
+          ('dymo', "DYMO LabelWriter (USB) — recommandé", "Impression directe par le pilote Windows DYMO : aucune fenêtre, l'étiquette sort à la validation. Gère les deux rouleaux de la 450 Twin Turbo et la LabelWriter 550 (un seul rouleau)."),
           ('zebra_reseau', "Zebra en réseau — direct", "Envoi ZPL à l'adresse IP de l'imprimante (port 9100)."),
           ('zebra_windows', "Zebra en USB — direct", "Envoi ZPL brut à l'imprimante Windows choisie."),
           ('navigateur', "Fenêtre d'impression (secours)", "Pour une autre imprimante : les étiquettes s'ouvrent dans la fenêtre d'impression de Windows."),

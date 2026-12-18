@@ -513,6 +513,11 @@ Chaque étiquette passe par une file : *en attente → envoyée → imprimée*.
 Autres imprimantes possibles (même page) : Zebra en réseau (ZPL, port 9100), Zebra
 en USB (pilote ZDesigner), ou la fenêtre d'impression du navigateur (secours).
 
+**LabelWriter 550** (ou 450 / 450 Turbo, un seul rouleau) : installez DYMO Connect for
+Desktop, branchez-la en USB, c'est tout. Elle est trouvée automatiquement et imprime
+directement, sans rouleau à choisir. La 550 n'accepte que des étiquettes DYMO
+d'origine (11353 ou autre format réglé dans Paramètres → Imprimante).
+
 **PC sans DYMO** (n'importe quelle imprimante, même une grande imprimante de bureau) :
 rien à régler. Quand aucune DYMO n'est installée dans Windows, « Imprimer » ouvre la
 fenêtre d'impression de Windows avec les étiquettes sur une **feuille A4** à découper ;

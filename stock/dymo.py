@@ -1,4 +1,4 @@
-"""DYMO LabelWriter 450 Twin Turbo (et autres LabelWriter) : impression silencieuse sous Windows.
+"""DYMO LabelWriter 450 Twin Turbo, 550 (et autres LabelWriter) : impression silencieuse sous Windows.
 
 Méthode : le pilote Windows officiel de la DYMO, appelé directement (GDI), comme le fait
 DYMO Label Software lui-même. Aucune boîte de dialogue, aucun SDK supplémentaire :
@@ -172,6 +172,15 @@ def _choisir_bac(noms: list[str], codes: list[int], rouleau: str | None) -> int 
     return None
 
 
+def deux_rouleaux(nom: str, noms_bacs: list[str]) -> bool:
+    """450 Twin Turbo : deux rouleaux (le nom, ou une source « gauche » et une « droite » dans le pilote).
+    Les LabelWriter à un seul rouleau (550, 450, 450 Turbo…) n'ont pas de rouleau à choisir."""
+    if "twin" in (nom or "").lower():
+        return True
+    textes = [(n or "").lower() for n in noms_bacs]
+    return all(any(m in t for t in textes for m in mots) for mots in _MOTS_ROULEAU.values())
+
+
 def choisir_format(noms: list[str], voulu: str | None, indice: str | None = None) -> str | None:
     """Format de papier du pilote : celui choisi dans Paramètres, sinon (indice « 11353 ») le format DYMO
     dont le nom contient ce numéro. None = garder le format réglé dans le pilote."""
@@ -211,6 +220,8 @@ def imprimer(nom: str, pages: list, rouleau: str | None = None, format_papier: s
             codes_bacs = list(win32print.DeviceCapabilities(nom, port, _DC_BINS, devmode))
         except Exception:
             noms_bacs, codes_bacs = [], []
+        if rouleau and not deux_rouleaux(nom, noms_bacs):
+            rouleau = None  # un seul rouleau (LabelWriter 550…) : rien à choisir, la source du pilote est la bonne
         bac = _choisir_bac(noms_bacs, codes_bacs, rouleau)
         if strict and rouleau and bac is None:
             raise ErreurDymo(f"Rouleau {rouleau} introuvable dans le pilote de {nom} (sources : "
@@ -234,7 +245,7 @@ def imprimer(nom: str, pages: list, rouleau: str | None = None, format_papier: s
                 format_utilise = choisi
             elif format_papier:
                 raise ErreurDymo(f"Format « {format_papier} » inconnu du pilote {nom} : choisissez-le à nouveau dans Paramètres.")
-    elif strict and rouleau:
+    elif strict and rouleau and deux_rouleaux(nom, []):
         raise ErreurDymo(f"Réglages du pilote de {nom} illisibles : rouleau {rouleau} impossible à garantir, rien n'a été imprimé.")
 
     hdc = win32gui.CreateDC("WINSPOOL", nom, devmode)

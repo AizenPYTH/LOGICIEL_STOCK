@@ -53,3 +53,12 @@ def test_scan_etiquette_de_test(client):
         r = client.post("/api/scan", json={"code": code})
         d = r.get_json()
         assert r.status_code == 200 and d["ok"] and "bien lue" in d["message"]
+
+
+def test_labelwriter_550_un_seul_rouleau():
+    # 550 : une seule source dans le pilote, pas de rouleau gauche à exiger (sinon rien ne s'imprimerait).
+    assert not dymo.deux_rouleaux("DYMO LabelWriter 550", ["Automatically Select"])
+    assert not dymo.deux_rouleaux("DYMO LabelWriter 550 Turbo", [])
+    assert dymo.deux_rouleaux("DYMO LabelWriter 450 Twin Turbo", [])
+    assert dymo.deux_rouleaux("Etiquettes", ["Left Roll", "Right Roll", "Both Rolls"])
+    assert dymo.est_dymo("DYMO LabelWriter 550")
