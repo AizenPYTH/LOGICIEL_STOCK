@@ -15,6 +15,32 @@ from test_ebay import JPEG, configurer, ebay  # noqa: F401 - fixture eBay partag
 from test_produits_ebay import ecrans_identiques, preparer_publication
 
 
+def faux_trading(ebay, refus_etat_une_fois=False):
+    """Faux /ws/api.dll : AddFixedPriceItem → ItemID 1100…, EndFixedPriceItem, ReviseInventoryStatus."""
+    import re as _re
+    appels = []
+    compteur = [0]
+
+    def repondre(corps, params):
+        texte = corps.decode("utf-8") if isinstance(corps, bytes) else corps
+        nom = _re.search(r"<(\w+)Request", texte).group(1)
+        appels.append((nom, texte))
+        ns = 'xmlns="urn:ebay:apis:eBLBaseComponents"'
+        if nom == "AddFixedPriceItem" and refus_etat_une_fois and compteur[0] == 0 and "<ConditionID>3000" not in texte:
+            compteur[0] += 1
+            return 200, (f'<AddFixedPriceItemResponse {ns}><Ack>Failure</Ack><Errors><ShortMessage>État</ShortMessage>'
+                         "<LongMessage>Le code d'état spécifié n'est pas valide.</LongMessage><ErrorCode>21917121</ErrorCode>"
+                         "<SeverityCode>Error</SeverityCode><ErrorParameters><Value>CONDITION_ID</Value></ErrorParameters>"
+                         "</Errors></AddFixedPriceItemResponse>").encode()
+        if nom == "AddFixedPriceItem":
+            compteur[0] += 1
+            return 200, f"<AddFixedPriceItemResponse {ns}><Ack>Success</Ack><ItemID>11000000000{compteur[0]}</ItemID></AddFixedPriceItemResponse>".encode()
+        return 200, f"<{nom}Response {ns}><Ack>Success</Ack></{nom}Response>".encode()
+    ebay.repondre("POST", r"/ws/api.dll", corps=repondre)
+    ebay.repondre("GET", r"/sell/inventory/v1/location/.*", corps={"location": {"address": {"postalCode": "75011", "city": "Paris", "country": "FR"}}})
+    return appels
+
+
 def test_sku_personnalise(conn):
     configurer(conn)
     pr, _ = ecrans_identiques(conn, 2)
@@ -42,6 +68,7 @@ def test_sku_personnalise(conn):
 
 
 def test_meme_bac_pour_deux_annonces_publiees(conn, ebay, tmp_path):
+    """SKU = nom du bac : EXACTEMENT « X-01 » sur plusieurs annonces en ligne (API Trading, comme le Seller Hub)."""
     pr, _ = preparer_publication(conn, ebay, tmp_path)
     autre, _ = ecrans_identiques(conn, 1, grade="B")
     for p in (pr, autre):
@@ -49,29 +76,48 @@ def test_meme_bac_pour_deux_annonces_publiees(conn, ebay, tmp_path):
     (tmp_path / "autre.jpg").write_bytes(JPEG)
     photos.ajouter(conn, "autre.jpg", produit_id=autre["id"])
     conn.commit()
-    ebay.repondre("PUT", r"/sell/inventory/v1/inventory_item/X-01", 204)
+    appels = faux_trading(ebay)
+    r1 = produits_ebay.publier(conn, "Ali", produits.produit_par_code(conn, pr["code"]), tmp_path)
+    r2 = produits_ebay.publier(conn, "Ali", produits.produit_par_code(conn, autre["code"]), tmp_path)
+    conn.commit()
+    ajouts = [t for n, t in appels if n == "AddFixedPriceItem"]
+    assert len(ajouts) == 2 and all("<SKU>X-01</SKU>" in t for t in ajouts)
+    assert "<ShippingProfileID>" in ajouts[0] and "<PostalCode>75011</PostalCode>" in ajouts[0]
+    assert "<![CDATA[" in ajouts[0] and "<PictureURL>https://" in ajouts[0]
+    assert not any("/inventory_item/X-01" in x["chemin"] for x in ebay.appels)
+    assert produits_ebay.sku_de(conn, pr) == produits_ebay.sku_de(conn, autre) == "X-01"
+    # Chaque vente retrouve son produit par le n° d'annonce
+    assert produits_ebay.produit_pour(conn, "X-01", r1["annonce_id"])["id"] == pr["id"]
+    assert produits_ebay.produit_pour(conn, "X-01", r2["annonce_id"])["id"] == autre["id"]
+    # Quantité : ReviseInventoryStatus par n° d'annonce
+    conn.execute("UPDATE annonces SET quantite = 9 WHERE produit_id = ?", (pr["id"],))
+    assert produits_ebay.corriger_quantites(conn)["maj"] >= 1
+    assert any(n == "ReviseInventoryStatus" and r1["annonce_id"] in t for n, t in appels)
+    # Retrait : EndFixedPriceItem
+    produits_ebay.retirer(conn, "Ali", produits.produit_par_code(conn, pr["code"]))
+    assert any(n == "EndFixedPriceItem" and r1["annonce_id"] in t for n, t in appels)
+    assert produits_ebay.annonce_du_produit(conn, pr["id"])["statut"] == "terminee"
+
+
+def test_trading_etat_refuse_republie_en_occasion(conn, ebay, tmp_path):
+    pr, _ = preparer_publication(conn, ebay, tmp_path)
+    produits_ebay.enregistrer(conn, "Ali", pr, {**produits_ebay.brouillon(conn, pr), "sku": "X-02", "etat": "USED_VERY_GOOD"})
+    conn.commit()
+    appels = faux_trading(ebay, refus_etat_une_fois=True)
     produits_ebay.publier(conn, "Ali", produits.produit_par_code(conn, pr["code"]), tmp_path)
-    conn.commit()
-    # Le second ne peut pas écraser l'article eBay du premier : son SKU commence par le nom du bac
-    assert produits_ebay.sku_de(conn, autre) == f"X-01-{autre['code']}"
-    ebay.repondre("PUT", rf"/sell/inventory/v1/inventory_item/X-01-{autre['code']}", 204)
-    produits_ebay.publier(conn, "Ali", produits.produit_par_code(conn, autre["code"]), tmp_path)
-    conn.commit()
-    assert any(x["chemin"].endswith(f"/inventory_item/X-01-{autre['code']}") for x in ebay.appels)
-    # Les ventes retrouvent chacune leur produit ; le SKU envoyé reste fixe
-    assert produits_ebay.produit_pour(conn, "X-01")["id"] == pr["id"]
-    assert produits_ebay.produit_pour(conn, f"X-01-{autre['code']}")["id"] == autre["id"]
-    assert produits_ebay.sku_de(conn, pr) == "X-01"
+    ajouts = [t for n, t in appels if n == "AddFixedPriceItem"]
+    assert "<ConditionID>4000" in ajouts[0] and "<ConditionID>3000" in ajouts[1]
+    assert produits_ebay.annonce_du_produit(conn, pr["id"])["etat"] == "USED_EXCELLENT"
 
 
 def test_publication_avec_sku_personnalise_puis_bloque(conn, ebay, tmp_path):
     pr, _ = preparer_publication(conn, ebay, tmp_path)
     produits_ebay.enregistrer(conn, "Ali", pr, {**produits_ebay.brouillon(conn, pr), "sku": "MON-SKU-1"})
     conn.commit()
-    ebay.repondre("PUT", r"/sell/inventory/v1/inventory_item/MON-SKU-1", 204)
+    appels = faux_trading(ebay)
     produits_ebay.publier(conn, "Ali", produits.produit_par_code(conn, pr["code"]), tmp_path)
     conn.commit()
-    assert any(x["chemin"].endswith("/inventory_item/MON-SKU-1") for x in ebay.appels)
+    assert any(n == "AddFixedPriceItem" and "<SKU>MON-SKU-1</SKU>" in t for n, t in appels)
     with pytest.raises(ErreurMetier, match="en ligne"):
         produits_ebay.enregistrer(conn, "Ali", pr, {**produits_ebay.brouillon(conn, pr), "sku": "AUTRE"})
 
@@ -94,15 +140,14 @@ def test_revue_sku_photo_et_retrait_groupe(app, client, conn, ebay, tmp_path):
                     headers={"Accept": "application/json", "X-Requested-With": "fetch"}, content_type="multipart/form-data")
     assert r.status_code == 200 and r.json["ok"]
     # Publication puis retrait groupé
-    ebay.repondre("PUT", r"/sell/inventory/v1/inventory_item/LOT-ECR-7", 204)
+    appels = faux_trading(ebay)
     client.post("/ebay/revue", data={"publier": pr["code"], "action": "publier"})
     assert produits_ebay.annonce_du_produit(conn, pr["id"])["statut"] == "publiee"
     page = client.get("/ebay/revue").get_data(as_text=True)
     assert 'name="retirer"' in page and "LOT-ECR-7" in page
-    ebay.repondre("POST", r"/sell/inventory/v1/offer/OFFRE-9/withdraw", corps={})
     client.post("/ebay/revue", data={"retirer": pr["code"], "action": "retirer"})
     assert produits_ebay.annonce_du_produit(conn, pr["id"])["statut"] == "terminee"
-    assert any(x["chemin"].endswith("/offer/OFFRE-9/withdraw") for x in ebay.appels)
+    assert any(n == "EndFixedPriceItem" for n, _ in appels)
     # Retirée : elle revient dans la liste, prête à être republiée
     assert "retirée d'eBay" in client.get("/ebay/revue").get_data(as_text=True)
 

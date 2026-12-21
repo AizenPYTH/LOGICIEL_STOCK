@@ -21,6 +21,7 @@ from pathlib import Path
 
 from .. import db, fiches, photos, produits, services
 from ..services import ErreurMetier, journaliser, maintenant
+from . import trading
 from . import api, compte, poste
 from .annonces import (CATEGORIE_EBAY_AUTRES, CATEGORIES_EBAY_PAR_DEFAUT, DEPENDANTES_DU_MAC, TYPE_PAR_CATEGORIE,
                        _norm, _prix, lire_aspects_formulaire, memoire, reglages_manquants, url_annonce)
@@ -63,20 +64,22 @@ def _cle(ligne, nom):
 
 
 def sku_de(conn, pr, ligne=None) -> str:
-    """SKU envoyé à eBay. Le SKU saisi est un nom de bac, partagé par plusieurs annonces ; eBay exige
-    un SKU unique par article : le premier publié garde le nom du bac, les suivants « bac-PR-xxxxx »."""
+    """SKU affiché sur eBay : le nom du bac tel quel (« X-01 », identique sur plusieurs annonces si besoin),
+    sinon le code du produit. Une annonce déjà en ligne garde le SKU avec lequel elle a été publiée."""
     ligne = ligne if ligne is not None else annonce_du_produit(conn, pr["id"])
-    deja = _cle(ligne, "sku_ebay")
-    if deja:
-        return deja
-    bac = _cle(ligne, "sku")
-    if not bac:
-        return poste.sku(conn, pr["code"])
-    pris = conn.execute(
-        "SELECT 1 FROM annonces WHERE produit_id IS NOT ? AND (UPPER(sku_ebay) = UPPER(?)"
-        " OR (UPPER(sku) = UPPER(?) AND sku_ebay IS NULL AND statut = 'publiee')) LIMIT 1",
-        (pr["id"], bac, bac)).fetchone()
-    return f"{bac}-{pr['code']}" if pris else bac
+    if _cle(ligne, "statut") == "publiee" and _cle(ligne, "sku_ebay"):
+        return _cle(ligne, "sku_ebay")
+    return _cle(ligne, "sku") or poste.sku(conn, pr["code"])
+
+
+def par_trading(ligne) -> bool:
+    """Annonce à SKU personnalisé (nom de bac) : publiée par l'API Trading, où le SKU n'est qu'une étiquette
+    et peut être le même sur plusieurs annonces. Une annonce déjà en ligne par l'API Inventory y reste."""
+    if ligne is None:
+        return False
+    if _cle(ligne, "statut") == "publiee" and ligne["annonce_id"]:
+        return _cle(ligne, "api") == "trading"
+    return bool(_cle(ligne, "sku"))
 
 
 def verifier_sku(conn, pr, sku: str | None) -> str | None:
@@ -89,7 +92,7 @@ def verifier_sku(conn, pr, sku: str | None) -> str | None:
     actuel = _cle(ligne, "sku") or None
     if (s or None) == actuel:
         return actuel
-    if ligne is not None and ligne["offre_id"] and ligne["statut"] == "publiee":
+    if ligne is not None and ligne["annonce_id"] and ligne["statut"] == "publiee":
         raise ErreurMetier(f"{pr['code']} : l'annonce est en ligne, son SKU ne peut plus changer chez eBay."
                            " Retirez-la puis republiez-la avec le nouveau SKU.")
     if s is None:
@@ -104,11 +107,16 @@ def verifier_sku(conn, pr, sku: str | None) -> str | None:
 def produit_pour(conn, sku: str | None, item_id: str | None = None):
     """Le produit vendu par une annonce : SKU envoyé à eBay, nom de bac s'il n'est qu'à un seul produit,
     SKU PR-… ou n° d'annonce publiée par ce logiciel."""
-    if sku and sku.strip():
-        ligne = conn.execute("SELECT produit_id FROM annonces WHERE UPPER(sku_ebay) = UPPER(?) AND produit_id IS NOT NULL",
-                             (sku.strip(),)).fetchone()
+    if item_id:   # le n° d'annonce d'abord : plusieurs annonces peuvent avoir le même SKU (nom du bac)
+        ligne = conn.execute("SELECT produit_id FROM annonces WHERE annonce_id = ? AND produit_id IS NOT NULL LIMIT 1",
+                             (str(item_id),)).fetchone()
         if ligne:
             return produits.produit_par_id(conn, ligne["produit_id"])
+    if sku and sku.strip():
+        lignes = conn.execute("SELECT DISTINCT produit_id FROM annonces WHERE UPPER(sku_ebay) = UPPER(?)"
+                              " AND produit_id IS NOT NULL AND statut = 'publiee'", (sku.strip(),)).fetchall()
+        if len(lignes) == 1:
+            return produits.produit_par_id(conn, lignes[0]["produit_id"])
         lignes = conn.execute("SELECT DISTINCT produit_id FROM annonces WHERE UPPER(sku) = UPPER(?) AND produit_id IS NOT NULL",
                               (sku.strip(),)).fetchall()
         if len(lignes) == 1:
@@ -620,7 +628,12 @@ def publier(conn, operateur, pr, dossier_photos: Path) -> dict:
         if vides:
             raise ErreurMetier(f"{pr['code']} : caractéristiques obligatoires à remplir : " + ", ".join(vides) + ".")
         a["photos"] = _photos_ebay(conn, env, jeton, liste, dossier_photos)
-        resultat = api.publier(env, jeton, a, r)
+        if par_trading(ligne):
+            deja = ligne["annonce_id"] if (ligne["statut"] == "publiee" and _cle(ligne, "api") == "trading") else None
+            resultat = trading.publier(env, jeton, a, r, item_id=deja)
+            resultat["api"] = "trading"
+        else:
+            resultat = api.publier(env, jeton, a, r)
         if a.get("etat_refuse"):
             journaliser(conn, operateur, pr["code"], "État eBay adapté à la catégorie",
                         f"{compte.LIBELLE_ETAT.get(a['etat_refuse'], a['etat_refuse'])} refusé par eBay → "
@@ -635,9 +648,9 @@ def publier(conn, operateur, pr, dossier_photos: Path) -> dict:
         raise
     conn.execute(
         "UPDATE annonces SET statut = 'publiee', erreur = NULL, offre_id = ?, annonce_id = ?, quantite = ?,"
-        " aspects = ?, publie_le = COALESCE(publie_le, ?), maj_le = ?, sku_ebay = ? WHERE produit_id = ?",
+        " aspects = ?, publie_le = COALESCE(publie_le, ?), maj_le = ?, sku_ebay = ?, api = ? WHERE produit_id = ?",
         (resultat["offre_id"], resultat["annonce_id"], a["quantite"], json.dumps(a["aspects"], ensure_ascii=False),
-         maintenant(), maintenant(), a["sku"], pr["id"]))
+         maintenant(), maintenant(), a["sku"], resultat.get("api"), pr["id"]))
     journaliser(conn, operateur, pr["code"], "Annonce eBay mise à jour" if resultat["deja"] else "Mise en vente eBay",
                 f"annonce {resultat['annonce_id']} — {a['quantite']} pièce(s) à {float(a['prix']):.2f} €".replace(".", ",", 1))
     from . import synchro
@@ -652,11 +665,16 @@ def publier(conn, operateur, pr, dossier_photos: Path) -> dict:
 
 def retirer(conn, operateur, pr) -> None:
     ligne = annonce_du_produit(conn, pr["id"])
-    if not ligne or not ligne["offre_id"] or ligne["statut"] != "publiee":
+    if not ligne or not ligne["annonce_id"] or ligne["statut"] != "publiee":
         raise ErreurMetier("Ce produit n'a pas d'annonce en ligne.")
     r = compte.reglages(conn)
-    api.retirer(r["ebay_environnement"], compte.jeton_utilisateur(conn), ligne["offre_id"])
-    conn.execute("UPDATE annonces SET statut = 'terminee', maj_le = ? WHERE produit_id = ?", (maintenant(), pr["id"]))
+    if _cle(ligne, "api") == "trading":
+        trading.retirer(r["ebay_environnement"], compte.jeton_utilisateur(conn), ligne["annonce_id"])
+    else:
+        api.retirer(r["ebay_environnement"], compte.jeton_utilisateur(conn), ligne["offre_id"])
+    # SKU libéré : une autre annonce du même bac pourra reprendre « X-01 » tout court.
+    conn.execute("UPDATE annonces SET statut = 'terminee', maj_le = ?, sku_ebay = NULL WHERE produit_id = ?",
+                 (maintenant(), pr["id"]))
     conn.execute("UPDATE ebay_annonces SET statut = 'terminee', maj_le = ? WHERE item_id = ?",
                  (maintenant(), ligne["annonce_id"]))
     journaliser(conn, operateur, pr["code"], "Annonce eBay retirée", ligne["annonce_id"])
@@ -669,7 +687,7 @@ def retirer(conn, operateur, pr) -> None:
 def quantites_a_corriger(conn) -> list:
     """Annonces en ligne dont la quantité ne correspond plus aux pièces disponibles."""
     return conn.execute(
-        produits.SQL_PRODUIT + " WHERE a.statut = 'publiee' AND a.offre_id IS NOT NULL"
+        produits.SQL_PRODUIT + " WHERE a.statut = 'publiee' AND a.annonce_id IS NOT NULL"
         " AND COALESCE(a.quantite, -1) <> MIN((SELECT COUNT(*) FROM pieces p WHERE p.groupe_id = g.id AND p.statut = 'en_stock'),"
         " COALESCE(a.quantite_max, 1000000))"
     ).fetchall()
@@ -685,23 +703,29 @@ def corriger_quantites(conn, operateur=None) -> dict:
     for pr in lignes:
         ligne = annonce_du_produit(conn, pr["id"])
         demandes.append({"sku": sku_de(conn, pr, ligne), "code": pr["code"], "offre_id": ligne["offre_id"],
-                         "avant": pr["annonce_quantite"],
+                         "item_id": ligne["annonce_id"], "trading": _cle(ligne, "api") == "trading",
+                         "produit_id": pr["id"], "avant": pr["annonce_quantite"],
                          "quantite": quantite_publiee(pr["disponibles"], ligne["quantite_max"])})
-    resultats = api.mettre_a_jour_quantites(r["ebay_environnement"], compte.jeton_utilisateur(conn), demandes)
+    env, jeton = r["ebay_environnement"], compte.jeton_utilisateur(conn)
+    par_offre = [d for d in demandes if not d["trading"]]
+    par_item = [d for d in demandes if d["trading"]]
+    res_offre = iter(api.mettre_a_jour_quantites(env, jeton, par_offre) if par_offre else [])
+    res_item = iter(trading.mettre_a_jour_quantites(env, jeton, par_item) if par_item else [])
+    resultats = [next(res_item) if d["trading"] else next(res_offre) for d in demandes]
     maj, erreurs = 0, []
     for d, res in zip(demandes, resultats):
         if res["ok"]:
-            conn.execute("UPDATE annonces SET quantite = ?, erreur = NULL, maj_le = ? WHERE offre_id = ?",
-                         (d["quantite"], maintenant(), d["offre_id"]))
-            conn.execute("UPDATE ebay_annonces SET quantite = quantite_vendue + ?, maj_le = ? WHERE sku = ?"
-                         " AND statut = 'en_ligne'", (d["quantite"], maintenant(), d["sku"]))
+            conn.execute("UPDATE annonces SET quantite = ?, erreur = NULL, maj_le = ? WHERE produit_id = ?",
+                         (d["quantite"], maintenant(), d["produit_id"]))
+            conn.execute("UPDATE ebay_annonces SET quantite = quantite_vendue + ?, maj_le = ? WHERE item_id = ?"
+                         " AND statut = 'en_ligne'", (d["quantite"], maintenant(), d["item_id"]))
             journaliser(conn, operateur or "eBay", d["code"], "Quantité eBay mise à jour",
                         f"{d['avant'] if d['avant'] is not None else '?'} → {d['quantite']}")
             maj += 1
         else:
             erreurs.append(f"{d['code']} : {res['message'] or 'refusé par eBay'}")
-            conn.execute("UPDATE annonces SET erreur = ?, maj_le = ? WHERE offre_id = ?",
-                         (f"Quantité non mise à jour : {res['message']}"[:500], maintenant(), d["offre_id"]))
+            conn.execute("UPDATE annonces SET erreur = ?, maj_le = ? WHERE produit_id = ?",
+                         (f"Quantité non mise à jour : {res['message']}"[:500], maintenant(), d["produit_id"]))
     return {"maj": maj, "erreurs": erreurs}
 
 

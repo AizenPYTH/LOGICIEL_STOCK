@@ -480,7 +480,7 @@ def ebay_revue():
                     pr = produits.produit_par_code(cx, code)
                     if pr:
                         n += cx.execute("DELETE FROM annonces WHERE produit_id = ? AND statut IN ('brouillon', 'erreur')"
-                                        " AND offre_id IS NULL", (pr["id"],)).rowcount
+                                        " AND offre_id IS NULL AND annonce_id IS NULL", (pr["id"],)).rowcount
                 return n
             ecrire(supprimer, lambda n: f"{n} brouillon(s) supprimé(s).")
         elif action == "publier":
@@ -531,7 +531,7 @@ def ebay_revue():
     publication = produits_ebay.etat_publication()
     coches = set(x for x in request.args.get("coches", "").split(",") if x)
     en_ligne = []
-    for pr in c.execute(produits.SQL_PRODUIT + " WHERE a.statut = 'publiee' AND a.offre_id IS NOT NULL"
+    for pr in c.execute(produits.SQL_PRODUIT + " WHERE a.statut = 'publiee' AND a.annonce_id IS NOT NULL"
                         " ORDER BY a.publie_le DESC LIMIT ?", (produits_ebay.MAX_LOT,)).fetchall():
         a = produits_ebay.brouillon(c, pr)
         liste, _ = photos_mod.pour_produit(c, pr)
