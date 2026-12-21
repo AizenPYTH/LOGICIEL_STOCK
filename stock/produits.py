@@ -292,13 +292,17 @@ _ESSENTIELS_TC = ("CLA", "TRK", "BAT", "HP", "TB", "TID")
 _MOTS_TITRE = {"CLA": "Clavier", "TRK": "Trackpad", "BAT": "Batterie", "HP": "HP", "TB": "Touch Bar", "TID": "Touch ID"}
 
 
+GRADE_AFFICHE = ("ECR", "TC")    # le grade n'est écrit que pour l'écran complet et le top case
+
+
 def contenu_titre(conn, contenu: list[str]) -> str:
+    """Top case : « Clavier Complet » (tout est dedans) ou « Vide » ; le détail est dans la description."""
     essentiels = [c for c in contenu if c in _ESSENTIELS_TC]
     if {"CLA", "TRK", "BAT", "HP"} <= set(essentiels):
-        return "Complet"
+        return "Clavier Complet"
     if not essentiels:
-        return "Nu"
-    return "avec " + " ".join(_MOTS_TITRE[c] for c in essentiels)
+        return "Vide"
+    return "Incomplet"
 
 
 def titre_ebay(conn, produit, langue_couleur: str = "en") -> str:
@@ -319,7 +323,10 @@ def titre_ebay(conn, produit, langue_couleur: str = "en") -> str:
     if produit["categorie_code"] == "TC" and "contenu" in attrs:
         morceaux.append(contenu_titre(conn, attrs.get("contenu") or []))
     morceaux.append(apple.couleur_en(conn, produit["couleur"], langue_couleur) or None)
-    morceaux.append("HS Pour Pièces" if produit["grade"] == "HS" else (f"Grade {produit['grade']}" if produit["grade"] else None))
+    if produit["grade"] == "HS":
+        morceaux.append("HS Pour Pièces")      # une pièce défectueuse est toujours annoncée comme telle
+    elif produit["grade"] and produit["categorie_code"] in GRADE_AFFICHE:
+        morceaux.append(f"Grade {produit['grade']}")
     titre = " ".join(m for m in morceaux if m)
     while len(titre) > 80:
         # On retire d'abord les éléments les moins utiles, jamais le modèle ni le grade

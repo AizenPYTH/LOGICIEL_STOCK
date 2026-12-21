@@ -228,8 +228,10 @@ def valeurs(conn, pr, titre: str | None = None, provenance_photos: str = "") -> 
         "clavier": (a.get("clavier") or "") if code in ("CLA", "TC") else "",
         "contenu": contenu,
         "grade": grade,
-        "grade_titre": "HS Pour Pièces" if grade == "HS" else (f"Grade {grade}" if grade else ""),
-        "grade_texte": produits_ebay.texte_grade(conn, grade),
+        "grade_titre": "HS Pour Pièces" if grade == "HS" else (
+            f"Grade {grade}" if grade and code in produits.GRADE_AFFICHE else ""),
+        "grade_texte": produits_ebay.texte_grade(conn, grade) if grade == "HS" or code in produits.GRADE_AFFICHE
+        else "Pièce d'occasion d'origine, testée fonctionnelle.",
         "etat": produits.condition_ebay(conn, grade),
         "origine": produits.ORIGINES.get(pr["origine"] or "inconnue", ""),
         "phrase_origine": ("Pièce d'origine Apple, démontée dans notre atelier." if pr["origine"] == "apple"
