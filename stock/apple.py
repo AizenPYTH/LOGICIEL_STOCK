@@ -284,9 +284,13 @@ def modeles_par_reference(conn) -> dict[str, list[dict]]:
     return resultat
 
 
+# Catégories qui ne sont pas des pièces de MacBook (palettes de téléphones) : jamais dans un démontage.
+HORS_MAC = ("TEL",)
+
+
 def pieces_applicables(conn, m) -> list[sqlite3.Row]:
-    """Nomenclature du modèle : toutes les pièces, sauf celles que ce modèle n'a pas."""
-    exclues: set[str] = set()
+    """Nomenclature du modèle : toutes les pièces, sauf celles que ce modèle n'a pas (ni les téléphones)."""
+    exclues: set[str] = set(HORS_MAC)
     if m is not None:
         for drapeau, codes in _SI_ABSENT.items():
             if not m[drapeau]:

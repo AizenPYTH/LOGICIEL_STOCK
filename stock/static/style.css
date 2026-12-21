@@ -372,7 +372,8 @@ a.maillon:hover { background: var(--surface-2); color: inherit; }
 .plus-carte > summary { list-style: none; cursor: pointer; }
 .plus-carte > summary::-webkit-details-marker { display: none; }
 .champ-en-ligne { display: inline-flex; align-items: center; gap: 8px; color: var(--doux); }
-@media (max-width: 1250px) { .arbre-simple .noeud { grid-template-columns: 1fr; } }
+@media (max-width: 1250px) { .arbre-simple .noeud { grid-template-columns: minmax(130px, 1fr) minmax(250px, 330px) auto; } .arbre-simple .segmente { flex-wrap: nowrap; } .arbre-simple .segmente span { padding-left: 7px; padding-right: 7px; } .arbre-simple .noeud > :nth-child(4) { grid-column: 1 / -1; } .arbre-simple .noeud > :nth-child(4):empty { display: none; } }
+@media (max-width: 900px) { .arbre-simple .noeud { grid-template-columns: 1fr; } }
 
 .barre-collante { position: sticky; bottom: 0; z-index: 15; margin: 18px -28px -80px; padding: 14px 28px; background: rgba(255,255,255,.92);
   backdrop-filter: blur(10px); border-top: 1px solid var(--bord); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
@@ -1048,4 +1049,54 @@ tr.ligne-cliquable:hover td { background: var(--survol, rgba(0,0,0,.03)); }
 .sommaire-biblio a { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--bord, #e3e3e8); text-decoration: none; color: inherit; font-size: 13px; }
 .ref-photo.perso { outline: 2px solid var(--ok, #2e9d5b); outline-offset: 2px; border-radius: 8px; }
 .grille-biblio .ref-photo img { object-fit: contain; background: #fff; }
-.grade-final { display: inline-flex; align-items: center; gap: 8px; margin-right: 6px; }
+.grade-final { display: inline-flex; align-items: center; gap: 8px; margin-right: 6px; flex: none; }
+.grade-final .segmente { flex-wrap: nowrap; white-space: nowrap; }
+
+/* ---------- PC portable (13–14 pouces, zoom Windows 125–150 %) ----------
+   Même logiciel, plus serré : menu plus étroit, marges réduites, barres du bas sur une ligne,
+   colonnes de titres jamais écrasées (le tableau défile plutôt que de couper les mots). */
+@media (max-width: 1440px), (max-height: 820px) {
+  :root { --rail: 208px; }
+  body { font-size: 13.5px; }
+  .rail { padding: 10px 8px; }
+  .rail-marque { padding: 4px 6px 8px; }
+  .rail-section { margin: 10px 8px 2px; }
+  .rail-lien { padding: 6px 8px; gap: 9px; }
+  .rail-pied { padding-top: 8px; }
+  .barre { padding: 8px 18px; gap: 10px; }
+  .contenu { padding: 16px 20px 64px; }
+  .tete-page { margin-bottom: 14px; gap: 12px; }
+  .tete-page h1 { font-size: 22px; }
+  h1 { font-size: 21px; }
+  .sous-titre { margin-top: 3px; }
+  .surtitre { margin-bottom: 3px; }
+  .grille { gap: 12px; }
+  .carte + .carte { margin-top: 12px; }
+  .carte-tete { padding: 10px 14px; }
+  .carte-corps { padding: 12px 14px; }
+  .carte-pied { padding: 9px 14px; }
+  .tableau th { padding: 8px 10px; }
+  .tableau td { padding: 8px 10px; }
+  .tableau td:has(> .titre-ligne), .tableau td:has(> a.titre-ligne) { min-width: 230px; }
+  .barre-collante { margin: 14px -20px -64px; padding: 8px 20px; flex-wrap: nowrap; }
+  .barre-collante .resume { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 12.5px; line-height: 1.35; }
+  .barre-collante > .bouton, .barre-collante > button, .barre-collante > a { flex: none; }
+}
+@media (max-width: 1200px) {
+  :root { --rail: 186px; }
+  .rail-marque small { display: none; }
+  .statut-ligne span { display: none; }
+  .barre-recherche { width: min(340px, 34vw); }
+  .barre .barre-operateur input { width: 112px; }
+  .contenu { padding: 14px 16px 60px; }
+  .barre-collante { margin: 12px -16px -60px; padding: 8px 16px; gap: 8px; }
+  .barre-collante .bouton, .barre-collante button { padding-left: 11px; padding-right: 11px; }
+  .tableau th, .tableau td { padding-left: 8px; padding-right: 8px; }
+  .bandeau-demo span { display: none; }
+}
+@media (max-height: 720px) {
+  .rail-section { margin: 6px 8px 1px; font-size: 10.5px; }
+  .rail-lien { padding: 4px 8px; }
+  .rail-marque { padding-bottom: 4px; }
+  .carre-marque { width: 28px; height: 28px; }
+}
