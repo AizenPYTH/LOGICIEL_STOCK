@@ -366,8 +366,9 @@ def enregistrer(conn, operateur, pr, donnees: dict) -> None:
              maintenant()))
 
 
-def preparer(conn, operateur, codes: list[str]) -> dict:
-    """Crée en une fois les brouillons des produits cochés (ceux qui en ont déjà un sont gardés)."""
+def preparer(conn, operateur, codes: list[str], dossier_photos: Path | None = None) -> dict:
+    """Crée en une fois les brouillons des produits cochés (ceux qui en ont déjà un sont gardés).
+    Sans photo, un produit reçoit la photo de référence autorisée de la bibliothèque (sauf écran et clavier)."""
     resultat = {"crees": [], "existants": [], "ignores": []}
     for code in codes[:MAX_LOT]:
         pr = produits.produit_par_code(conn, code)
@@ -380,6 +381,10 @@ def preparer(conn, operateur, codes: list[str]) -> dict:
         if annonce_du_produit(conn, pr["id"]):
             resultat["existants"].append(pr["code"])
             continue
+        if dossier_photos is not None:
+            from .. import bibliotheque
+            if bibliotheque.poser_sur_produit(conn, pr, dossier_photos):
+                journaliser(conn, operateur, pr["code"], "Photo de référence ajoutée", "bibliothèque (usage autorisé)")
         a = brouillon(conn, pr)
         enregistrer(conn, operateur, pr, a)
         resultat["crees"].append(pr["code"])

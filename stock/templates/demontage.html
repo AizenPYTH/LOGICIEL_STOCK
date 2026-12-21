@@ -43,6 +43,8 @@
     <div class="noeud {{ 'ensemble' if l.role == 'ensemble' }} {{ 'enfant' if enfant }} {{ 'defaut-diag' if l.etat_technique == 'defectueux' or l.etat == 'absent' }} {{ 'inactif' if l.decision not in ('vente', 'ensemble', 'interne') }} {{ 'secondaire' if l.secondaire }} {{ 'dans-ensemble' if l.decision == 'ensemble' }}"
          data-noeud data-code="{{ l.code }}" data-parent="{{ l.parent or '' }}" data-faible="{{ 1 if l.faible else 0 }}">
       <div class="nom">
+        {% set ref_photo = photos_reference.get(l.code) if photos_reference else none %}
+        {% if ref_photo %}<a href="{{ url_for('stock.bibliotheque_image', photo_id=ref_photo.id) }}" target="_blank" class="ref-mini" title="Photo de référence : {{ ref_photo.nom }}{{ ' · ' ~ ref_photo.numero_661 if ref_photo.numero_661 }} ({{ ref_photo.source_nom }})"><img src="{{ url_for('stock.bibliotheque_image', photo_id=ref_photo.id) }}" alt="" loading="lazy"></a>{% endif %}
         <strong>{{ l.nom }}</strong>
         {% if l.etat in ('defectueux', 'absent', 'test_impossible') %}<span class="etat-diag" title="Résultat du diagnostic">{{ badge(l.etat, ETATS) }}{% if l.commentaire %} <span class="doux">{{ l.commentaire }}</span>{% endif %}</span>{% endif %}
       </div>

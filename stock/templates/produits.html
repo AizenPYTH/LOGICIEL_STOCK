@@ -8,6 +8,7 @@
     <a href="{{ url_for('stock.piece_ajouter') }}">{{ icone('plus') }}Ajouter une pièce seule (sans palette)</a>
     <a href="{{ url_for('stock.photos_manquantes') }}">{{ icone('alerte') }}Photos manquantes</a>
     <a href="{{ url_for('stock.phototheque') }}">{{ icone('image') }}Photothèque</a>
+    <a href="{{ url_for('stock.bibliotheque_page') }}">{{ icone('image') }}Photos de référence des pièces</a>
     <a href="{{ url_for('stock.bacs') }}">{{ icone('bac') }}Rangement</a>
   {% endcall %}
   {% if poste_ebay %}<a class="bouton primaire" href="{{ url_for('stock.ebay_revue') }}">{{ icone('ebay') }}Préparer les annonces</a>{% endif %}

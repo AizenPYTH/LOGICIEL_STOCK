@@ -11,7 +11,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-VERSION = 12
+VERSION = 13
 
 # Nomenclature des pièces MacBook : code, nom, parent (ensemble qui la contient),
 # rôle, attributs qui distinguent deux pièces commercialement différentes,
@@ -132,6 +132,10 @@ def appliquer(conn: sqlite3.Connection) -> int:
     if version < 12:
         _v12(conn)
         conn.execute("PRAGMA user_version = 12")
+        conn.commit()
+    if version < 13:
+        _v13(conn)
+        conn.execute("PRAGMA user_version = 13")
         conn.commit()
     from . import apple
     apple.charger_reference(conn)  # base Apple : ajoute les nouveautés sans toucher aux modifications
@@ -646,3 +650,28 @@ def _v12(conn) -> None:
     _ajouter(conn, "lots", "type", "TEXT")
     # SKU (libellé personnalisé eBay) choisi par l'utilisateur ; vide = code du produit (avec le préfixe du poste).
     _ajouter(conn, "annonces", "sku", "TEXT")
+
+
+def _v13(conn) -> None:
+    """Bibliothèque de photos de référence des pièces (sources externes, licence, compatibilité vérifiée).
+
+    Table à part : ces images ne sont jamais des photos de pièce ou de produit, ni envoyées à eBay."""
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS bibliotheque_photos (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            categorie_code TEXT NOT NULL,          -- VEN, TRK, DCIN, HP, NAP…
+            nom TEXT NOT NULL,                     -- nom donné par la source
+            numero_661 TEXT,                       -- référence Apple de la pièce (661-…, 923-…, 821-…)
+            references_verifiees TEXT,             -- A1706,A1708 : écrites par la source pour cette pièce
+            references_non_verifiees TEXT,         -- vues mais non confirmées : jamais utilisées pour l'affichage
+            annees TEXT,                           -- « 2016,2017 » : années écrites par la source (vide = toutes)
+            fichier TEXT,                          -- dans le dossier photos/bibliotheque
+            sha256 TEXT,
+            source_nom TEXT NOT NULL,
+            source_url TEXT NOT NULL,              -- page d'où vient la photo
+            image_url TEXT,                        -- adresse d'origine de l'image
+            licence TEXT,                          -- ex. « CC BY-SA 4.0 », « tous droits réservés »
+            usage_commercial TEXT NOT NULL DEFAULT 'inconnu',   -- oui | non | inconnu
+            ajoute_le TEXT NOT NULL,
+            UNIQUE (source_url, image_url))""")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_biblio_cat ON bibliotheque_photos(categorie_code)")

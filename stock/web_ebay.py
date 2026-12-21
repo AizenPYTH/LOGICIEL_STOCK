@@ -370,7 +370,7 @@ def ebay_preparer():
     if not codes:
         flash("Cochez au moins un produit.", "erreur")
         return redirect(request.referrer or url_for("stock.produits"))
-    resultat, erreur = ecrire(lambda c: produits_ebay.preparer(c, operateur(), codes), None)
+    resultat, erreur = ecrire(lambda c: produits_ebay.preparer(c, operateur(), codes, dossier_photos()), None)
     if erreur:
         return redirect(request.referrer or url_for("stock.produits"))
     morceaux = []
@@ -502,6 +502,10 @@ def ebay_revue():
         sql += f" AND pr.code IN ({','.join('?' * len(filtre))})"
         args += filtre
     lignes = c.execute(sql + " ORDER BY c.ordre, g.reference, g.libelle LIMIT ?", args + [produits_ebay.MAX_LOT]).fetchall()
+    # Annonces déjà préparées sans photo : photo de référence autorisée posée automatiquement (sauf écran, clavier).
+    from . import bibliotheque
+    if any(bibliotheque.poser_sur_produit(c, pr, dossier_photos()) for pr in lignes):
+        c.commit()
     revue = []
     for pr in lignes:
         a = produits_ebay.brouillon(c, pr)

@@ -10,7 +10,8 @@ from pathlib import Path
 from flask import (abort, current_app, flash, jsonify, redirect, render_template, request, send_from_directory, url_for)
 from werkzeug.utils import secure_filename
 
-from . import apple, atelier, factures, impression, parcours, photos, produits, reception, services, suppression
+from . import (apple, atelier, bibliotheque, factures, impression, parcours, photos, produits, reception, services,
+               suppression)
 from .services import ErreurMetier
 from .web import _imprimer, bp, conn, ecrire, operateur, retour_sur
 
@@ -856,7 +857,68 @@ def _contexte_demontage(c, m) -> dict:
         "ordre_affichage": atelier.ordre_affichage,
         "preuve_defaut": atelier.preuve_par_defaut(m) if atelier.original_par_defaut(c) else "",
         "ETATS_TECHNIQUES": atelier.ETATS_TECHNIQUES, "RECUPERATIONS": atelier.RECUPERATIONS,
+        "photos_reference": _photos_reference_demontage(c, m),
     }
+
+
+def _photos_reference_demontage(c, m) -> dict:
+    """Photo de référence par type de pièce pour ce Mac ; écran et top case seulement sans photo personnelle."""
+    modele = apple.modele(c, m["modele_id"])
+    resultat = bibliotheque.pour_mac(c, m["reference"], modele["annee"] if modele else None)
+    for code in bibliotheque.PRIORITE_PERSONNELLE:
+        if code in resultat and c.execute(
+                "SELECT 1 FROM photos ph JOIN categories ca ON ca.id = ph.lib_categorie_id WHERE ca.code = ?"
+                " AND ph.lib_reference = ?", (code, m["reference"])).fetchone():
+            del resultat[code]
+    return resultat
+
+
+@bp.route("/bibliotheque", methods=["GET", "POST"])
+def bibliotheque_page():
+    """Photos de référence des pièces : source, licence, compatibilité vérifiée."""
+    c = conn()
+    if request.method == "POST":
+        f = request.form
+        if f.get("action") == "autoriser":
+            ecrire(lambda cx: bibliotheque.autoriser_source(cx, f.get("source_nom", ""), f.get("preuve", "")),
+                   lambda n: f"{n} photo(s) passée(s) en usage commercial autorisé.")
+        elif f.get("action") == "importer":
+            resultat, erreur = ecrire(lambda cx: bibliotheque.importer(cx, _dossier_photos()), None)
+            if resultat:
+                flash(f"{resultat['ajoutees']} photo(s) ajoutée(s), {resultat['deja']} déjà présente(s)"
+                      + (f", {len(resultat['erreurs'])} non récupérée(s)." if resultat["erreurs"] else "."),
+                      "ok" if resultat["ajoutees"] or not resultat["erreurs"] else "attention")
+                for message in resultat["erreurs"][:8]:
+                    flash(message, "erreur")
+        else:
+            fichier = request.files.get("photo")
+            ecrire(lambda cx: bibliotheque.ajouter_fichier(
+                cx, _dossier_photos(), f.get("categorie_code"), f.get("nom"), fichier.read() if fichier else b"",
+                f.get("references"), f.get("numero_661") or None), "Photo de référence ajoutée.")
+        return redirect(url_for("stock.bibliotheque_page", type=request.args.get("type", "")))
+    filtre = {"type": request.args.get("type", ""), "reference": (request.args.get("reference") or "").strip().upper()}
+    sql, args = "SELECT * FROM bibliotheque_photos WHERE 1 = 1", []
+    if filtre["type"]:
+        sql += " AND categorie_code = ?"
+        args.append(filtre["type"])
+    if filtre["reference"]:
+        sql += " AND (',' || references_verifiees || ',') LIKE ?"
+        args.append(f"%,{filtre['reference']},%")
+    catalogue = bibliotheque.lire_catalogue()
+    return render_template(
+        "bibliotheque.html", photos_ref=c.execute(sql + " ORDER BY categorie_code, nom LIMIT 600", args).fetchall(),
+        filtre=filtre, bilan=bibliotheque.bilan(c), categories=services.categories(c), USAGES=bibliotheque.USAGES,
+        noms_categories={x["code"]: x["nom"] for x in services.categories(c, actives_seulement=False)},
+        catalogue=catalogue, a_importer=len(catalogue.get("pieces", [])),
+        sources=[r[0] for r in c.execute("SELECT DISTINCT source_nom FROM bibliotheque_photos ORDER BY 1")])
+
+
+@bp.route("/bibliotheque/<int:photo_id>/image")
+def bibliotheque_image(photo_id):
+    ligne = conn().execute("SELECT fichier FROM bibliotheque_photos WHERE id = ?", (photo_id,)).fetchone()
+    if not ligne or not ligne["fichier"]:
+        abort(404)
+    return send_from_directory(_dossier_photos() / bibliotheque.SOUS_DOSSIER, ligne["fichier"], max_age=86400)
 
 
 @bp.route("/macs/<code>/gabarit", methods=["POST"])
@@ -1339,6 +1401,7 @@ def piece(code):
     photos_piece = photos.de_piece(c, p["id"])
     return render_template(
         "piece.html", piece=p, trace=services.trace_piece(p), attrs=produits.lire_attributs(p),
+        photos_reference=bibliotheque.pour_piece(c, p), USAGES_BIBLIO=bibliotheque.USAGES,
         bilan_suppression=suppression.bilan_piece(c, p),
         historique=services.historique(c, p["code"], 50), photos_piece=photos_piece,
         douteuses=photos.captures(photos_piece, _dossier_photos()),

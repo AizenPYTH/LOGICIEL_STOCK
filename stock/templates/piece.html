@@ -89,6 +89,16 @@
       <div class="carte-corps">
         <p class="doux petit" style="margin-bottom:10px">Pour une pièce avec un défaut. Les photos communes se mettent sur le produit.</p>
         {{ galerie(photos_piece, url_for('stock.piece_photos', code=piece.code), douteuses=douteuses) }}
+        {% if photos_reference %}
+        <div class="photos-reference" data-photos-reference>
+          <p class="sous" style="margin:10px 0 6px"><strong>Photo de référence</strong> — pour reconnaître la pièce ; ce n'est pas la vôtre et elle n'est jamais mise dans une annonce.</p>
+          {% for r in photos_reference %}
+          <figure class="ref-photo"><a href="{{ url_for('stock.bibliotheque_image', photo_id=r.id) }}" target="_blank"><img src="{{ url_for('stock.bibliotheque_image', photo_id=r.id) }}" alt="{{ r.nom }}" loading="lazy"></a>
+            <figcaption>{{ r.nom }}{% if r.numero_661 %} · <span class="mono">{{ r.numero_661 }}</span>{% endif %}<br>
+              <span class="tres-doux">Va sur {{ r.references_verifiees|replace(',', ', ') }} · source : {% if r.source_url.startswith('http') %}<a href="{{ r.source_url }}" target="_blank" rel="noopener">{{ r.source_nom }}</a>{% else %}{{ r.source_nom }}{% endif %} · {{ r.licence }}</span></figcaption></figure>
+          {% endfor %}
+        </div>
+        {% endif %}
       </div>
     {% endcall %}
   </div>

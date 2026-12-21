@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete, vide, cles, repli with context %}
+{% block titre %}Photos de référence{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.produits') }}">Pièces à vendre</a><span class="sep">/</span><strong>Photos de référence</strong>{% endblock %}
+{% block contenu %}
+{% call tete("Photos de référence des pièces", "Pour reconnaître une pièce au démontage et sur sa fiche. Elles ne sont jamais mises dans une annonce eBay : vos photos restent celles des annonces.") %}
+  <form method="post" style="display:inline"><input type="hidden" name="action" value="importer">
+    <button type="submit" class="primaire" data-occupe="Téléchargement…" {{ 'disabled' if not a_importer }}>{{ icone('upload') }}Importer le catalogue ({{ a_importer }})</button></form>
+{% endcall %}
+
+{{ cles([
+  ("Photos", bilan.total),
+  ("Types de pièce", bilan.par_type|length),
+  ("Références de Mac couvertes", bilan.references|length),
+  ("Usage commercial autorisé", bilan.usage.oui),
+]) }}
+
+<div class="encart info" style="margin-bottom:16px">{{ icone('info') }}<div>
+  Une photo n'est montrée pour un Mac que si sa source indique elle-même cette référence (compatibilité <strong>vérifiée</strong>). Pour l'écran complet et le top case, vos photos passent avant.
+  {% if catalogue.source %}<br>Catalogue : {{ catalogue.source }}{% if catalogue.date %} ({{ catalogue.date }}){% endif %}.{% endif %}
+  {% if catalogue.droits %}<br>{{ catalogue.droits }}{% endif %}
+</div></div>
+
+<section class="carte">
+  <form class="filtres" method="get">
+    <select name="type" onchange="this.form.submit()"><option value="">Tous les types</option>
+      {% for k, n in bilan.par_type.items() %}<option value="{{ k }}" {{ 'selected' if filtre.type == k }}>{{ noms_categories.get(k, k) }} ({{ n }})</option>{% endfor %}</select>
+    <input type="text" name="reference" value="{{ filtre.reference }}" placeholder="Référence A…" style="width:130px">
+    <button type="submit" class="secondaire">{{ icone('filtre') }}Filtrer</button>
+  </form>
+  <div class="carte-corps">
+  {% if photos_ref %}
+  <div class="grille-biblio">
+    {% for r in photos_ref %}
+    <figure class="ref-photo">
+      {% if r.fichier %}<a href="{{ url_for('stock.bibliotheque_image', photo_id=r.id) }}" target="_blank"><img src="{{ url_for('stock.bibliotheque_image', photo_id=r.id) }}" alt="{{ r.nom }}" loading="lazy"></a>{% endif %}
+      <figcaption><strong>{{ noms_categories.get(r.categorie_code, r.categorie_code) }}</strong> — {{ r.nom }}
+        {% if r.numero_661 %}<br><span class="mono">{{ r.numero_661 }}</span>{% endif %}
+        <br>{% if r.references_verifiees %}Va sur : {{ r.references_verifiees|replace(',', ', ') }}{% else %}<span class="badge attention">compatibilité non vérifiée</span>{% endif %}
+        {% if r.references_non_verifiees %}<br><span class="tres-doux">non confirmées : {{ r.references_non_verifiees|replace(',', ', ') }}</span>{% endif %}
+        <br><span class="tres-doux">{% if r.source_url.startswith('http') %}<a href="{{ r.source_url }}" target="_blank" rel="noopener">{{ r.source_nom }}</a>{% else %}{{ r.source_nom }}{% endif %} · {{ r.licence }}</span>
+        <br><span class="badge {{ 'ok' if r.usage_commercial == 'oui' else ('danger' if r.usage_commercial == 'non' else 'attention') }}">{{ USAGES[r.usage_commercial] }}</span></figcaption>
+    </figure>
+    {% endfor %}
+  </div>
+  {% else %}
+  {{ vide("Aucune photo de référence", "Importez le catalogue, ou ajoutez vos propres photos ci-dessous.", "image") }}
+  {% endif %}
+  </div>
+</section>
+
+<div class="encart attention" style="margin:16px 0">{{ icone('ebay') }}<div>
+  <strong>Sur les annonces :</strong> un produit sans photo reçoit automatiquement une photo de référence compatible,
+  <strong>seulement si son usage commercial est autorisé</strong> — jamais pour l'écran ni le clavier / top case.
+  Les photos marquées « usage commercial interdit » restent une aide pour vous. eBay demande aussi au moins une photo de la vraie pièce pour un article d'occasion : ajoutez-la avant de publier.
+</div></div>
+
+{% call repli("J'ai l'accord écrit d'une source", "valider", cle="biblio-accord") %}
+<form method="post" class="carte-corps grille g2"><input type="hidden" name="action" value="autoriser">
+  <label>Source<select name="source_nom">{% for s in sources %}<option>{{ s }}</option>{% endfor %}</select></label>
+  <label>Preuve de l'accord (date, e-mail, personne)<input type="text" name="preuve" required></label>
+  <div><button type="submit" class="secondaire" data-confirmer="Passer toutes les images de cette source en usage commercial autorisé ?" data-confirmer-bouton="Confirmer">Autoriser l'usage sur les annonces</button></div>
+</form>
+{% endcall %}
+
+{% call repli("Ajouter ma propre photo de référence", "photo", cle="biblio-ajout") %}
+<form method="post" enctype="multipart/form-data" class="carte-corps grille g2">
+  <label>Type de pièce<select name="categorie_code" required>{% for ca in categories %}<option value="{{ ca.code }}">{{ ca.nom }}</option>{% endfor %}</select></label>
+  <label>Nom<input type="text" name="nom" placeholder="ex. Ventilateur gauche"></label>
+  <label>Va sur les références (vérifié par vous)<input type="text" name="references" required placeholder="A1706, A1708"></label>
+  <label>Numéro Apple (facultatif)<input type="text" name="numero_661" placeholder="923-01234"></label>
+  <label>Photo<input type="file" name="photo" accept="image/*" required></label>
+  <div><button type="submit" class="primaire">{{ icone('plus') }}Ajouter</button></div>
+</form>
+{% endcall %}
+{% endblock %}
