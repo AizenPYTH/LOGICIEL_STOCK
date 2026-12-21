@@ -17,7 +17,7 @@
 <div class="grille g-principal">
   <div class="pile">
     <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('document') }}Titre, prix, état</h2><span class="doux petit">SKU <span class="code">{{ produit.code }}</span></span></div>
+      <div class="carte-tete"><h2>{{ icone('document') }}Titre, prix, état</h2><span class="doux petit">SKU <span class="code">{{ a.sku or sku_auto }}</span></span></div>
       <div class="carte-corps formulaire">
         <label class="champ"><span>Titre <span class="compteur-car" data-compteur-pour="titre"></span></span>
           <input id="titre" type="text" name="titre" value="{{ a.titre }}" maxlength="80" required class="grand-champ"></label>
@@ -31,6 +31,9 @@
               {% for enum, id_, lib in ETATS %}<option value="{{ enum }}" data-id="{{ id_ }}" {{ 'selected' if a.etat == enum }}>{{ lib }}</option>{% endfor %}
             </select>
             <small class="aide">Proposé d'après le grade {{ grade(produit.grade) }} (réglable dans Paramètres → Données).</small></label>
+          <label class="champ"><span>SKU (libellé personnalisé)</span>
+            <input type="text" name="sku" value="{{ a.sku }}" maxlength="50" class="mono" placeholder="{{ sku_auto }}" {{ 'readonly' if a.statut == 'publiee' }}>
+            <small class="aide">{% if a.statut == 'publiee' %}En ligne : retirez l'annonce pour changer le SKU.{% else %}Vide = {{ sku_auto }}.{% endif %}</small></label>
           <div class="champ"><span>Quantité publiée</span>
             <div class="quantite-auto"><strong>{{ produit.disponibles }}</strong> <small class="doux">= pièces disponibles{% if a.statut == 'publiee' and a.quantite is not none and a.quantite != produit.disponibles %} · eBay affiche {{ a.quantite }}{% endif %}</small></div></div>
         </div>
@@ -105,15 +108,19 @@
 
     <section class="carte">
       <div class="carte-tete"><h2>{{ icone('photo') }}Photos</h2><span class="label">{{ photos|length }} / 24</span></div>
-      <div class="carte-corps">
+      <div class="carte-corps" data-photos-produit="{{ url_for('stock.produit_photos', code=produit.code) }}">
         {% if photos %}
-        <div class="photos">{% for ph in photos %}<div class="photo{{ ' douteuse' if ph.id in captures }}">{% if ph.id in captures %}<span class="alerte-photo">{{ icone('alerte') }}Capture d'écran ?</span>{% endif %}<img src="{{ url_for('stock.photo', photo_id=ph.id) }}" alt="Photo {{ loop.index }}" loading="lazy"><span class="rang">{{ loop.index }}{% if ph.url_ebay %} · eBay{% endif %}</span></div>{% endfor %}</div>
+        <div class="photos">{% for ph in photos %}<div class="photo{{ ' douteuse' if ph.id in captures }}">{% if ph.id in captures %}<span class="alerte-photo">{{ icone('alerte') }}Capture d'écran ?</span>{% endif %}<img src="{{ url_for('stock.photo', photo_id=ph.id) }}" alt="Photo {{ loop.index }}" loading="lazy"><span class="rang">{{ loop.index }}{% if ph.url_ebay %} · eBay{% endif %}</span>{% if provenance == 'produit' %}<button type="submit" class="discret petit texte-danger" formaction="{{ url_for('stock.photo_supprimer', photo_id=ph.id) }}" formnovalidate data-confirmer="Retirer cette photo ?" data-confirmer-bouton="Retirer" title="Retirer">{{ icone('corbeille') }}</button>{% endif %}</div>{% endfor %}</div>
         {% if captures %}<div class="encart attention" style="margin-top:10px">{{ icone('alerte') }}<div>Ce sont <strong>exactement les photos envoyées à eBay</strong>. {{ captures|length }} ressemble{{ 'nt' if captures|length > 1 }} à une capture d'écran de téléphone : si ce n'est pas la bonne, supprimez-la sur la fiche produit, ajoutez la vraie photo, puis « Mettre à jour sur eBay ».</div></div>{% endif %}
-        <p class="aide">Provenance : <strong>{{ provenance }}</strong>{% if provenance != 'produit' %} — ajoutez des photos propres au produit sur sa fiche pour les remplacer{% endif %}.</p>
+        <p class="aide">Provenance : <strong>{{ provenance }}</strong>{% if provenance != 'produit' %} — des photos ajoutées ci-dessous les remplacent{% endif %}.</p>
         {% else %}
         <div class="encart attention">{{ icone('alerte') }}<div>Aucune photo : eBay exige au moins une photo.</div></div>
         {% endif %}
-        <a class="bouton secondaire petit" href="{{ url_for('stock.produit', code=produit.code) }}" style="margin-top:8px">{{ icone('photo') }}Gérer les photos</a>
+        <div class="bande-photos" style="max-width:none;margin-top:8px"></div>
+        <label class="bouton secondaire petit ajout-photo" style="margin-top:8px">{{ icone('photo') }}Ajouter des photos
+          <input type="file" accept="image/*" multiple hidden data-ajout-photos></label>
+        <span class="sous" data-etat-photos></span>
+        <p class="aide">Ajoutées ici, elles deviennent les photos de ce produit (rechargez la page pour les classer ou les retirer).</p>
       </div>
     </section>
 

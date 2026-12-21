@@ -320,6 +320,10 @@ def rendre_description(conn, modele: str, v: dict, pr) -> tuple[str, list[str]]:
             paragraphe.append(texte)
     fermer_paragraphe()
     fermer_liste()
+    from .ebay.compte import reglages
+    r = reglages(conn)
+    if r.get("ebay_gabarit", "boutique") != "simple":
+        return rendre_boutique(conn, modele, v, pr, r), retirees
     corps = "\n".join(blocs)
     return ('<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#222">\n'
             + corps + "\n</div>"), retirees
@@ -334,3 +338,166 @@ def pour_produit(conn, pr, provenance_photos: str = "", titre: str | None = None
     description, retirees = rendre_description(conn, f["description"], v, pr)
     return {"titre": titre_calcule, "description": description, "absents_titre": absents_titre,
             "lignes_retirees": retirees, "fiche_personnalisee": f["personnalisee"]}
+
+
+# --------------------------------------------------------------------------
+# Mise en page « boutique » (modèle SNOWOLF) : en-tête, titre, sections, tableau
+# --------------------------------------------------------------------------
+
+_P = 'style="margin:0 0 10px;font-size:14px;line-height:1.65;color:#1c2430"'
+_NOTE = 'style="margin:0 0 10px;font-size:13px;line-height:1.6;color:#5a6a7c"'
+
+
+def _section(ancre: str, titre: str, corps: str) -> str:
+    return (f'<div id="{ancre}" style="margin:0 0 26px">'
+            f'<h2 style="margin:0 0 12px;padding:0 0 6px;font-size:14px;font-weight:bold;text-transform:uppercase;'
+            f'letter-spacing:.14em;color:#244b70;border-bottom:2px solid #244b70">{titre}</h2>{corps}</div>')
+
+
+def _tableau(lignes: list[tuple[str, str]]) -> str:
+    def e(x):
+        return html.escape(str(x), quote=False)
+    corps = "".join(
+        f'<tr style="background:{"#f3f6f9" if i % 2 == 0 else "#ffffff"}">'
+        f'<td style="width:40%;padding:12px 15px;border:1px solid #e5e9ed;font-size:13px;font-weight:bold;color:#244b70">{e(n)}</td>'
+        f'<td style="padding:12px 15px;border:1px solid #e5e9ed;font-size:14px;color:#1c2430">{e(val)}</td></tr>'
+        for i, (n, val) in enumerate(lignes))
+    return f'<table style="width:100%;border-collapse:collapse;margin:0 0 6px" cellpadding="0" cellspacing="0">{corps}</table>'
+
+
+def ecrans_identiques(pr) -> list[str]:
+    """Autres références qui montent le même écran (numéros Apple 661-… communs), couleur comprise."""
+    if pr["categorie_code"] != "ECR" or not pr["reference"]:
+        return []
+    autres: set[str] = set()
+    for n in apple.table_661().values():
+        refs = n.get("references") or []
+        if pr["reference"] in refs and n.get("piece") == "ECR" and (
+                not n.get("couleur") or not pr["couleur"] or n["couleur"] == pr["couleur"]):
+            autres.update(x for x in refs if x != pr["reference"])
+    return sorted(autres)
+
+
+def rendre_boutique(conn, modele: str, v: dict, pr, r: dict) -> str:
+    """Même fiche, présentée comme les annonces de la boutique : « # » titre, « ## » section,
+    « - Nom : valeur » ligne du tableau. La compatibilité, la livraison et les retours sont ajoutés."""
+    def e(x):
+        return html.escape(str(x), quote=False)
+    titre = v.get("titre", "")
+    sections: list[list] = []          # [titre, [(type, contenu)]]
+    compat: list[str] = []
+    intro: list[str] = []
+    for brute in (modele or "").splitlines():
+        ligne = brute.rstrip()
+        if not ligne.strip() or ligne.strip() == "{pied}":
+            continue
+        if ligne.strip() == "{caracteristiques}":
+            if not sections:
+                sections.append(["Caractéristiques", []])
+            sections[-1][1] += [("ligne", (n, val)) for n, val in produits.caracteristiques(conn, pr)]
+            continue
+        if [c for c in CHAMP.findall(ligne) if not v.get(c)]:
+            continue  # information inconnue : la ligne entière est retirée
+        texte = CHAMP.sub(lambda m: v.get(m.group(1), ""), ligne)
+        if ligne.startswith("# "):
+            titre = texte[2:].strip() or titre
+        elif ligne.startswith("## "):
+            sections.append([texte[3:].strip(), []])
+        elif texte.startswith("Compatible"):
+            compat.append(texte)
+        elif ligne.startswith("- "):
+            nom, sep, valeur = texte[2:].partition(" : ")
+            if not sections:
+                sections.append(["Caractéristiques", []])
+            sections[-1][1].append(("ligne", (nom.strip(), valeur.strip())) if sep else ("texte", texte[2:]))
+        else:
+            if not sections:
+                intro.append(texte)        # avant le premier intertitre : phrase d'accroche sous le titre
+            else:
+                sections[-1][1].append(("texte", texte))
+    nom = r.get("ebay_boutique_nom") or ""
+    logo = (r.get("ebay_boutique_logo") or "").strip()
+    morceaux = ['<div style="max-width:700px;margin:0 auto;border:1px solid #e5e9ed;background:#ffffff;'
+                'font-family:Arial,Helvetica,sans-serif;color:#1c2430">']
+    if nom or logo:
+        morceaux.append('<div style="text-align:center;padding:22px 20px 16px;border-bottom:1px solid #e5e9ed">'
+                        + (f'<img src="{html.escape(logo)}" alt="{e(nom)}" style="height:64px;width:auto;display:block;margin:0 auto 8px">'
+                           if logo.startswith("https://") else "")
+                        + (f'<div style="font-size:22px;font-weight:bold;letter-spacing:.2em;color:#0b2a4a">{e(nom)}</div>' if nom else "")
+                        + (f'<div style="margin-top:4px;font-size:11px;letter-spacing:.28em;color:#5a6a7c">{e(r.get("ebay_boutique_slogan") or "")}</div>'
+                           if r.get("ebay_boutique_slogan") else "") + "</div>")
+    morceaux.append('<div style="padding:26px 28px 8px">')
+    morceaux.append(f'<h1 style="margin:0 0 8px;text-align:center;font-size:24px;line-height:1.3;font-weight:bold;color:#0b2a4a">{e(titre)}</h1>')
+    if r.get("ebay_boutique_accroche"):
+        morceaux.append(f'<p style="margin:0 0 22px;text-align:center;font-size:12px;color:#8b95a5">{e(r["ebay_boutique_accroche"])}</p>')
+    for t in intro:
+        morceaux.append(f'<p style="margin:0 0 22px;text-align:center;font-size:14px;line-height:1.65;color:#1c2430">{e(t)}</p>')
+    # La première section à tableau est « Caractéristiques », avec le type de pièce et le grade en tête.
+    premiere = next((s for s in sections if any(t == "ligne" for t, _ in s[1])), None)
+    if premiere is None:
+        premiere = ["Caractéristiques", []]
+        sections.insert(0, premiere)
+    else:
+        sections.remove(premiere)
+        sections.insert(0, premiere)
+        premiere[0] = "Caractéristiques"
+    en_tete = [("Pièce", v["type"])] if v.get("type") else []
+    if v.get("grade_titre"):
+        en_tete.append(("Grade", v["grade_titre"]))
+    noms = {n for t, (n, *_r) in [(t, x if t == "ligne" else ("",)) for t, x in premiere[1]] if t == "ligne"}
+    premiere[1][:0] = [("ligne", x) for x in en_tete if x[0] not in noms]
+    etat_vu = False
+    for i, (nom_section, elements) in enumerate(sections):
+        lignes = [x for t, x in elements if t == "ligne"]
+        textes = [x for t, x in elements if t == "texte"]
+        est_etat = nom_section.lower().startswith("état")
+        if est_etat:
+            etat_vu = True
+            if v.get("grade_titre") and "—" not in nom_section:
+                nom_section = f"{nom_section} — {v['grade_titre']}"
+        if i == 0 and pr["origine"] == "apple" and lignes:
+            lignes.append(("Authenticité", "Pièce d'origine Apple"))
+        corps = "".join(f"<p {_P}>{e(t)}</p>" for t in textes if not (est_etat and t == v.get("photos")))
+        if lignes:
+            corps = _tableau(lignes) + corps if i == 0 else corps + _tableau(lignes)
+        if est_etat and v.get("photos"):
+            corps += f"<p {_NOTE}>{e(v['photos'])}</p>"
+        if corps:
+            morceaux.append(_section(f"section-{i + 1}", e(nom_section), corps))
+        if i == 0:
+            morceaux.append(_compatibilite(pr, v, compat))
+    if not sections:
+        morceaux.append(_compatibilite(pr, v, compat))
+    if not etat_vu and (v.get("grade_texte") or v.get("photos")):
+        corps = "".join(f"<p {_P}>{e(t)}</p>" for t in (v.get("grade_texte"), ) if t)
+        corps += f"<p {_NOTE}>{e(v['photos'])}</p>" if v.get("photos") else ""
+        morceaux.append(_section("etat", "État" + (f" — {e(v['grade_titre'])}" if v.get("grade_titre") else ""), corps))
+    if r.get("ebay_texte_livraison"):
+        morceaux.append(_section("livraison", "Livraison", f"<p {_P}>{e(r['ebay_texte_livraison'])}</p>"))
+    if r.get("ebay_texte_retours"):
+        morceaux.append(_section("retours", "Retours — 30 jours" if "30 jours" in r["ebay_texte_retours"] else "Retours",
+                                 f"<p {_P}>{e(r['ebay_texte_retours'])}</p>"))
+    if v.get("pied"):
+        morceaux.append(f"<p {_NOTE}>{e(v['pied'])}</p>")
+    morceaux.append("</div>")
+    if nom:
+        morceaux.append('<div style="padding:14px 20px;border-top:1px solid #e5e9ed;text-align:center;font-size:11px;'
+                        f'font-weight:bold;letter-spacing:.22em;color:#244b70">{e(nom)}</div>')
+    morceaux.append("</div>")
+    return "\n".join(m for m in morceaux if m)
+
+
+def _compatibilite(pr, v: dict, compat: list[str]) -> str:
+    def e(x):
+        return html.escape(str(x), quote=False)
+    textes = list(compat)
+    if not textes and v.get("modele"):
+        textes.append(f"Compatible : {v['modele']}.")
+    autres = ecrans_identiques(pr)
+    if autres:
+        textes.append("Écran identique, également compatible avec : " + ", ".join(autres) + ".")
+    if not textes:
+        return ""
+    corps = "".join(f"<p {_P}>{e(t)}</p>" for t in textes)
+    corps += f"<p {_NOTE}>Vérifiez la référence et le modèle exact de votre appareil avant commande.</p>"
+    return _section("compatibilite", "Compatibilité", corps)

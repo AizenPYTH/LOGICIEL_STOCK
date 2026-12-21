@@ -666,6 +666,29 @@ le PDF de la facture. La douchette USB et la saisie au clavier marchent
 aussi. La page scanner du téléphone ouverte par erreur sur le PC a un bouton
 **« Retour au logiciel »**.
 
+### Numéros Apple 661-… (référence de pièce)
+
+Un numéro Apple de pièce (ex. `661-05095`, écran) tapé ou scanné n'importe où
+(recherche, scan, réception, fiche du Mac, pièce seule) est **reconnu et converti en
+référence A…** : `661-05095` → écran de MacBook **A1706 ou A1708**. La recherche
+propose alors les MacBook et les écrans en stock de ces références. Quand un numéro
+couvre plusieurs références, le logiciel le dit et demande la référence gravée sous le
+Mac au lieu de choisir au hasard. Le numéro 661 n'est **jamais** imprimé sur les
+étiquettes ni mis dans les annonces. La liste (46 numéros, d'après la fiche
+« MacBook Display Match » et des sources publiques) est dans
+`stock/data/references_661.json` ; un numéro inconnu est signalé « à compléter ».
+
+### Ajouter une pièce seule (sans palette ni facture)
+
+**Pièces → Ajouter une pièce seule** (aussi dans Palettes et dans le menu des
+Pièces à vendre) : type de pièce, référence du Mac **ou numéro 661-…**, couleur,
+quantité (pièces identiques, 20 au plus), état technique, grade A/B/C, origine
+(« Original Apple » demande une preuve), provenance (Leboncoin, particulier…),
+date, prix payé (facultatif, gardé tel quel, jamais réparti) et note. La pièce
+rejoint le stock comme les autres : produit, étiquette, rangement, annonce eBay,
+traçabilité. L'achat apparaît dans **Palettes → Achats à l'unité** ; il n'est compté
+ni comme une palette de Mac ni comme un MacBook.
+
 ### Supprimer un Mac, une palette ou une pièce
 
 Pour une erreur de saisie ou un import en double :
@@ -729,12 +752,37 @@ paiement, retour et l'emplacement d'expédition.
    - **prix** : le dernier prix utilisé pour ce produit ou un produit identique ;
    - **photos** du produit, de la photothèque ou d'une pièce ;
    - **quantité** = nombre de pièces disponibles du produit.
-3. **Revue** : toutes les annonces préparées sur une page. Corrigez titres (compteur
-   de caractères), prix, état, catégorie ; ce qui bloque est signalé (photo
-   manquante, prix vide, titre trop long, ORIGINAL sans preuve…).
-4. **Publier la sélection** : la publication se fait en arrière-plan avec une
-   barre de progression ; vous pouvez continuer à travailler. Les annonces
-   refusées par eBay passent dans l'onglet *Erreurs* avec le message d'eBay.
+3. **Revue (atelier d'annonces)** : toutes les annonces prêtes sur une page. Pour
+   chaque ligne il ne reste que l'essentiel : **titre**, **prix**, **SKU** et
+   **photos**. Le bouton **Photo / Ajouter** de la ligne envoie les photos au produit
+   **sans quitter la page** (elles apparaissent aussitôt). État et catégorie sont
+   repliés dans « État, catégorie ». Ce qui bloque est signalé (photo manquante, prix
+   vide, titre trop long, ORIGINAL sans preuve…).
+4. **Publier la sélection** : cochez (10, 50 ou plus) et publiez ; la publication se
+   fait en arrière-plan avec une barre de progression. Les annonces refusées par eBay
+   passent en *Erreur* avec le message d'eBay.
+5. **Retirer la sélection** : en bas de la même page, la liste **En ligne sur eBay**.
+   Cochez puis **Retirer la sélection** : les annonces sont terminées sur eBay, les
+   pièces restent en stock et l'annonce revient dans la liste (badge « retirée
+   d'eBay ») pour être republiée plus tard. Pratique pour un essai : publiez
+   quelques annonces, vérifiez-les sur eBay, retirez-les.
+
+**SKU (libellé personnalisé)** : vide = automatique (code du produit, avec le préfixe
+du poste). Vous pouvez en taper un autre (lettres, chiffres, tiret, point, souligné ;
+50 caractères ; pas d'espace) dans la revue ou sur la page de l'annonce. Il doit être
+unique. Une fois l'annonce en ligne il ne peut plus changer chez eBay : retirez-la,
+changez le SKU, republiez. Les ventes avec ce SKU retrouvent le bon produit.
+
+**Description « boutique »** (par défaut) : en-tête avec logo et nom de la boutique
+(SNOWOLF, « VENDEUR FRANÇAIS »), titre, tableau des caractéristiques (pièce, grade,
+taille, couleur, référence…), compatibilité (pour un écran, les autres références
+qui montent le même écran d'après les numéros Apple 661-…), état et grade, livraison,
+retours 30 jours, pied de page. Seules les informations enregistrées sont écrites ;
+« les photos montrent la pièce exacte » n'apparaît que si c'est vrai, sinon « photos
+représentatives ». Nom, logo, accroche, textes de livraison et de retours, ou retour à
+la présentation simple : **Paramètres → eBay → Présentation des descriptions**. Les
+annonces déjà préparées gardent leur texte : « Modifier les annonces cochées →
+Régénérer la description » pour les mettre au nouveau modèle.
 
 Chaque produit a aussi sa page d'annonce détaillée (photos, caractéristiques,
 aperçu de la description, publier, mettre à jour, retirer).

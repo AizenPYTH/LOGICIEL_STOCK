@@ -5,6 +5,7 @@
 {% call tete("Pièces à vendre", "Les pièces identiques sont regroupées : un produit = une annonce eBay avec une quantité.") %}
   {% call plus() %}
     <a href="{{ url_for('stock.pieces') }}">{{ icone('piece') }}Pièces une par une (QR code)</a>
+    <a href="{{ url_for('stock.piece_ajouter') }}">{{ icone('plus') }}Ajouter une pièce seule (sans palette)</a>
     <a href="{{ url_for('stock.photos_manquantes') }}">{{ icone('alerte') }}Photos manquantes</a>
     <a href="{{ url_for('stock.phototheque') }}">{{ icone('image') }}Photothèque</a>
     <a href="{{ url_for('stock.bacs') }}">{{ icone('bac') }}Rangement</a>

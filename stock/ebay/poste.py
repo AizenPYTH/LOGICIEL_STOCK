@@ -46,6 +46,9 @@ def etranger(conn, valeur: str | None, item_id: str | None = None) -> bool:
     que les annonces au SKU préfixé d'un autre Stock Mac : ses autres annonces (EBAY MANAGER…) restent."""
     if item_id and conn.execute("SELECT 1 FROM annonces WHERE annonce_id = ?", (str(item_id),)).fetchone():
         return False  # publiée par ce logiciel
+    if valeur and valeur.strip() and conn.execute("SELECT 1 FROM annonces WHERE UPPER(sku) = UPPER(?)",
+                                                  (valeur.strip(),)).fetchone():
+        return False  # SKU personnalisé choisi sur ce poste
     s = (valeur or "").strip().upper()
     if prefixe(conn):
         return not s.startswith(prefixe(conn) + "-")

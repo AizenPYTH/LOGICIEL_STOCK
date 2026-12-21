@@ -242,6 +242,10 @@ def modele_depuis_nom(conn, nom: str) -> dict:
     ref = _RE_REFERENCE.search(texte)
     if ref:
         return {"reference": f"A{ref.group(1)}", "annee": None, "modele_id": None, "possibles": []}
+    p661 = apple.piece_661(texte)  # numéro de pièce Apple 661-… : la (ou les) référence(s) qu'il désigne
+    if p661 and p661["references"]:
+        seule = apple.reference_depuis_661(texte)
+        return {"reference": seule, "annee": None, "modele_id": None, "possibles": [] if seule else p661["references"]}
     bas = texte.lower()
     famille = next((f for cle, f in _FAMILLES if cle in bas), None)
     if not famille:

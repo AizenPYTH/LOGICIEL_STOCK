@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete with context %}
+{% block titre %}Ajouter une pièce seule{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.produits') }}">Pièces à vendre</a><span class="sep">/</span><strong>Pièce seule</strong>{% endblock %}
+{% block contenu %}
+{% call tete("Ajouter une pièce seule", "Une pièce achetée à l'unité, sans palette ni facture : elle rejoint le stock comme les autres (produit, étiquette, rangement, annonce eBay).") %}{% endcall %}
+
+{% if p661 %}
+<div class="encart info" style="margin-bottom:16px" data-p661>{{ icone('info') }}<div>{{ decrire_661(p661) }}</div></div>
+{% endif %}
+
+<form method="post" class="carte" data-piece-seule>
+  <div class="carte-corps grille g2">
+    <label>Type de pièce
+      <select name="categorie_id" required>
+        <option value="">Choisir…</option>
+        {% for c in categories %}<option value="{{ c.id }}" {{ 'selected' if categorie_defaut == c.id|string }}>{{ c.nom }}</option>{% endfor %}
+      </select></label>
+    <label>Référence du Mac ou numéro Apple 661-…
+      <input type="text" name="reference" value="{{ saisie }}" list="refs-apple" placeholder="A1706 ou 661-05095" autocomplete="off">
+      <span class="sous">Un numéro 661-… tapé ou scanné est converti en référence A… (il n'apparaît ni sur l'étiquette ni dans l'annonce).</span></label>
+    <datalist id="refs-apple">{% for r in references %}<option value="{{ r.reference }}">{{ r.famille }} {{ r.pouces }}" {{ r.debut }}{{ '-' ~ r.fin if r.fin != r.debut }}</option>{% endfor %}</datalist>
+    <label>Couleur (si elle compte)
+      <select name="couleur"><option value="">—</option>
+        {% for c in couleurs %}<option {{ 'selected' if valeurs.get('couleur') == c.couleur }}>{{ c.couleur }}</option>{% endfor %}</select></label>
+    <label>Quantité (pièces identiques)
+      <input type="number" name="quantite" min="1" max="20" value="{{ valeurs.get('quantite') or 1 }}"></label>
+    <label>État technique
+      <select name="etat_technique">{% for k, v in ETATS_TECHNIQUES.items() %}<option value="{{ k }}" {{ 'selected' if (valeurs.get('etat_technique') or 'fonctionnel') == k }}>{{ v }}</option>{% endfor %}</select></label>
+    <label>Grade esthétique
+      <select name="grade_esthetique">{% for g in ('A', 'B', 'C') %}<option {{ 'selected' if (valeurs.get('grade_esthetique') or 'B') == g }}>{{ g }}</option>{% endfor %}</select></label>
+    <label>Origine
+      <select name="origine">{% for k, v in ORIGINES.items() %}<option value="{{ k }}" {{ 'selected' if (valeurs.get('origine') or 'inconnue') == k }}>{{ v }}</option>{% endfor %}</select></label>
+    <label>Preuve (obligatoire pour « Original Apple »)
+      <input type="text" name="preuve" value="{{ valeurs.get('preuve', '') }}" placeholder="ex. numéro 661 gravé, étiquette Apple"></label>
+    <label>Provenance
+      <input type="text" name="provenance" value="{{ valeurs.get('provenance', '') }}" list="fournisseurs" placeholder="Achat à l'unité, Leboncoin, particulier…"></label>
+    <datalist id="fournisseurs">{% for fo in fournisseurs %}<option value="{{ fo.nom }}">{% endfor %}</datalist>
+    <label>Date d'achat
+      <input type="date" name="date_achat" value="{{ valeurs.get('date_achat') or aujourd_hui }}"></label>
+    <label>Prix payé (total, facultatif)
+      <input type="text" name="prix_achat" inputmode="decimal" value="{{ valeurs.get('prix_achat', '') }}" placeholder="ex. 45"></label>
+    <label>Note
+      <input type="text" name="note" value="{{ valeurs.get('note', '') }}"></label>
+  </div>
+  <div class="carte-pied">
+    <label class="case-a-cocher"><input type="checkbox" name="imprimer" value="1" {{ 'checked' if imprimer_defaut }}> Imprimer l'étiquette</label>
+    <button type="submit" class="primaire">{{ icone('plus') }}Ajouter au stock</button>
+  </div>
+</form>
+{% endblock %}

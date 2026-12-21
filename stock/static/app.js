@@ -1016,3 +1016,41 @@ document.addEventListener('click', function (e) {
   if (!ligne || e.target.closest('a, button, input, select, label')) { return; }
   window.location.href = ligne.getAttribute('data-lien');
 });
+
+/* Photos ajoutées sur place (atelier d'annonces, page d'annonce) : envoyées au produit sans quitter la page. */
+(function () {
+  'use strict';
+  document.addEventListener('change', function (ev) {
+    var champ = ev.target;
+    if (!champ.matches || !champ.matches('[data-ajout-photos]')) { return; }
+    var zone = champ.closest('[data-photos-produit]');
+    if (!zone || !champ.files.length || !window.StockPhotos) { return; }
+    var fichiers = Array.prototype.slice.call(champ.files);
+    var etat = zone.querySelector('[data-etat-photos]');
+    var bande = zone.querySelector('.bande-photos');
+    zone.classList.add('envoi');
+    window.StockPhotos.envoyer(zone.getAttribute('data-photos-produit'), fichiers, function (i, n) {
+      if (etat) { etat.textContent = 'Envoi ' + i + '/' + n + '…'; }
+    }).then(function (r) {
+      zone.classList.remove('envoi');
+      champ.value = '';
+      if (etat) { etat.textContent = r.message || (r.ok ? 'Photos ajoutées.' : 'Échec de l\u2019envoi.'); }
+      if (!r.ok || !bande) { return; }
+      var vide = bande.querySelector('.vide');
+      if (vide) { vide.remove(); }
+      fichiers.forEach(function (f) {
+        var img = document.createElement('img');
+        img.className = 'vignette';
+        img.alt = '';
+        img.src = URL.createObjectURL(f);
+        bande.appendChild(img);
+      });
+      var ligne = zone.closest('tr');
+      if (ligne) {
+        ligne.querySelectorAll('.badge.danger').forEach(function (b) {
+          if (/sans photo/.test(b.textContent)) { b.remove(); }
+        });
+      }
+    });
+  });
+})();

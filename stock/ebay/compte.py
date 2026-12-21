@@ -44,6 +44,15 @@ REGLAGES_PAR_DEFAUT = {
     "ebay_etat_non_teste": "FOR_PARTS_OR_NOT_WORKING",
     "ebay_pied_description": "Pièce démontée dans notre atelier, contrôlée et emballée avec soin. "
                              "Expédition rapide et suivie.",
+    # Mise en page des descriptions (modèle de la boutique SNOWOLF ; « simple » = ancienne présentation)
+    "ebay_gabarit": "boutique",
+    "ebay_boutique_nom": "SNOWOLF",
+    "ebay_boutique_slogan": "VENDEUR FRANÇAIS",
+    "ebay_boutique_logo": "https://i.ebayimg.com/00/s/NTAwWDQ2NQ==/z/R9IAAeSw1nRqlqcD/$_1.JPG?set_id=8800005007",
+    "ebay_boutique_accroche": "Expédition rapide · Préparation soignée · Vendeur eBay établi",
+    "ebay_texte_livraison": "Expédition rapide depuis la France. Chaque pièce est protégée et emballée avec soin"
+                            " pour arriver en parfait état.",
+    "ebay_texte_retours": "Retours acceptés sous 30 jours, conformément aux conditions de l'annonce.",
     "ebay_repris_le": "",               # réglages repris d'EBAY MANAGER le…
     "ebay_synchro_annonces_le": "",     # dernière relecture complète des annonces (horodatage)
     "ebay_synchro_ventes_le": "",       # dernière relecture des ventes (horodatage)

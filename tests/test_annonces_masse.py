@@ -1,0 +1,91 @@
+"""Annonces en masse : SKU modifiable, photos ajoutées sur place, retrait groupé, description « boutique ».
+
+eBay n'est jamais appelé : faux transport HTTP (test_ebay.FauxEbay). Aucune annonce réelle n'est publiée.
+"""
+
+import io
+from pathlib import Path
+
+import pytest
+
+from stock import fiches, produits
+from stock.ebay import produits_ebay
+from stock.services import ErreurMetier
+from test_ebay import JPEG, configurer, ebay  # noqa: F401 - fixture eBay partagée
+from test_produits_ebay import ecrans_identiques, preparer_publication
+
+
+def test_sku_personnalise(conn):
+    configurer(conn)
+    pr, _ = ecrans_identiques(conn, 2)
+    autre, _ = ecrans_identiques(conn, 1, grade="B")
+    a = produits_ebay.brouillon(conn, pr)
+    assert a["sku"] == "" and produits_ebay.sku_de(conn, pr) == pr["code"]
+    produits_ebay.enregistrer(conn, "Ali", pr, {**a, "sku": "ECR-A1466-A"})
+    assert produits_ebay.sku_de(conn, pr) == "ECR-A1466-A"
+    assert produits_ebay.produit_pour(conn, "ecr-a1466-a")["id"] == pr["id"]   # une vente retrouve le produit
+    b = produits_ebay.brouillon(conn, autre)
+    with pytest.raises(ErreurMetier, match="déjà utilisé"):
+        produits_ebay.enregistrer(conn, "Ali", autre, {**b, "sku": "ECR-A1466-A"})
+    with pytest.raises(ErreurMetier, match="SKU invalide"):
+        produits_ebay.enregistrer(conn, "Ali", autre, {**b, "sku": "avec espace"})
+    with pytest.raises(ErreurMetier, match="autre produit"):
+        produits_ebay.enregistrer(conn, "Ali", autre, {**b, "sku": pr["code"]})
+    # Vide = retour au SKU automatique
+    produits_ebay.enregistrer(conn, "Ali", pr, {**produits_ebay.brouillon(conn, pr), "sku": ""})
+    assert produits_ebay.sku_de(conn, pr) == pr["code"]
+
+
+def test_publication_avec_sku_personnalise_puis_bloque(conn, ebay, tmp_path):
+    pr, _ = preparer_publication(conn, ebay, tmp_path)
+    produits_ebay.enregistrer(conn, "Ali", pr, {**produits_ebay.brouillon(conn, pr), "sku": "MON-SKU-1"})
+    conn.commit()
+    ebay.repondre("PUT", r"/sell/inventory/v1/inventory_item/MON-SKU-1", 204)
+    produits_ebay.publier(conn, "Ali", produits.produit_par_code(conn, pr["code"]), tmp_path)
+    conn.commit()
+    assert any(x["chemin"].endswith("/inventory_item/MON-SKU-1") for x in ebay.appels)
+    with pytest.raises(ErreurMetier, match="en ligne"):
+        produits_ebay.enregistrer(conn, "Ali", pr, {**produits_ebay.brouillon(conn, pr), "sku": "AUTRE"})
+
+
+def test_revue_sku_photo_et_retrait_groupe(app, client, conn, ebay, tmp_path):
+    pr, _ = preparer_publication(conn, ebay, tmp_path)
+    dossier = Path(app.config["DOSSIER_DONNEES"]) / "photos"
+    dossier.mkdir(parents=True, exist_ok=True)
+    (dossier / "PR-00001_1.jpg").write_bytes(JPEG)
+    page = client.get("/ebay/revue").get_data(as_text=True)
+    assert f'name="sku_{pr["code"]}"' in page and "data-ajout-photos" in page
+    assert f'data-photos-produit="/produits/{pr["code"]}/photos"' in page
+    # SKU modifié depuis la liste
+    client.post("/ebay/revue", data={"lignes": pr["code"], "action": "enregistrer", f"titre_{pr['code']}": "Écran A1466",
+                                     f"prix_{pr['code']}": "79,90", f"sku_{pr['code']}": "LOT-ECR-7",
+                                     f"etat_{pr['code']}": "USED_EXCELLENT", f"categorie_{pr['code']}": "31569"})
+    assert produits_ebay.sku_de(conn, pr) == "LOT-ECR-7"
+    # Photo ajoutée sur place (même envoi que la page produit)
+    r = client.post(f"/produits/{pr['code']}/photos", data={"photos": (io.BytesIO(JPEG), "p.jpg")},
+                    headers={"Accept": "application/json", "X-Requested-With": "fetch"}, content_type="multipart/form-data")
+    assert r.status_code == 200 and r.json["ok"]
+    # Publication puis retrait groupé
+    ebay.repondre("PUT", r"/sell/inventory/v1/inventory_item/LOT-ECR-7", 204)
+    client.post("/ebay/revue", data={"publier": pr["code"], "action": "publier"})
+    assert produits_ebay.annonce_du_produit(conn, pr["id"])["statut"] == "publiee"
+    page = client.get("/ebay/revue").get_data(as_text=True)
+    assert 'name="retirer"' in page and "LOT-ECR-7" in page
+    ebay.repondre("POST", r"/sell/inventory/v1/offer/OFFRE-9/withdraw", corps={})
+    client.post("/ebay/revue", data={"retirer": pr["code"], "action": "retirer"})
+    assert produits_ebay.annonce_du_produit(conn, pr["id"])["statut"] == "terminee"
+    assert any(x["chemin"].endswith("/offer/OFFRE-9/withdraw") for x in ebay.appels)
+    # Retirée : elle revient dans la liste, prête à être republiée
+    assert "retirée d'eBay" in client.get("/ebay/revue").get_data(as_text=True)
+
+
+def test_description_boutique(conn):
+    configurer(conn)
+    pr, _ = ecrans_identiques(conn, 1)
+    d = fiches.pour_produit(conn, pr, provenance_photos="produit")["description"]
+    for attendu in ("SNOWOLF", "VENDEUR FRANÇAIS", "max-width:700px", "Compatibilité", "Livraison",
+                    "Retours — 30 jours", "Vérifiez la référence et le modèle exact", "#f3f6f9", "A1466"):
+        assert attendu in d, attendu
+    assert "{" not in d
+    # Photos représentatives : jamais « contractuelles »
+    assert "contractuelles" not in d and "Photos représentatives" in d

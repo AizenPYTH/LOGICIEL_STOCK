@@ -33,7 +33,8 @@ def test_fiche_carte_mere_n_invente_rien(conn):
     texte = fiches.pour_produit(conn, pr)
     d = texte["description"]
     # RAM soudée sur un A1466 : elle fait partie de la carte, la ligne est remplie avec la valeur enregistrée.
-    assert "Mémoire soudée sur la carte : 8 Go" in d
+    # Présentation « boutique » (par défaut) : la ligne devient une rangée du tableau des caractéristiques.
+    assert "Mémoire soudée sur la carte</td>" in d and ">8 Go</td>" in d
     # SSD amovible : la capacité du Mac n'est pas celle de la carte, la ligne disparaît.
     assert "Stockage soudé" not in d and "256" not in d
     # Processeur non renseigné : la ligne est retirée, jamais devinée.
@@ -77,7 +78,11 @@ def test_fiche_personnalisee_et_champs_inconnus(conn):
     assert "Processeur" not in texte["description"]
     # Le texte de la fiche est échappé : pas de HTML injecté par mégarde.
     assert "&amp; &lt;b&gt;vu&lt;/b&gt;" in texte["description"]
-    assert f"<li>Code : {pr['code']}" in texte["description"]
+    assert f">Code</td>" in texte["description"] and f">{pr['code']} &amp;" in texte["description"]
+    # Présentation simple (réglage) : la même fiche en liste.
+    services.enregistrer_parametres(conn, {"ebay_gabarit": "simple"}) if hasattr(services, "enregistrer_parametres") \
+        else conn.execute("INSERT OR REPLACE INTO parametres (cle, valeur) VALUES ('ebay_gabarit', 'simple')")
+    assert f"<li>Code : {pr['code']}" in fiches.pour_produit(conn, pr)["description"]
     # Un nouveau brouillon suit la fiche ; la remise d'origine revient au modèle livré.
     assert produits_ebay.brouillon(conn, pr)["titre"] == texte["titre"]
     fiches.reinitialiser(conn, "Ali", "ECR")

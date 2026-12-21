@@ -240,6 +240,7 @@ def _contexte():
         "GRADES": produits.GRADES,
         "DISPOSITIONS": impression.DISPOSITIONS,
         "ORIGINES": produits.ORIGINES,
+        "decrire_661": apple.decrire_661,
         "version": current_app.config["VERSION"],
         "nav": stats,
         "etat": etat_systeme(),
@@ -349,7 +350,9 @@ def recherche():
     q = request.args.get("q", "").strip()
     resultats = services.rechercher(conn(), q) if q else None
     if resultats is not None:
-        resultats["modeles"] = apple.rechercher(conn(), q)[:20]
+        p661 = resultats.get("p661")
+        resultats["modeles"] = ([m for ref in p661["references"] for m in apple.rechercher(conn(), ref)][:20]
+                                if p661 and p661["references"] else apple.rechercher(conn(), q)[:20])
     return render_template("recherche.html", q=q, resultats=resultats)
 
 
@@ -884,6 +887,9 @@ def api_scan():
         if supprime:
             return _api_erreur(f"{saisie.upper()} a été supprimé le {supprime['horodatage'][:10]}"
                                + (f" par {supprime['operateur']}" if supprime["operateur"] else "") + ".", 404)
+        p661 = apple.piece_661(saisie)
+        if p661:  # numéro de pièce Apple 661-… : on dit à quel Mac il correspond
+            return jsonify({"ok": True, "action": "info", "carte": None, "message": apple.decrire_661(p661)})
         if saisie.upper() in etiquettes.CODES_TEST_PAIRE + ("P-000245", "TEST"):
             return jsonify({"ok": True, "action": "test", "carte": None,
                             "message": f"Étiquette de test {saisie.upper()} bien lue : l'impression et le scan fonctionnent."})

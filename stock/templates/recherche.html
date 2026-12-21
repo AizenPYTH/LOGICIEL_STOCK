@@ -10,6 +10,16 @@
   </div>
 </form>
 
+{% if resultats and resultats.p661 %}
+<div class="encart {{ 'info' if resultats.p661.connu else 'attention' }}" style="margin:14px 0" data-p661>{{ icone('info') }}<div>
+  <strong>Numéro de pièce Apple.</strong> {{ decrire_661(resultats.p661) }}
+  {% if resultats.p661.references %}<div class="actions" style="margin-top:6px">{% for ref in resultats.p661.references %}
+    <a class="bouton petit secondaire" href="{{ url_for('stock.macs', reference=ref) }}">MacBook {{ ref }}</a>
+    <a class="bouton petit discret" href="{{ url_for('stock.produits', reference=ref, categorie=resultats.p661.piece) }}">Écrans {{ ref }} en stock</a>
+  {% endfor %}</div>{% endif %}
+  {% if resultats.p661.sources %}<div class="doux petit" style="margin-top:4px">Source : {{ resultats.p661.sources|join(' ; ') }}</div>{% endif %}
+</div></div>
+{% endif %}
 {% if resultats %}
   {% set total = resultats.lots|length + resultats.macs|length + resultats.pieces|length + resultats.produits|length + resultats.modeles|length %}
   {% if total == 0 %}<div class="carte">{{ vide("Aucun résultat pour « " ~ q ~ " »", "Vérifiez le code scanné ou essayez un autre mot.", "recherche") }}</div>{% endif %}

@@ -3,7 +3,7 @@
 {% block titre %}{{ piece.code }}{% endblock %}
 {% block fil %}<a href="{{ url_for('stock.pieces') }}">Pièces</a><span class="sep">/</span>{% if piece.produit_code %}<a href="{{ url_for('stock.produit', code=piece.produit_code) }}">{{ piece.produit_code }}</a><span class="sep">/</span>{% endif %}<strong>{{ piece.code }}</strong>{% endblock %}
 {% block contenu %}
-{% call tete(piece.groupe_libelle or piece.categorie, piece.categorie ~ " démontée de " ~ piece.mac_code ~ " — palette " ~ piece.lot_code, surtitre="Pièce physique", code=piece.code) %}
+{% call tete(piece.groupe_libelle or piece.categorie, (piece.categorie ~ " achetée seule — " ~ piece.fournisseur) if piece.mac_statut == 'piece_seule' else (piece.categorie ~ " démontée de " ~ piece.mac_code ~ " — palette " ~ piece.lot_code), surtitre="Pièce physique", code=piece.code) %}
   <form action="{{ url_for('stock.etiquettes_imprimer') }}" method="post" class="en-ligne">
     <input type="hidden" name="codes" value="{{ piece.code }}"><input type="hidden" name="reimpression" value="1">
     <input type="hidden" name="retour" value="{{ request.full_path }}">
@@ -35,7 +35,8 @@
           <dt>Authenticité</dt><dd>{{ origine(piece.origine) }}{% if piece.preuve_origine %}<div class="sous">{{ piece.preuve_origine }}</div>{% endif %}</dd>
           {% if piece.dommage %}<dt>Défaut</dt><dd style="color:var(--danger)">{{ piece.dommage_note or 'signalé' }}</dd>{% endif %}
           <dt>Fournisseur</dt><dd>{{ piece.fournisseur }}</dd>
-          <dt>Mac d'origine</dt><dd><a class="code" href="{{ url_for('stock.mac', code=piece.mac_code) }}">{{ piece.mac_code }}</a>{{ ' · S/N ' ~ piece.numero_serie if piece.numero_serie }}</dd>
+          {% if piece.mac_statut == 'piece_seule' %}<dt>Achat</dt><dd>Pièce achetée seule · <a class="code" href="{{ url_for('stock.lot', code=piece.lot_code) }}">{{ piece.lot_code }}</a></dd>
+          {% else %}<dt>Mac d'origine</dt><dd><a class="code" href="{{ url_for('stock.mac', code=piece.mac_code) }}">{{ piece.mac_code }}</a>{{ ' · S/N ' ~ piece.numero_serie if piece.numero_serie }}</dd>{% endif %}
           <dt>Produit</dt><dd>{% if piece.produit_code %}<a class="code" href="{{ url_for('stock.produit', code=piece.produit_code) }}">{{ piece.produit_code }}</a>{% elif a_completer %}<span class="badge attention">à compléter</span><div class="sous">Pour la regrouper avec les pièces identiques, indiquez : {{ a_completer|join(', ') }}{% if 'grade' not in a_completer %} (fiche du <a href="{{ url_for('stock.mac', code=piece.mac_code) }}">{{ piece.mac_code }}</a>){% endif %}.</div>{% else %}<span class="tres-doux">—</span>{% endif %}</dd>
           <dt>Emplacement</dt><dd>{% if piece.bac_code %}<a class="code" href="{{ url_for('stock.bac', code=piece.bac_code) }}">{{ piece.bac_code }}</a> · {{ piece.emplacement or 'emplacement non défini' }}{{ ' · zone ' ~ piece.zone if piece.zone }}{% elif piece.statut in ('en_stock', 'interne', 'reservee') %}<span class="badge attention">à ranger</span>{% else %}<span class="tres-doux">—</span>{% endif %}</dd>
         </dl>

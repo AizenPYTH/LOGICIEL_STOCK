@@ -42,10 +42,17 @@ def attributs_mac(conn, mac) -> dict:
     """Caractéristiques du Mac recopiées sur chaque pièce qui en sort."""
     m = apple.modele(conn, mac["modele_id"])
     p = apple.processeur(conn, mac["processeur_id"])
+    famille = m["famille"] if m else None
+    pouces = m["pouces"] if m else None
+    if not m and mac["reference"]:
+        # Année inconnue : la famille et la taille restent sûres si toutes les années de la référence concordent.
+        variantes = {(x["famille"], x["pouces"]) for x in apple.modeles(conn, reference=mac["reference"])}
+        if len(variantes) == 1:
+            famille, pouces = variantes.pop()
     return {
         "reference": mac["reference"] or (m["reference"] if m else None),
-        "famille": m["famille"] if m else None,
-        "pouces": m["pouces"] if m else None,
+        "famille": famille,
+        "pouces": pouces,
         "annee": m["annee"] if m else None,
         "periode": m["periode"] if m else None,
         "couleur": mac["couleur"],

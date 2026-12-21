@@ -81,6 +81,11 @@ def lire_ligne(conn, texte: str, n: int) -> dict | None:
     reference = f"A{m.group(1)}" if m else None
     if m:
         reste = reste.replace(m.group(0), " ")
+    # Numéro de pièce Apple 661-… : converti en référence s'il n'en désigne qu'une ; jamais lu comme quantité.
+    p661 = apple.piece_661(source)
+    if p661:
+        reste = apple.RE_661.sub(" ", reste)
+        reference = reference or apple.reference_depuis_661(source)
     series = [t for t in _RE_SERIE.findall(source.upper()) if _serie_plausible(t, reference)]
     for s in series:
         reste = re.sub(re.escape(s), " ", reste, flags=re.I)
@@ -103,7 +108,8 @@ def lire_ligne(conn, texte: str, n: int) -> dict | None:
     couleur = apple.trouver_couleur(conn, reste)
     return {"n": n, "source": source[:200], "quantite": quantite if quantite is not None else 1,
             "reference": reference, "couleur": couleur, "couleur_lue": couleur, "annee": annee, "modele_id": None,
-            "numero_serie": series[0] if series else None, "grade": grade, "ignoree": False}
+            "numero_serie": series[0] if series else None, "grade": grade, "ignoree": False,
+            "lu_661": apple.decrire_661(p661) if p661 else None}
 
 
 def _normaliser_entete(cellule) -> str:
@@ -267,7 +273,13 @@ def verifier(conn, lignes: list[dict]) -> list[dict]:
         if ligne.get("ignoree"):
             continue
         ref = (ligne.get("reference") or "").upper() or None
+        if ref and apple.piece_661(ref):  # 661-… tapé dans la case Référence
+            ligne["lu_661"] = apple.decrire_661(apple.piece_661(ref))
+            ref = apple.reference_depuis_661(ref)
         ligne["reference"] = ref
+        if ligne.get("lu_661"):
+            (ligne["infos"] if ref else ligne["avertissements"]).append(
+                ligne["lu_661"] + (f" Référence retenue : {ref}." if ref else " Indiquez la référence du Mac."))
         serie = (ligne.get("numero_serie") or "").upper().replace(" ", "") or None
         ligne["numero_serie"] = serie
         if not ref and not serie and ligne.get("produit_facture"):

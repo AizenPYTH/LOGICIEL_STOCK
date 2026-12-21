@@ -8,7 +8,7 @@ from flask import Response, abort, current_app, flash, jsonify, redirect, render
 
 from . import photos as photos_mod
 from . import produits, services
-from .ebay import annonces, api, compte, ebay_manager, produits_ebay, synchro
+from .ebay import annonces, api, compte, ebay_manager, poste, produits_ebay, synchro
 from .ebay.client import ErreurEbay
 from .services import ErreurMetier
 from .web import bp, conn, ecrire, operateur, retour_sur
@@ -112,7 +112,8 @@ def parametres_ebay():
         valeurs = {k: f.get(k) for k in (
             "ebay_client_id", "ebay_runame", "ebay_environnement", "ebay_politique_livraison",
             "ebay_politique_paiement", "ebay_politique_retour", "ebay_emplacement", "ebay_tva", "ebay_etat_ok",
-            "ebay_etat_defectueux", "ebay_etat_non_teste", "ebay_pied_description") if k in f}
+            "ebay_etat_defectueux", "ebay_etat_non_teste", "ebay_pied_description",
+            "ebay_gabarit", "ebay_boutique_nom", "ebay_boutique_slogan", "ebay_boutique_logo", "ebay_boutique_accroche", "ebay_texte_livraison", "ebay_texte_retours") if k in f}
         if f.get("ebay_client_secret"):
             valeurs["ebay_client_secret"] = f["ebay_client_secret"]
         avant = compte.reglages(conn())
@@ -389,6 +390,8 @@ def _lire_revue(f, codes):
         if f"titre_{code}" in f:
             lignes[code] = {"titre": f.get(f"titre_{code}", ""), "prix": f.get(f"prix_{code}", ""),
                             "etat": f.get(f"etat_{code}", ""), "categorie_id": f.get(f"categorie_{code}", "")}
+            if f"sku_{code}" in f:
+                lignes[code]["sku"] = f.get(f"sku_{code}", "")
     return lignes
 
 
@@ -438,6 +441,31 @@ def ebay_revue():
                     for message in resultat["refus"][:8]:
                         flash(message, "erreur")
             return redirect(retour + ("&" if "?" in retour else "?") + "coches=" + ",".join(coches))
+        if action == "retirer":
+            a_retirer = [x for x in f.getlist("retirer") if x]
+            if not a_retirer:
+                flash("Cochez les annonces en ligne à retirer.", "erreur")
+            elif current_app.config.get("DEMO"):
+                from . import MESSAGE_EBAY_DEMO
+                flash(MESSAGE_EBAY_DEMO, "attention")
+            else:
+                faits, refus = [], []
+                for code in a_retirer[:produits_ebay.MAX_LOT]:
+                    pr = produits.produit_par_code(c, code)
+                    try:
+                        if not pr:
+                            raise ErreurMetier(f"{code} : produit introuvable.")
+                        produits_ebay.retirer(c, operateur(), pr)
+                        c.commit()
+                        faits.append(code)
+                    except (ErreurEbay, ErreurMetier) as exc:
+                        c.rollback()
+                        refus.append(f"{code} : {exc}")
+                if faits:
+                    flash(f"{len(faits)} annonce(s) retirée(s) d'eBay. Elles restent ici en brouillon pour être republiées.", "ok")
+                for message in refus[:10]:
+                    flash(message, "erreur")
+            return redirect(retour)
         if action == "supprimer":
             def supprimer(cx):
                 n = 0
@@ -466,7 +494,7 @@ def ebay_revue():
                 flash("Une publication est déjà en cours.", "info")
         return redirect(retour)
     filtre = [x.strip().upper() for x in request.args.get("codes", "").split(",") if x.strip()]
-    sql = produits.SQL_PRODUIT + " WHERE a.statut IN ('brouillon', 'erreur')"
+    sql = produits.SQL_PRODUIT + " WHERE a.statut IN ('brouillon', 'erreur', 'terminee')"
     args: list = []
     if filtre:
         sql += f" AND pr.code IN ({','.join('?' * len(filtre))})"
@@ -477,6 +505,7 @@ def ebay_revue():
         a = produits_ebay.brouillon(c, pr)
         liste, provenance = photos_mod.pour_produit(c, pr)
         revue.append({"pr": pr, "a": a, "photo": liste[0]["id"] if liste else None, "nb_photos": len(liste),
+                      "photos": [ph["id"] for ph in liste[:6]], "sku_auto": poste.sku(c, pr["code"]),
                       "provenance": provenance, "captures": photos_mod.captures(liste, dossier_photos())})
     produits_ebay.controle(c, revue)
     # Groupes pour cocher d'un clic : type de pièce, référence du Mac, grade, prêtes / à corriger.
@@ -490,7 +519,14 @@ def ebay_revue():
     r = compte.reglages(c)
     publication = produits_ebay.etat_publication()
     coches = set(x for x in request.args.get("coches", "").split(",") if x)
-    return render_template("ebay_revue.html", revue=revue, filtre=filtre, ETATS=compte.ETATS, etat_ebay=compte.etat(c),
+    en_ligne = []
+    for pr in c.execute(produits.SQL_PRODUIT + " WHERE a.statut = 'publiee' AND a.offre_id IS NOT NULL"
+                        " ORDER BY a.publie_le DESC LIMIT ?", (produits_ebay.MAX_LOT,)).fetchall():
+        a = produits_ebay.brouillon(c, pr)
+        liste, _ = photos_mod.pour_produit(c, pr)
+        en_ligne.append({"pr": pr, "a": a, "photo": liste[0]["id"] if liste else None,
+                         "sku": produits_ebay.sku_de(c, pr)})
+    return render_template("ebay_revue.html", revue=revue, filtre=filtre, en_ligne=en_ligne, ETATS=compte.ETATS, etat_ebay=compte.etat(c),
                            manque=annonces.reglages_manquants(r), publication=publication,
                            env=r["ebay_environnement"], url_annonce=annonces.url_annonce,
                            groupes=sorted(groupes.values(), key=lambda g: (g["famille"], -g["n"])), coches=coches,
@@ -553,6 +589,8 @@ def produit_ebay(code):
             "etat": f.get("etat"), "categorie_id": f.get("categorie_id"), "categorie_nom": f.get("categorie_nom"),
             "aspects": annonces.lire_aspects_formulaire(f.getlist("aspect_nom"), f.getlist("aspect_valeur")),
         }
+        if "sku" in f:
+            donnees["sku"] = f.get("sku")
         _, erreur = ecrire(lambda cx: produits_ebay.enregistrer(cx, operateur(), pr, donnees),
                            None if action == "publier" else "Annonce enregistrée.")
         if not erreur and action == "publier":
@@ -570,6 +608,7 @@ def produit_ebay(code):
     liste, provenance = photos_mod.pour_produit(c, pr)
     return render_template(
         "produit_ebay.html", produit=pr, a=a, r=r, etat_ebay=compte.etat(c), ETATS=compte.ETATS,
+        sku_auto=poste.sku(c, pr["code"]),
         LIBELLE_ETAT=compte.LIBELLE_ETAT, photos=liste, provenance=provenance,
         captures=photos_mod.captures(liste, dossier_photos()),
         prix_memoire=produits_ebay.prix_deja_utilise(c, pr), problemes=produits_ebay.problemes(a, pr, len(liste)),

@@ -55,8 +55,47 @@ def annonce_du_produit(conn, produit_id: int):
     return conn.execute("SELECT * FROM annonces WHERE produit_id = ?", (produit_id,)).fetchone()
 
 
+RE_SKU = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._\-]{0,49}$")
+
+
+def sku_de(conn, pr, ligne=None) -> str:
+    """SKU envoyé à eBay : celui choisi par l'utilisateur, sinon le code du produit (préfixe du poste compris)."""
+    ligne = ligne if ligne is not None else annonce_du_produit(conn, pr["id"])
+    if ligne is not None and "sku" in ligne.keys() and (ligne["sku"] or "").strip():
+        return ligne["sku"].strip()
+    return poste.sku(conn, pr["code"])
+
+
+def verifier_sku(conn, pr, sku: str | None) -> str | None:
+    """SKU saisi (libellé personnalisé) : vide = automatique. Unique et inchangeable une fois l'annonce en ligne."""
+    s = (sku or "").strip()
+    if not s or s.upper() == poste.sku(conn, pr["code"]).upper():
+        s = None
+    ligne = annonce_du_produit(conn, pr["id"])
+    actuel = (ligne["sku"] if ligne is not None and "sku" in ligne.keys() else None) or None
+    if (s or None) == actuel:
+        return actuel
+    if ligne is not None and ligne["offre_id"] and ligne["statut"] == "publiee":
+        raise ErreurMetier(f"{pr['code']} : l'annonce est en ligne, son SKU ne peut plus changer chez eBay."
+                           " Retirez-la puis republiez-la avec le nouveau SKU.")
+    if s is None:
+        return None
+    if not RE_SKU.match(s):
+        raise ErreurMetier(f"{pr['code']} : SKU invalide : 50 caractères au plus, lettres, chiffres, tiret, point ou souligné (pas d'espace).")
+    if CODE_PRODUIT.match(s) and s.upper() != pr["code"]:
+        raise ErreurMetier(f"{pr['code']} : « {s} » est le code d'un autre produit.")
+    if conn.execute("SELECT 1 FROM annonces WHERE UPPER(sku) = UPPER(?) AND produit_id IS NOT ?", (s, pr["id"])).fetchone():
+        raise ErreurMetier(f"{pr['code']} : le SKU « {s} » est déjà utilisé par une autre annonce.")
+    return s
+
+
 def produit_pour(conn, sku: str | None, item_id: str | None = None):
-    """Le produit vendu par une annonce : SKU PR-… ou n° d'annonce publiée par ce logiciel."""
+    """Le produit vendu par une annonce : SKU personnalisé, SKU PR-… ou n° d'annonce publiée par ce logiciel."""
+    if sku and sku.strip():
+        ligne = conn.execute("SELECT produit_id FROM annonces WHERE UPPER(sku) = UPPER(?) AND produit_id IS NOT NULL",
+                             (sku.strip(),)).fetchone()
+        if ligne:
+            return produits.produit_par_id(conn, ligne["produit_id"])
     code = poste.code_du_sku(conn, sku)
     if code and CODE_PRODUIT.match(code):
         pr = produits.produit_par_code(conn, code)
@@ -232,6 +271,7 @@ def _depuis_ligne(ligne) -> dict:
         "erreur": ligne["erreur"], "annonce_id": ligne["annonce_id"], "offre_id": ligne["offre_id"],
         "publie_le": ligne["publie_le"], "quantite": ligne["quantite"], "maj_le": ligne["maj_le"],
         "quantite_max": ligne["quantite_max"] if "quantite_max" in ligne.keys() else None,
+        "sku": (ligne["sku"] if "sku" in ligne.keys() else None) or "",
     }
 
 
@@ -253,7 +293,7 @@ def brouillon(conn, pr) -> dict:
         "categorie_nom": memo.get("categorie_ebay_nom") or defaut[1],
         "aspects": aspects_initiaux(pr, memo.get("aspects", {})), "memoire": memo,
         "statut": None, "erreur": None, "annonce_id": None, "offre_id": None, "publie_le": None,
-        "quantite": None, "maj_le": None, "quantite_max": None,
+        "quantite": None, "maj_le": None, "quantite_max": None, "sku": "",
     }
 
 
@@ -294,6 +334,8 @@ def enregistrer(conn, operateur, pr, donnees: dict) -> None:
     if aspects is None:
         aspects = json.loads(existante["aspects"] or "{}") if existante else {}
     prix = _prix(donnees.get("prix"))
+    sku = verifier_sku(conn, pr, donnees["sku"]) if "sku" in donnees else (
+        existante["sku"] if existante is not None and "sku" in existante.keys() else None)
     valeurs = (
         titre, donnees.get("description") or "", prix, donnees.get("etat") or None, categorie_id or None,
         (donnees.get("categorie_nom") or "").strip() or None, json.dumps(aspects, ensure_ascii=False), maintenant(),
@@ -301,14 +343,16 @@ def enregistrer(conn, operateur, pr, donnees: dict) -> None:
     if existante:
         conn.execute(
             "UPDATE annonces SET titre = ?, description = ?, prix = ?, etat = ?, categorie_ebay_id = ?,"
-            " categorie_ebay_nom = ?, aspects = ?, maj_le = ?,"
+            " categorie_ebay_nom = ?, aspects = ?, maj_le = ?, sku = ?,"
             " statut = CASE WHEN statut = 'erreur' THEN 'brouillon' ELSE statut END WHERE produit_id = ?",
-            (*valeurs, pr["id"]))
+            (*valeurs, sku, pr["id"]))
+        if sku != (existante["sku"] if "sku" in existante.keys() else None):
+            journaliser(conn, operateur, pr["code"], "SKU eBay modifié", sku or f"automatique ({poste.sku(conn, pr['code'])})")
     else:
         conn.execute(
             "INSERT INTO annonces (titre, description, prix, etat, categorie_ebay_id, categorie_ebay_nom, aspects,"
-            " maj_le, produit_id, cree_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (*valeurs, pr["id"], maintenant()))
+            " maj_le, produit_id, cree_le, sku) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (*valeurs, pr["id"], maintenant(), sku))
         journaliser(conn, operateur, pr["code"], "Annonce eBay préparée", titre)
     if prix:
         conn.execute("UPDATE produits SET prix = ?, maj_le = ? WHERE id = ?", (prix, maintenant(), pr["id"]))
@@ -522,7 +566,7 @@ def publier(conn, operateur, pr, dossier_photos: Path) -> dict:
     if not ligne:
         raise ErreurMetier(f"{pr['code']} : préparez d'abord l'annonce.")
     a = _depuis_ligne(ligne)
-    a.update(sku=poste.sku(conn, pr["code"]), categorie_id=ligne["categorie_ebay_id"],
+    a.update(sku=sku_de(conn, pr, ligne), categorie_id=ligne["categorie_ebay_id"],
              quantite=quantite_publiee(pr["disponibles"], ligne["quantite_max"]))
     liste, _ = photos.pour_produit(conn, pr)
     # Même contrôle que l'atelier d'annonces : photo, prix, titre en double, champ {…} oublié.
@@ -604,7 +648,7 @@ def corriger_quantites(conn, operateur=None) -> dict:
     demandes = []
     for pr in lignes:
         ligne = annonce_du_produit(conn, pr["id"])
-        demandes.append({"sku": poste.sku(conn, pr["code"]), "code": pr["code"], "offre_id": ligne["offre_id"],
+        demandes.append({"sku": sku_de(conn, pr, ligne), "code": pr["code"], "offre_id": ligne["offre_id"],
                          "avant": pr["annonce_quantite"],
                          "quantite": quantite_publiee(pr["disponibles"], ligne["quantite_max"])})
     resultats = api.mettre_a_jour_quantites(r["ebay_environnement"], compte.jeton_utilisateur(conn), demandes)

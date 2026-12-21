@@ -1,0 +1,600 @@
+{
+ "version": "2026-12-21",
+ "description": "Numéros de pièce Apple 661-… (ensembles écran) → référence du MacBook (A1706…). Sert à reconnaître un 661 saisi ou scanné ; il n'est jamais imprimé ni ajouté aux annonces.",
+ "a_completer": [
+  "A2442",
+  "A2779",
+  "A2918",
+  "A2992",
+  "A2991",
+  "A2780 (autres couleurs)",
+  "A1534",
+  "A1278",
+  "A1286"
+ ],
+ "numeros": [
+  {
+   "numero": "661-02360",
+   "references": [
+    "A1502"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Recherche web (vendeurs de pièces : TechToro, Blisscomputers, DVwarehouse, iFixit…) — à vérifier"
+   ],
+   "note": "début 2015"
+  },
+  {
+   "numero": "661-02397",
+   "references": [
+    "A1466"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Recherche web (vendeurs de pièces : TechToro, Blisscomputers, DVwarehouse, iFixit…) — à vérifier"
+   ],
+   "note": "2013 à 2017"
+  },
+  {
+   "numero": "661-02532",
+   "references": [
+    "A1398"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Recherche web (vendeurs de pièces : TechToro, Blisscomputers, DVwarehouse, iFixit…) — à vérifier"
+   ],
+   "note": "mi-2015"
+  },
+  {
+   "numero": "661-05095",
+   "references": [
+    "A1706",
+    "A1708"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Fiche Snowolf « MacBook Display Match »"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-05096",
+   "references": [
+    "A1706",
+    "A1708"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Fiche Snowolf « MacBook Display Match »"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-05323",
+   "references": [
+    "A1706",
+    "A1708"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Fiche Snowolf « MacBook Display Match »"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-05324",
+   "references": [
+    "A1706",
+    "A1708"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Fiche Snowolf « MacBook Display Match »"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-06375",
+   "references": [
+    "A1707"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Fiche Snowolf « MacBook Display Match »"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-07970",
+   "references": [
+    "A1706",
+    "A1708"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Fiche Snowolf « MacBook Display Match »"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-07971",
+   "references": [
+    "A1706",
+    "A1708"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Fiche Snowolf « MacBook Display Match »"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-08030",
+   "references": [
+    "A1707"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Fiche Snowolf « MacBook Display Match »"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-09733",
+   "references": [
+    "A1932",
+    "A2179"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Fiche Snowolf « MacBook Display Match »"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-09734",
+   "references": [
+    "A1932",
+    "A2179"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Fiche Snowolf « MacBook Display Match »"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-09735",
+   "references": [
+    "A1932",
+    "A2179"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Fiche Snowolf « MacBook Display Match »"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-10037",
+   "references": [
+    "A1989",
+    "A2159"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Fiche Snowolf « MacBook Display Match »",
+    "Recherche web (vendeurs de pièces : TechToro, Blisscomputers, DVwarehouse, iFixit…) — à vérifier"
+   ],
+   "note": "même écran 13\" 2018-2019"
+  },
+  {
+   "numero": "661-10355",
+   "references": [
+    "A1990"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Fiche Snowolf « MacBook Display Match »"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-10356",
+   "references": [
+    "A1990"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Fiche Snowolf « MacBook Display Match »"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-10357",
+   "references": [
+    "A1989"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Fiche Snowolf « MacBook Display Match »"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-12586",
+   "references": [
+    "A1932",
+    "A2179"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Fiche Snowolf « MacBook Display Match »"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-12587",
+   "references": [
+    "A1932",
+    "A2179"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Fiche Snowolf « MacBook Display Match »"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-12588",
+   "references": [
+    "A1932",
+    "A2179"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Fiche Snowolf « MacBook Display Match »"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-12829",
+   "references": [
+    "A2159"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Fiche Snowolf « MacBook Display Match »"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-12830",
+   "references": [
+    "A1989",
+    "A2159"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Fiche Snowolf « MacBook Display Match »",
+    "Recherche web (vendeurs de pièces : TechToro, Blisscomputers, DVwarehouse, iFixit…) — à vérifier"
+   ],
+   "note": "même écran 13\" 2018-2019"
+  },
+  {
+   "numero": "661-14200",
+   "references": [
+    "A2141"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Fiche Snowolf « MacBook Display Match »"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-14201",
+   "references": [
+    "A2141"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Fiche Snowolf « MacBook Display Match »"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-15389",
+   "references": [
+    "A1932",
+    "A2179"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Fiche Snowolf « MacBook Display Match »"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-15390",
+   "references": [
+    "A1932",
+    "A2179"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Fiche Snowolf « MacBook Display Match »"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-15391",
+   "references": [
+    "A1932",
+    "A2179"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Fiche Snowolf « MacBook Display Match »"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-15732",
+   "references": [
+    "A2251",
+    "A2289"
+   ],
+   "piece": "ECR",
+   "couleur": "Gris sidéral",
+   "sources": [
+    "Fiche Snowolf « MacBook Display Match »",
+    "Recherche web (vendeurs de pièces : TechToro, Blisscomputers, DVwarehouse, iFixit…) — à vérifier"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-15733",
+   "references": [
+    "A2251",
+    "A2289"
+   ],
+   "piece": "ECR",
+   "couleur": "Argent",
+   "sources": [
+    "Fiche Snowolf « MacBook Display Match »",
+    "Recherche web (vendeurs de pièces : TechToro, Blisscomputers, DVwarehouse, iFixit…) — à vérifier"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-16806",
+   "references": [
+    "A2337"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Fiche Snowolf « MacBook Display Match »"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-16807",
+   "references": [
+    "A2337"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Fiche Snowolf « MacBook Display Match »"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-16808",
+   "references": [
+    "A2337"
+   ],
+   "piece": "ECR",
+   "couleur": "Or",
+   "sources": [
+    "Fiche Snowolf « MacBook Display Match »",
+    "Recherche web (vendeurs de pièces : TechToro, Blisscomputers, DVwarehouse, iFixit…) — à vérifier"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-17548",
+   "references": [
+    "A2338"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Fiche Snowolf « MacBook Display Match »"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-17549",
+   "references": [
+    "A2338"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Fiche Snowolf « MacBook Display Match »"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-21968",
+   "references": [
+    "A2485",
+    "A2780"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Recherche web (vendeurs de pièces : TechToro, Blisscomputers, DVwarehouse, iFixit…) — à vérifier"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-21969",
+   "references": [
+    "A2485",
+    "A2780"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Recherche web (vendeurs de pièces : TechToro, Blisscomputers, DVwarehouse, iFixit…) — à vérifier"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-25799",
+   "references": [
+    "A2681",
+    "A3113"
+   ],
+   "piece": "ECR",
+   "couleur": "Lumière stellaire",
+   "sources": [
+    "Recherche web (vendeurs de pièces : TechToro, Blisscomputers, DVwarehouse, iFixit…) — à vérifier"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-25800",
+   "references": [
+    "A2681"
+   ],
+   "piece": "ECR",
+   "couleur": "Minuit",
+   "sources": [
+    "Recherche web (vendeurs de pièces : TechToro, Blisscomputers, DVwarehouse, iFixit…) — à vérifier"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-34702",
+   "references": [
+    "A2941",
+    "A3114"
+   ],
+   "piece": "ECR",
+   "couleur": "Gris sidéral",
+   "sources": [
+    "Recherche web (vendeurs de pièces : TechToro, Blisscomputers, DVwarehouse, iFixit…) — à vérifier"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-34703",
+   "references": [
+    "A2941",
+    "A3114"
+   ],
+   "piece": "ECR",
+   "couleur": "Argent",
+   "sources": [
+    "Recherche web (vendeurs de pièces : TechToro, Blisscomputers, DVwarehouse, iFixit…) — à vérifier"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-34704",
+   "references": [
+    "A2941",
+    "A3114"
+   ],
+   "piece": "ECR",
+   "couleur": "Lumière stellaire",
+   "sources": [
+    "Recherche web (vendeurs de pièces : TechToro, Blisscomputers, DVwarehouse, iFixit…) — à vérifier"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-34705",
+   "references": [
+    "A2941",
+    "A3114"
+   ],
+   "piece": "ECR",
+   "couleur": "Minuit",
+   "sources": [
+    "Recherche web (vendeurs de pièces : TechToro, Blisscomputers, DVwarehouse, iFixit…) — à vérifier"
+   ],
+   "note": null
+  },
+  {
+   "numero": "661-6630",
+   "references": [
+    "A1466"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Recherche web (vendeurs de pièces : TechToro, Blisscomputers, DVwarehouse, iFixit…) — à vérifier"
+   ],
+   "note": "mi-2012"
+  },
+  {
+   "numero": "661-7475",
+   "references": [
+    "A1466"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Recherche web (vendeurs de pièces : TechToro, Blisscomputers, DVwarehouse, iFixit…) — à vérifier"
+   ],
+   "note": "2013 à 2017"
+  },
+  {
+   "numero": "661-8153",
+   "references": [
+    "A1502"
+   ],
+   "piece": "ECR",
+   "couleur": null,
+   "sources": [
+    "Recherche web (vendeurs de pièces : TechToro, Blisscomputers, DVwarehouse, iFixit…) — à vérifier"
+   ],
+   "note": "fin 2013 / mi-2014"
+  }
+ ]
+}

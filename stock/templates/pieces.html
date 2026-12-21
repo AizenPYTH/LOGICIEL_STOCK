@@ -4,6 +4,7 @@
 {% block fil %}<a href="{{ url_for('stock.produits') }}">Pièces à vendre</a><span class="sep">/</span><strong>Une par une</strong>{% endblock %}
 {% block contenu %}
 {% call tete("Pièces une par une", "Chaque pièce démontée avec son QR code, son Mac d'origine et son emplacement.") %}
+  <a class="bouton secondaire" href="{{ url_for('stock.piece_ajouter') }}">{{ icone('plus') }}Ajouter une pièce seule</a>
   <a class="bouton secondaire" href="{{ url_for('stock.produits') }}">{{ icone('boite') }}Regroupées par produit</a>
 {% endcall %}
 <section class="carte">
@@ -35,7 +36,7 @@
           <td class="sous">{{ p.modele or p.mac_reference or '—' }}</td>
           <td>{{ grade(p.grade) }}</td>
           <td>{{ origine(p.origine, court=True) }}</td>
-          <td><a class="code" href="{{ url_for('stock.mac', code=p.mac_code) }}">{{ p.mac_code }}</a></td>
+          <td>{% if p.mac_statut == 'piece_seule' %}<a class="code" href="{{ url_for('stock.lot', code=p.lot_code) }}" title="Pièce achetée seule">{{ p.lot_code }}</a>{% else %}<a class="code" href="{{ url_for('stock.mac', code=p.mac_code) }}">{{ p.mac_code }}</a>{% endif %}</td>
           <td>{% if p.bac_code %}<a class="code" href="{{ url_for('stock.bac', code=p.bac_code) }}">{{ p.bac_code }}</a>{% elif p.statut in ('en_stock', 'interne') %}<span class="badge attention">à ranger</span>{% else %}<span class="tres-doux">—</span>{% endif %}</td>
           <td>{{ badge(p.statut, STATUTS_PIECE) }}</td>
           <td>{% if p.produit_code %}<a class="code" href="{{ url_for('stock.produit', code=p.produit_code) }}">{{ p.produit_code }}</a>{% endif %}</td>

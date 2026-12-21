@@ -18,6 +18,7 @@ STATUTS_MAC = {
     "demonte": "Démonté",
     "vendu_entier": "Vendu entier",
     "recycle": "Recyclé",
+    "piece_seule": "Pièce achetée seule",
 }
 
 STATUTS_PIECE = {
@@ -145,7 +146,7 @@ def fournisseur_id(conn, nom: str) -> int:
 def fournisseurs(conn) -> list[sqlite3.Row]:
     return conn.execute(
         "SELECT f.*, (SELECT COUNT(*) FROM lots l WHERE l.fournisseur_id = f.id) AS nb_lots,"
-        " (SELECT COUNT(*) FROM macs m JOIN lots l ON l.id = m.lot_id WHERE l.fournisseur_id = f.id) AS nb_macs,"
+        " (SELECT COUNT(*) FROM macs m JOIN lots l ON l.id = m.lot_id WHERE l.fournisseur_id = f.id AND m.statut != 'piece_seule') AS nb_macs,"
         " (SELECT SUM(l.prix_achat) FROM lots l WHERE l.fournisseur_id = f.id) AS total_achats,"
         " (SELECT MAX(l.date_reception) FROM lots l WHERE l.fournisseur_id = f.id) AS dernier_lot"
         " FROM fournisseurs f ORDER BY f.nom").fetchall()
@@ -200,7 +201,7 @@ def modifier_lot(conn, operateur, lot, fournisseur, date_reception, quantite=Non
 
 def lots(conn) -> list[sqlite3.Row]:
     return conn.execute(
-        "SELECT l.*, COUNT(m.id) AS nb_macs,"
+        "SELECT l.*, COALESCE(SUM(CASE WHEN m.statut != 'piece_seule' THEN 1 ELSE 0 END), 0) AS nb_macs,"
         " SUM(CASE WHEN m.statut = 'a_diagnostiquer' THEN 1 ELSE 0 END) AS nb_a_diagnostiquer,"
         " SUM(CASE WHEN m.statut = 'diagnostique' THEN 1 ELSE 0 END) AS nb_a_demonter,"
         " SUM(CASE WHEN m.statut NOT IN ('a_diagnostiquer', 'diagnostique') THEN 1 ELSE 0 END) AS nb_termines,"
@@ -287,8 +288,8 @@ def changer_statut_mac(conn, operateur, mac, statut: str) -> None:
 SQL_PIECE = """
     SELECT p.*, c.nom AS categorie, c.code AS categorie_code, c.parent_code AS categorie_parent, c.role AS categorie_role,
            m.code AS mac_code, m.numero_serie, m.modele, m.reference AS mac_reference, m.couleur AS mac_couleur,
-           m.diagnostic AS mac_diagnostic, m.modele_id,
-           l.code AS lot_code, l.fournisseur, l.date_reception,
+           m.diagnostic AS mac_diagnostic, m.modele_id, m.statut AS mac_statut,
+           l.code AS lot_code, l.fournisseur, l.date_reception, l.type AS lot_type,
            b.code AS bac_code, b.emplacement, b.zone,
            par.code AS parent_code_piece,
            g.libelle AS groupe_libelle, pr.code AS produit_code, pr.id AS produit_id,
@@ -582,16 +583,23 @@ def date_fr(valeur: str | None) -> str:
 
 def trace_piece(piece) -> list[dict]:
     """Chaîne PALETTE -> MAC -> PIÈCE -> PRODUIT -> ANNONCE / RANGEMENT pour l'affichage."""
+    seule = "mac_statut" in piece.keys() and piece["mac_statut"] == "piece_seule"
     chaine = [
-        {"code": piece["lot_code"], "titre": "PALETTE", "texte": f"{piece['fournisseur']} — reçue le {date_fr(piece['date_reception'])}",
+        {"code": piece["lot_code"], "titre": "ACHAT À L'UNITÉ" if seule else "PALETTE",
+         "texte": f"{piece['fournisseur']} — {'achetée' if seule else 'reçue'} le {date_fr(piece['date_reception'])}",
          "lien": ("lot", piece["lot_code"])},
-        {"code": piece["mac_code"], "titre": "MACBOOK",
-         "texte": f"{piece['modele'] or piece['mac_reference'] or 'Modèle non renseigné'} — n° série {piece['numero_serie'] or '?'}",
-         "lien": ("mac", piece["mac_code"])},
+    ]
+    if not seule:  # une pièce achetée seule ne vient d'aucun Mac
+        chaine.append({"code": piece["mac_code"], "titre": "MACBOOK",
+                       "texte": f"{piece['modele'] or piece['mac_reference'] or 'Modèle non renseigné'} — n° série {piece['numero_serie'] or '?'}",
+                       "lien": ("mac", piece["mac_code"])})
+    chaine += [
         {"code": piece["code"], "titre": "PIÈCE PHYSIQUE",
          "texte": f"{piece['categorie']} — diagnostic : {RESULTATS.get(piece['test_avant_demontage'], '?')}"
                   + (" — défaut signalé" if piece["dommage"] else ""), "lien": ("piece", piece["code"])},
     ]
+    if seule:
+        chaine[-1]["texte"] = f"{piece['categorie']} achetée seule" + (" — défaut signalé" if piece["dommage"] else "")
     if piece["parent_code_piece"]:
         chaine.append({"code": piece["parent_code_piece"], "titre": "DANS L'ENSEMBLE",
                        "texte": "Reste montée dans cet ensemble", "lien": ("piece", piece["parent_code_piece"])})
@@ -625,7 +633,7 @@ def statistiques(conn) -> dict:
     un = lambda sql: conn.execute(sql).fetchone()[0] or 0  # noqa: E731
     return {
         "lots": un("SELECT COUNT(*) FROM lots"),
-        "macs": un("SELECT COUNT(*) FROM macs"),
+        "macs": un("SELECT COUNT(*) FROM macs WHERE statut != 'piece_seule'"),
         "a_diagnostiquer": un("SELECT COUNT(*) FROM macs WHERE statut = 'a_diagnostiquer'"),
         "a_demonter": un("SELECT COUNT(*) FROM macs WHERE statut = 'diagnostique'"),
         "demontes": un("SELECT COUNT(*) FROM macs WHERE statut = 'demonte'"),
@@ -653,8 +661,27 @@ def statistiques(conn) -> dict:
 
 
 def rechercher(conn, q: str) -> dict:
+    from . import apple
+    p661 = apple.piece_661(q)
+    if p661 and p661["references"]:
+        # Numéro de pièce Apple 661-… : les écrans, pièces et Mac des références qu'il désigne.
+        refs = p661["references"]
+        marques = ",".join("?" * len(refs))
+        return {
+            "p661": p661, "lots": [],
+            "macs": conn.execute("SELECT m.*, l.code AS lot_code FROM macs m JOIN lots l ON l.id = m.lot_id"
+                                 f" WHERE m.reference IN ({marques}) AND m.statut != 'piece_seule' ORDER BY m.id DESC LIMIT 50",
+                                 refs).fetchall(),
+            "pieces": conn.execute(SQL_PIECE + f" WHERE c.code = ? AND COALESCE(json_extract(p.attributs, '$.reference'),"
+                                   f" m.reference) IN ({marques}) AND p.statut IN ('en_stock', 'reservee')"
+                                   " ORDER BY p.id DESC LIMIT 100", (p661["piece"], *refs)).fetchall(),
+            "produits": conn.execute(
+                "SELECT pr.code, g.libelle, (SELECT COUNT(*) FROM pieces p WHERE p.groupe_id = g.id AND p.statut = 'en_stock') AS nb"
+                f" FROM produits pr JOIN groupes g ON g.id = pr.groupe_id JOIN categories c ON c.id = g.categorie_id"
+                f" WHERE c.code = ? AND g.reference IN ({marques}) ORDER BY pr.id DESC LIMIT 50", (p661["piece"], *refs)).fetchall(),
+        }
     motif = f"%{(q or '').strip()}%"
-    return {
+    return {"p661": p661,
         "lots": conn.execute(
             "SELECT * FROM lots WHERE code LIKE ? OR fournisseur LIKE ? OR reference LIKE ? ORDER BY id DESC LIMIT 50",
             (motif, motif, motif),

@@ -263,8 +263,9 @@ def _normaliser_recherche(texte: str) -> str:
 def chercher_macs(c, q: str, lot_id: int | None = None, limite: int = 60) -> list:
     """Recherche rapide d'un MacBook par modèle (« Pro 13 », A1706, 2017, couleur, grade, n° de série, palette…).
     Tous les mots doivent correspondre ; le nom du modèle vient aussi de la base Apple quand le Mac n'a que sa référence."""
-    mots = _normaliser_recherche(q).split()
-    if not mots:
+    refs_661 = [r.lower() for r in (apple.piece_661(q) or {}).get("references", [])]
+    mots = _normaliser_recherche(apple.RE_661.sub(" ", q or "")).split()
+    if not mots and not refs_661:
         return []
     noms = apple.noms_references(c)
     sql = SQL_MACS + (" WHERE m.lot_id = ?" if lot_id else "") + " ORDER BY m.reference IS NULL, m.reference, m.couleur, m.id"
@@ -274,7 +275,9 @@ def chercher_macs(c, q: str, lot_id: int | None = None, limite: int = 60) -> lis
             "macbook", m["code"], m["numero_serie"], m["modele"], m["reference"], noms.get(m["reference"] or ""),
             m["couleur"], m["grade"] and f"grade {m['grade']}", m["lot_code"], m["processeur_nom"],
             services.STATUTS_MAC.get(m["statut"])) if x))
-        if all(mot in texte for mot in mots):
+        if m["statut"] == "piece_seule":
+            continue
+        if all(mot in texte for mot in mots) and (not refs_661 or any(r in texte.split() for r in refs_661)):
             resultats.append(m)
             if len(resultats) >= limite:
                 break
@@ -326,7 +329,7 @@ def lot(code):
     macs = c.execute(
         "SELECT m.*, (SELECT COUNT(*) FROM pieces p WHERE p.mac_id = m.id AND p.statut != 'rebut') AS nb_pieces,"
         " (SELECT COUNT(*) FROM diagnostics d WHERE d.mac_id = m.id AND d.etat = 'defectueux') AS nb_defauts"
-        " FROM macs m WHERE m.lot_id = ?"
+        " FROM macs m WHERE m.lot_id = ? AND m.statut != 'piece_seule'"
         " ORDER BY m.reference IS NULL, m.reference, m.couleur IS NULL, m.couleur, m.id",
         (lot_["id"],)).fetchall()
     noms = apple.noms_references(c)
@@ -337,11 +340,16 @@ def lot(code):
         groupes_macs[cle] = groupes_macs.get(cle, 0) + 1
     par_reference = c.execute(
         "SELECT COALESCE(reference, 'Sans référence') AS reference, couleur, COUNT(*) AS n FROM macs WHERE lot_id = ?"
-        " GROUP BY reference, couleur ORDER BY n DESC", (lot_["id"],)).fetchall()
+        " AND statut != 'piece_seule' GROUP BY reference, couleur ORDER BY n DESC", (lot_["id"],)).fetchall()
+    pieces_achetees = c.execute(
+        "SELECT p.code, p.statut, p.grade, c.nom AS categorie, m.reference FROM pieces p JOIN macs m ON m.id = p.mac_id"
+        " JOIN categories c ON c.id = p.categorie_id WHERE m.lot_id = ? AND m.statut = 'piece_seule'"
+        " AND p.statut != 'rebut' ORDER BY p.id", (lot_["id"],)).fetchall()
     detail = next((x for x in services.lots(c) if x["id"] == lot_["id"]), None)
     from . import rentabilite
     return render_template(
         "lot.html", lot=lot_, detail=detail, macs=macs, par_reference=par_reference, groupes_macs=groupes_macs,
+        pieces_achetees=pieces_achetees, STATUTS_PIECE=services.STATUTS_PIECE,
         groupe_mac=groupe_mac, parcours=parcours.palette(c, lot_),
         bilan_suppression=suppression.bilan_lot(c, lot_),
         bilan=rentabilite.Calcul(c).bilan_lot(lot_["id"]), frais=rentabilite.frais_du_lot(c, lot_["id"]),
@@ -403,6 +411,8 @@ def macs():
     if filtre["statut"] in services.STATUTS_MAC:
         conditions.append("m.statut = ?")
         valeurs.append(filtre["statut"])
+    else:  # les supports de pièces achetées seules ne sont pas des MacBook
+        conditions.append("m.statut != 'piece_seule'")
     if filtre["lot"]:
         conditions.append("l.code = ?")
         valeurs.append(filtre["lot"].upper())
@@ -1065,7 +1075,7 @@ def demontage_modifier_piece():
     c = conn()
     v = request.values
     filtre = {"lot": v.get("lot", ""), "reference": (v.get("reference") or "").strip().upper()}
-    sql = SQL_MACS + " WHERE EXISTS (SELECT 1 FROM demontages d WHERE d.mac_id = m.id)"
+    sql = SQL_MACS + " WHERE EXISTS (SELECT 1 FROM demontages d WHERE d.mac_id = m.id) AND m.statut != 'piece_seule'"
     args: list = []
     codes_demandes = [x.strip().upper() for x in ",".join(v.getlist("codes")).split(",") if x.strip()]
     if filtre["lot"]:
@@ -1123,8 +1133,15 @@ def produits_page():
     c = conn()
     filtre = {k: request.args.get(k, "").strip() for k in ("q", "categorie", "reference", "grade", "annonce")}
     tout = request.args.get("tout") == "1"
-    liste = produits.lister(c, filtre["q"], filtre["categorie"], filtre["reference"], filtre["grade"], not tout,
-                            filtre["annonce"])
+    p661 = apple.piece_661(filtre["q"])
+    if p661 and p661["references"]:  # 661-… cherché : les écrans des références qu'il désigne
+        filtre["categorie"] = p661["piece"]
+        liste = [x for ref in p661["references"] for x in produits.lister(
+            c, "", filtre["categorie"], ref, filtre["grade"], not tout, filtre["annonce"])]
+        flash(apple.decrire_661(p661), "info")
+    else:
+        liste = produits.lister(c, filtre["q"], filtre["categorie"], filtre["reference"], filtre["grade"], not tout,
+                                filtre["annonce"])
     return render_template(
         "produits.html", produits=liste, filtre=filtre, tout=tout,
         categories=c.execute("SELECT DISTINCT c.code, c.nom, c.ordre FROM categories c JOIN groupes g ON g.categorie_id = c.id"
@@ -1270,6 +1287,37 @@ def pieces():
         categories=services.categories(c, actives_seulement=False),
         compte_statuts={r[0]: r[1] for r in c.execute("SELECT statut, COUNT(*) FROM pieces GROUP BY statut")},
     )
+
+
+@bp.route("/pieces/ajouter", methods=["GET", "POST"])
+def piece_ajouter():
+    """Pièce achetée seule : ni palette ni facture (eBay, Leboncoin, particulier…)."""
+    c = conn()
+    f = request.form
+    if request.method == "POST":
+        resultat, erreur = ecrire(
+            lambda cx: atelier.ajouter_piece_seule(
+                cx, operateur(), f.get("categorie_id"), f.get("reference"), f.get("quantite") or 1,
+                f.get("etat_technique") or "fonctionnel", f.get("grade_esthetique"), f.get("origine") or "inconnue",
+                f.get("preuve"), f.get("couleur"), f.get("provenance"), f.get("date_achat"), f.get("prix_achat"),
+                f.get("note"), imprimer=f.get("imprimer") == "1"),
+            lambda r: f"{len(r['pieces'])} pièce(s) ajoutée(s) : {', '.join(r['pieces'])}"
+                      + (f" — {r['reference']} lue depuis le numéro Apple {r['p661']['numero']}" if r.get("p661") else ""))
+        if not erreur:
+            return redirect(url_for("stock.piece", code=resultat["pieces"][0]))
+    # Un numéro Apple 661-… passé dans l'adresse (depuis la recherche) choisit l'écran et la référence.
+    saisie = (f.get("reference") or request.args.get("reference") or "").strip()
+    p661 = apple.piece_661(saisie)
+    categorie_defaut = f.get("categorie_id") or request.args.get("categorie", "")
+    if p661 and p661["piece"] and not categorie_defaut:
+        trouve = c.execute("SELECT id FROM categories WHERE code = ?", (p661["piece"],)).fetchone()
+        categorie_defaut = str(trouve["id"]) if trouve else ""
+    return render_template(
+        "piece_ajouter.html", categories=services.categories(c), references=apple.references(c),
+        couleurs=apple.toutes_couleurs(c), fournisseurs=services.fournisseurs(c), valeurs=f, saisie=saisie,
+        categorie_defaut=categorie_defaut, p661=p661, ETATS_TECHNIQUES=atelier.ETATS_TECHNIQUES,
+        aujourd_hui=date.today().isoformat(),
+        imprimer_defaut=services.parametres(c).get("impression_auto", "1") == "1")
 
 
 @bp.route("/pieces/<code>", methods=["GET", "POST"])

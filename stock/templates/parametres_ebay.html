@@ -160,6 +160,19 @@
         </div>
         <label for="ebay_pied_description">Texte ajouté à chaque description</label>
         <textarea id="ebay_pied_description" name="ebay_pied_description" style="min-height:70px">{{ r.ebay_pied_description }}</textarea>
+        <h3 style="margin-top:18px">Présentation des descriptions</h3>
+        <div class="ligne-form">
+          <div><label for="ebay_gabarit">Mise en page</label><select id="ebay_gabarit" name="ebay_gabarit">
+            <option value="boutique" {{ 'selected' if r.ebay_gabarit != 'simple' }}>Boutique (en-tête, logo, tableau, sections)</option>
+            <option value="simple" {{ 'selected' if r.ebay_gabarit == 'simple' }}>Simple (texte et liste)</option></select></div>
+          <div><label for="ebay_boutique_nom">Nom de la boutique</label><input id="ebay_boutique_nom" type="text" name="ebay_boutique_nom" value="{{ r.ebay_boutique_nom }}"></div>
+          <div><label for="ebay_boutique_slogan">Sous le nom</label><input id="ebay_boutique_slogan" type="text" name="ebay_boutique_slogan" value="{{ r.ebay_boutique_slogan }}"></div>
+        </div>
+        <label for="ebay_boutique_logo">Adresse du logo (https://…)</label><input id="ebay_boutique_logo" type="text" name="ebay_boutique_logo" value="{{ r.ebay_boutique_logo }}" class="mono">
+        <label for="ebay_boutique_accroche">Accroche sous le titre</label><input id="ebay_boutique_accroche" type="text" name="ebay_boutique_accroche" value="{{ r.ebay_boutique_accroche }}">
+        <label for="ebay_texte_livraison">Livraison</label><textarea id="ebay_texte_livraison" name="ebay_texte_livraison" style="min-height:50px">{{ r.ebay_texte_livraison }}</textarea>
+        <label for="ebay_texte_retours">Retours</label><textarea id="ebay_texte_retours" name="ebay_texte_retours" style="min-height:50px">{{ r.ebay_texte_retours }}</textarea>
+        <p class="aide">S'applique aux annonces préparées ensuite (ou « Régénérer la description » dans l'atelier d'annonces).</p>
         <div class="actions"><button type="submit">{{ icone('valider') }}Enregistrer</button></div>
       </div>
     </form>

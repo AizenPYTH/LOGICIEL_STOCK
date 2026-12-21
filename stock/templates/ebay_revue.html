@@ -101,24 +101,32 @@
   <div class="tableau-conteneur"><table class="tableau revue" id="table-revue">
     <thead><tr>
       <th class="case"><input type="checkbox" data-tout-cocher="publier" aria-label="Tout cocher"></th>
-      <th style="width:64px"></th><th>Annonce <span class="tres-doux">— titre (80 caractères max), prix, état, n° de catégorie eBay</span></th>
+      <th style="width:150px">Photos</th><th>Annonce <span class="tres-doux">— titre (80 caractères max), prix, état, n° de catégorie eBay</span></th>
       <th class="droite" style="width:90px">Quantité</th><th style="width:210px">Contrôle</th><th style="width:96px"></th>
     </tr></thead>
     <tbody>
     {% for x in revue %}{% set pr = x.pr %}{% set a = x.a %}
       <tr class="{{ 'a-corriger' if x.problemes }}" data-groupes="type-{{ pr.categorie_code }} ref-{{ pr.reference or 'aucune' }} grade-{{ pr.grade or 'aucun' }} {{ 'pretes' if not x.problemes }}">
         <td class="case"><input type="checkbox" name="publier" value="{{ pr.code }}" {{ 'checked' if (pr.code in coches if coches else not x.problemes) }} aria-label="{{ pr.code }}"><input type="hidden" name="lignes" value="{{ pr.code }}"></td>
-        <td>{% if x.photo %}<img class="vignette grande" src="{{ url_for('stock.photo', photo_id=x.photo) }}" alt="" loading="lazy" title="{{ x.nb_photos }} photo(s) — {{ x.provenance }}">{% else %}<div class="vignette grande vide" title="Aucune photo">{{ icone('image') }}</div>{% endif %}</td>
+        <td class="revue-photos" data-photos-produit="{{ url_for('stock.produit_photos', code=pr.code) }}">
+          <div class="bande-photos">{% for ph in x.photos %}<img class="vignette" src="{{ url_for('stock.photo', photo_id=ph) }}" alt="" loading="lazy">{% else %}<div class="vignette grande vide" title="Aucune photo">{{ icone('image') }}</div>{% endfor %}</div>
+          <label class="bouton discret petit ajout-photo" title="Ajouter des photos à ce produit, sans quitter la page">{{ icone('photo') }}{{ 'Ajouter' if x.nb_photos else 'Photo' }}
+            <input type="file" accept="image/*" multiple hidden data-ajout-photos></label>
+          <div class="sous" data-etat-photos>{{ x.nb_photos }} photo{{ 's' if x.nb_photos > 1 }}{% if x.nb_photos and x.provenance != 'produit' %} · {{ x.provenance }}{% endif %}</div>
+        </td>
         <td>
           <div class="revue-titre"><input type="text" name="titre_{{ pr.code }}" value="{{ a.titre }}" maxlength="80" class="champ-titre" aria-label="Titre {{ pr.code }}"><span class="compte-titre">{{ a.titre|length }}</span></div>
           <div class="revue-champs">
             <label><span>Prix €</span><input type="text" name="prix_{{ pr.code }}" value="{{ (a.prix or '')|replace('.', ',') }}" inputmode="decimal" class="mono prix" placeholder="à saisir"></label>
+            <label title="Libellé personnalisé eBay. Vide = {{ x.sku_auto }}"><span>SKU</span><input type="text" name="sku_{{ pr.code }}" value="{{ a.sku }}" maxlength="50" class="mono sku" placeholder="{{ x.sku_auto }}"></label>
+            <details class="revue-plus"><summary>État, catégorie</summary>
             <label><span>État</span><select name="etat_{{ pr.code }}">
               {% for enum, _id, lib in ETATS %}<option value="{{ enum }}" {{ 'selected' if a.etat == enum }}>{{ lib }}</option>{% endfor %}</select></label>
             <label title="{{ a.categorie_nom }}"><span>Catégorie</span><input type="text" name="categorie_{{ pr.code }}" value="{{ a.categorie_id }}" inputmode="numeric" class="mono cat"></label>
-            <span class="sous">{{ a.categorie_nom or '' }}</span>
+            <span class="sous">{{ a.categorie_nom or '' }}</span></details>
           </div>
           <div class="sous"><a class="code" href="{{ url_for('stock.produit', code=pr.code) }}">{{ pr.code }}</a> · {{ grade(pr.grade) }} {{ origine(pr.origine, court=True) }} · {{ pr.libelle }}
+            {% if a.statut == 'terminee' %}<span class="badge">retirée d'eBay</span>{% endif %}
             {% if a.statut == 'erreur' and a.erreur %}<div style="color:var(--danger)">{{ a.erreur }}</div>{% endif %}</div>
         </td>
         <td class="droite"><strong class="nombre">{{ x.quantite_publiee }}</strong>{% if x.quantite_publiee != pr.disponibles %}<div class="sous">sur {{ pr.disponibles }}</div>{% else %}<div class="sous">disponible{{ 's' if pr.disponibles > 1 }}</div>{% endif %}</td>
@@ -143,5 +151,25 @@
 </form>
 {% else %}
 <section class="carte"><div class="carte-corps">{{ vide("Aucune annonce préparée", "Cochez des produits dans « Annonces eBay → À mettre en vente » puis « Préparer la sélection ».", "ebay") }}</div></section>
+{% endif %}
+
+{% if en_ligne %}
+<form method="post" class="carte" style="margin-top:20px" action="{{ url_for('stock.ebay_revue', codes=filtre|join(',')) }}" id="annonces-en-ligne">
+  <div class="carte-tete"><h2>{{ icone('ebay') }}En ligne sur eBay<span class="compte-repli">{{ en_ligne|length }}</span></h2>
+    <span class="doux petit">Cochez puis « Retirer la sélection » : les annonces sont terminées sur eBay et reviennent ici en brouillon.</span></div>
+  <div class="tableau-conteneur"><table class="tableau compact">
+    <thead><tr><th class="case"><input type="checkbox" data-tout-cocher="retirer" aria-label="Tout cocher"></th><th style="width:52px"></th><th>Annonce</th><th>SKU</th><th class="droite">Prix</th><th class="droite">Quantité</th><th></th></tr></thead>
+    <tbody>{% for x in en_ligne %}{% set pr = x.pr %}<tr>
+      <td class="case"><input type="checkbox" name="retirer" value="{{ pr.code }}" aria-label="{{ pr.code }}"></td>
+      <td>{% if x.photo %}<img class="vignette" src="{{ url_for('stock.photo', photo_id=x.photo) }}" alt="" loading="lazy">{% endif %}</td>
+      <td>{{ x.a.titre }}<div class="sous"><a class="code" href="{{ url_for('stock.produit_ebay', code=pr.code) }}">{{ pr.code }}</a>{% if x.a.annonce_id %} · n° {{ x.a.annonce_id }}{% endif %}</div></td>
+      <td class="mono">{{ x.sku }}</td>
+      <td class="droite nombre">{{ (x.a.prix|euros) if x.a.prix else '—' }}</td>
+      <td class="droite nombre">{{ x.a.quantite or '' }}</td>
+      <td class="droite">{% if x.a.annonce_id %}<a class="bouton discret petit" href="{{ url_annonce(x.a.annonce_id, env) }}" target="_blank" rel="noopener">Voir</a>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  <div class="carte-pied"><button type="submit" name="action" value="retirer" class="danger" data-confirmer="Retirer d'eBay les annonces cochées ?" data-confirmer-detail="Elles ne seront plus visibles par les acheteurs. Les pièces restent en stock." data-confirmer-bouton="Retirer">{{ icone('corbeille') }}Retirer la sélection</button></div>
+</form>
 {% endif %}
 {% endblock %}

@@ -4,10 +4,12 @@
 {% block fil %}<a href="{{ url_for('stock.lots') }}">Palettes</a><span class="sep">/</span><strong>{{ lot.code }}</strong>{% endblock %}
 {% block contenu %}
 {% set total = detail.nb_macs or 0 if detail else 0 %}
-{% call tete(lot.fournisseur, "Reçue le " ~ (lot.date_reception|date_fr) ~ (" · " ~ lot.reference if lot.reference else ""), surtitre="Palette", code=lot.code) %}
+{% set unite = lot.type == 'unite' %}
+{% call tete(lot.fournisseur, ("Achetée le " if unite else "Reçue le ") ~ (lot.date_reception|date_fr) ~ (" · " ~ lot.reference if lot.reference else ""), surtitre=("Achat à l'unité" if unite else "Palette"), code=lot.code) %}
   {% call plus() %}
+    {% if unite %}<a href="{{ url_for('stock.piece_ajouter') }}">{{ icone('plus') }}Ajouter une autre pièce seule</a>{% else %}
     <a href="{{ url_for('stock.reception', lot=lot.code) }}">{{ icone('plus') }}Ajouter des Mac</a>
-    <a href="{{ url_for('stock.lot_identifier', code=lot.code) }}">{{ icone('portable') }}Identifier les Mac (couleur, grade, n° de série)</a>
+    <a href="{{ url_for('stock.lot_identifier', code=lot.code) }}">{{ icone('portable') }}Identifier les Mac (couleur, grade, n° de série)</a>{% endif %}
     {{ bouton_imprimer(lot.code, "Étiquette de la palette") }}
     <a href="#rentabilite">{{ icone('graphique') }}Rentabilité et frais</a>
     <a href="#documents">{{ icone('document') }}Documents (facture…)</a>
@@ -15,7 +17,7 @@
   {% endcall %}
 {% endcall %}
 
-{{ etapes(parcours, "Où en est la palette ?") }}
+{% if not unite %}{{ etapes(parcours, "Où en est la palette ?") }}{% endif %}
 
 {% set imports_attente = imports|selectattr('statut', 'equalto', 'a_valider')|list %}
 {% if imports_attente|length > 1 %}
@@ -24,6 +26,22 @@
 {% endif %}
 
 {% set b = bilan %}
+{% if unite %}{{ cles([
+  ("Pièces", (pieces_achetees|length) ~ ((" · " ~ detail.nb_vendues ~ " vendues") if detail and detail.nb_vendues else "")),
+  ("Prix payé", (lot.prix_achat|euros if lot.prix_achat is not none else "—")),
+  ("Marge réalisée", ("—" if b.marge_realisee is none else ("≈ " if b.part_estimee else "") ~ b.marge_realisee|euros)),
+]) }}
+<section class="carte">
+  <div class="carte-tete"><h2>{{ icone('piece') }}Pièce(s) achetée(s) seule(s)<span class="compte-repli">{{ pieces_achetees|length }}</span></h2></div>
+  <div class="tableau-conteneur"><table class="tableau">
+    <thead><tr><th>Pièce</th><th>Type</th><th>Référence</th><th>Grade</th><th>Statut</th></tr></thead>
+    <tbody>{% for p in pieces_achetees %}<tr>
+      <td><a class="code" href="{{ url_for('stock.piece', code=p.code) }}">{{ p.code }}</a></td><td>{{ p.categorie }}</td>
+      <td>{{ p.reference or '—' }}</td><td>{{ grade(p.grade) }}</td><td>{{ badge(p.statut, STATUTS_PIECE) }}</td>
+    </tr>{% else %}<tr><td colspan="5" class="doux">Aucune pièce.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% else %}
 {{ cles([
   ("Mac", (total ~ (" / " ~ lot.quantite_annoncee ~ " annoncés" if lot.quantite_annoncee and lot.quantite_annoncee != total else ""))),
   ("Démontés", (detail.nb_termines or 0)|pourcent(total) ~ " %"),
@@ -70,6 +88,7 @@
     <p class="centre"><a class="bouton primaire" href="{{ url_for('stock.reception', lot=lot.code) }}">{{ icone('upload') }}Ajouter les Mac</a></p></div>
   {% endif %}
 </section>
+{% endif %}
 
 <div class="grille g2 haut">
   <div class="pile">

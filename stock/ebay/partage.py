@@ -32,6 +32,7 @@ TRANSMIS = (
     "ebay_politique_livraison", "ebay_politique_paiement", "ebay_politique_retour", "ebay_emplacement",
     "ebay_politiques_cache", "ebay_emplacements_cache",
     "ebay_tva", "ebay_etat_ok", "ebay_etat_defectueux", "ebay_etat_non_teste", "ebay_pied_description",
+    "ebay_gabarit", "ebay_boutique_nom", "ebay_boutique_slogan", "ebay_boutique_logo", "ebay_boutique_accroche", "ebay_texte_livraison", "ebay_texte_retours",
 )
 
 

@@ -11,7 +11,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-VERSION = 11
+VERSION = 12
 
 # Nomenclature des pièces MacBook : code, nom, parent (ensemble qui la contient),
 # rôle, attributs qui distinguent deux pièces commercialement différentes,
@@ -128,6 +128,10 @@ def appliquer(conn: sqlite3.Connection) -> int:
     if version < 11:
         _v11(conn)
         conn.execute("PRAGMA user_version = 11")
+        conn.commit()
+    if version < 12:
+        _v12(conn)
+        conn.execute("PRAGMA user_version = 12")
         conn.commit()
     from . import apple
     apple.charger_reference(conn)  # base Apple : ajoute les nouveautés sans toucher aux modifications
@@ -635,3 +639,10 @@ def _v11(conn: sqlite3.Connection) -> None:
     conn.execute("UPDATE pieces SET etat_technique = CASE WHEN grade = 'HS' THEN 'defectueux'"
                  " WHEN test_avant_demontage = 'ok' THEN 'fonctionnel' WHEN test_avant_demontage = 'defectueux' THEN 'defectueux'"
                  " ELSE 'non_teste' END WHERE etat_technique IS NULL")
+
+
+def _v12(conn) -> None:
+    """Pièces achetées seules (sans palette ni facture) : leur achat est un « lot » de type « unite »."""
+    _ajouter(conn, "lots", "type", "TEXT")
+    # SKU (libellé personnalisé eBay) choisi par l'utilisateur ; vide = code du produit (avec le préfixe du poste).
+    _ajouter(conn, "annonces", "sku", "TEXT")

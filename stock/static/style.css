@@ -1011,3 +1011,15 @@ td.empile > input, td.empile > select, td.empile > .grade-fournisseur{display:bl
 .recherche-mac input[type=search]:focus { outline: none; }
 tr.ligne-cliquable { cursor: pointer; }
 tr.ligne-cliquable:hover td { background: var(--survol, rgba(0,0,0,.03)); }
+
+/* Atelier d'annonces : photos ajoutées sur place, SKU */
+.revue-photos { vertical-align: top; }
+.bande-photos { display: flex; flex-wrap: wrap; gap: 4px; max-width: 150px; margin-bottom: 6px; }
+.bande-photos .vignette { width: 44px; height: 44px; }
+.ajout-photo { cursor: pointer; }
+.revue-photos.envoi { opacity: .6; }
+.revue-champs .sku { width: 150px; text-transform: none; }
+.revue-plus { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.revue-plus > summary { cursor: pointer; font-size: 12px; color: var(--doux); }
+.revue-plus[open] { flex-basis: 100%; }
+.revue-plus[open] > summary { margin-right: 6px; }

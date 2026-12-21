@@ -711,3 +711,53 @@ def ajouter_constat(conn, operateur, modele_id, champ: str, valeur, mac_code: st
     _maj_verifie(conn, m["id"])
     from .services import journaliser
     journaliser(conn, operateur, m["reference"], "Base Apple", f"{CHAMPS[champ]} : {valeur} Go ajouté (constaté sur {mac['code']})")
+
+
+# --------------------------------------------------------------------------
+# Numéros de pièce Apple 661-… (ensembles écran) -> référence du MacBook
+# --------------------------------------------------------------------------
+# Un 661 saisi ou scanné est reconnu et converti en A1706… ; il n'est jamais imprimé ni mis dans une annonce.
+
+RE_661 = re.compile(r"(?<![0-9A-Za-z])661\s?-?\s?(\d{4,5})(?![0-9])")
+_TABLE_661: dict | None = None
+
+
+def table_661() -> dict[str, dict]:
+    global _TABLE_661
+    if _TABLE_661 is None:
+        with open(dossier_ressources() / "data" / "references_661.json", encoding="utf-8") as f:
+            _TABLE_661 = {e["numero"]: e for e in json.load(f)["numeros"]}
+    return _TABLE_661
+
+
+def numeros_661(texte: str) -> list[str]:
+    """Les numéros 661 écrits dans un texte, normalisés (« 661 05095 », « 66105095 » -> « 661-05095 »)."""
+    return [f"661-{m.group(1)}" for m in RE_661.finditer(texte or "")]
+
+
+def piece_661(texte: str) -> dict | None:
+    """Premier 661 du texte : {numero, references, piece, couleur, sources, note, connu}."""
+    numeros = numeros_661(texte)
+    if not numeros:
+        return None
+    entree = table_661().get(numeros[0])
+    if not entree:
+        return {"numero": numeros[0], "references": [], "piece": None, "couleur": None, "sources": [], "note": None,
+                "connu": False}
+    return entree | {"connu": True}
+
+
+def reference_depuis_661(texte: str) -> str | None:
+    """La référence A… quand le 661 n'en désigne qu'une ; sinon None (inconnu ou plusieurs possibles)."""
+    p = piece_661(texte)
+    return p["references"][0] if p and len(p["references"]) == 1 else None
+
+
+def decrire_661(p: dict) -> str:
+    """« 661-05095 : écran complet de MacBook A1706 ou A1708 » (pour les messages)."""
+    if not p["connu"]:
+        return f"{p['numero']} : numéro de pièce Apple inconnu de la liste (à compléter)."
+    refs = " ou ".join(p["references"])
+    couleur = f", {p['couleur'].lower()}" if p["couleur"] else ""
+    note = f" ({p['note']})" if p["note"] else ""
+    return f"{p['numero']} : écran complet de MacBook {refs}{couleur}{note}."
