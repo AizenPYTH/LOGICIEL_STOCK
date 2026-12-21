@@ -16,11 +16,11 @@
         <thead><tr><th>Pièce</th><th>Produit</th><th>Grade</th><th>Mac</th><th>Bac conseillé</th></tr></thead>
         <tbody>
         {% for p in a_ranger[:40] %}
-          {% set conseil = bacs|selectattr('categorie', 'equalto', p.categorie)|first %}
+          {% set conseil = conseils.get(p.code) %}
           <tr><td><a class="code" href="{{ url_for('stock.piece', code=p.code) }}">{{ p.code }}</a></td>
             <td class="sous">{{ p.groupe_libelle or p.categorie }}</td><td>{{ grade(p.grade) }}</td>
             <td class="code">{{ p.mac_code }}</td>
-            <td>{% if conseil %}<a class="code" href="{{ url_for('stock.bac', code=conseil.code) }}">{{ conseil.code }}</a> <span class="doux">{{ conseil.emplacement or '' }}</span>{% else %}<span class="tres-doux">créer un bac {{ p.categorie }}</span>{% endif %}</td></tr>
+            <td>{% if conseil %}<a class="code" href="{{ url_for('stock.bac', code=conseil.code) }}">{{ conseil.code }}</a> <span class="doux">{{ conseil.emplacement or '' }}{% if conseil.reste is not none %} · {{ conseil.reste }} place{{ 's' if conseil.reste > 1 }}{% endif %}</span>{% else %}<span class="tres-doux">créer un bac {{ p.categorie }} (ou bacs pleins)</span>{% endif %}</td></tr>
         {% endfor %}
         </tbody>
       </table></div>
@@ -34,14 +34,15 @@
       <form method="post" action="{{ url_for('stock.etiquettes_imprimer') }}">
       <input type="hidden" name="retour" value="{{ request.full_path }}">
       <div class="tableau-conteneur"><table data-triable class="tableau">
-        <thead><tr><th class="case"><input type="checkbox" data-tout-cocher></th><th>Bac</th><th>Pièces de type</th><th>Zone</th><th>Emplacement</th><th class="droite">Pièces</th></tr></thead>
+        <thead><tr><th class="case"><input type="checkbox" data-tout-cocher></th><th>Bac</th><th>Pièces de type</th><th>Zone</th><th>Emplacement</th><th class="droite">Pièces</th><th class="droite">Places libres</th></tr></thead>
         <tbody>
         {% for b in bacs %}
           <tr><td class="case"><input type="checkbox" name="codes" value="{{ b.code }}"></td>
             <td><a class="code" href="{{ url_for('stock.bac', code=b.code) }}">{{ b.code }}</a></td>
             <td>{{ b.categorie or 'Toutes pièces' }}</td>
             <td>{{ b.zone or '—' }}</td><td>{{ b.emplacement or '—' }}</td>
-            <td class="droite nombre">{{ b.nb_pieces }}</td></tr>
+            <td class="droite nombre">{{ b.nb_pieces }}{% if b.capacite %} / {{ b.capacite }}{% endif %}</td>
+            <td class="droite">{% if not b.capacite %}<span class="tres-doux">sans limite</span>{% elif b.nb_pieces >= b.capacite %}<span class="badge danger">plein</span>{% else %}<span class="nombre">{{ b.capacite - b.nb_pieces }}</span>{% endif %}</td></tr>
         {% endfor %}
         </tbody>
       </table></div>
@@ -64,7 +65,10 @@
       </div>
       <datalist id="liste-zones">{% for z in zones %}<option value="{{ z }}">{% endfor %}</datalist>
       <datalist id="liste-emplacements">{% for e in emplacements %}<option value="{{ e }}">{% endfor %}</datalist>
-      <label class="champ"><span>Nombre de bacs</span><input type="number" name="nombre" value="1" min="1" max="50"></label>
+      <div class="ligne-champs">
+        <label class="champ"><span>Nombre de bacs</span><input type="number" name="nombre" value="1" min="1" max="50"></label>
+        <label class="champ"><span>Capacité (pièces par bac)</span><input type="number" name="capacite" min="0" placeholder="vide = sans limite"></label>
+      </div>
       <label class="case-ligne"><input type="checkbox" name="imprimer" value="1" checked><span>Imprimer leurs étiquettes</span></label>
     </div>
     <div class="carte-pied"><button type="submit" class="primaire">{{ icone('plus') }}Créer</button></div>

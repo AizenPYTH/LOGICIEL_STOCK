@@ -23,6 +23,12 @@
     <input type="hidden" name="lot" value="{{ lot_choisi.code }}">
     {% endif %}
     <div class="carte-corps formulaire">
+      <div class="champ"><span>La palette contient</span>
+        <span class="segmente" data-contenu-palette>
+          <label><input type="radio" name="contenu" value="macs" checked><span>{{ icone('portable') }}Des MacBook</span></label>
+          <label><input type="radio" name="contenu" value="pieces"><span>{{ icone('piece') }}Des pièces ou des téléphones (écrans, top cases, iPhone…)</span></label>
+        </span>
+        <small class="aide">Pièces ou téléphones : indiquez le fournisseur puis cliquez sur le bouton ; vous saisirez ensuite chaque type (écran A1706 × 12, iPhone 13 × 5…).</small></div>
       <label class="depot depot-principal">{{ icone('upload') }}<span><strong>Facture ou liste du fournisseur</strong> — cliquez ici, ou glissez le fichier dans la fenêtre<br>
         <small>Facture PDF (modèle, couleur, grade et prix de chaque Mac), Excel, CSV ou liste .txt</small></span>
         <input type="file" name="liste" accept=".xlsx,.csv,.txt,.pdf,.tsv" data-nom-fichiers data-depot-principal></label>

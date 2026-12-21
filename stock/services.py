@@ -329,16 +329,49 @@ def composants(conn, piece_id) -> list[sqlite3.Row]:
 # Étape 5 — Bacs et stock
 # --------------------------------------------------------------------------
 
-def creer_bac(conn, operateur, categorie_id, emplacement=None, notes=None, zone=None) -> str:
+def creer_bac(conn, operateur, categorie_id, emplacement=None, notes=None, zone=None, capacite=None) -> str:
     categorie = conn.execute("SELECT * FROM categories WHERE id = ?", (categorie_id,)).fetchone() if categorie_id else None
     prefixe = f"BAC-{categorie['code']}" if categorie else "BAC-MIX"
     code = f"{prefixe}-{prochain_numero(conn, prefixe):02d}"
     conn.execute(
-        "INSERT INTO bacs (code, categorie_id, emplacement, notes, zone, cree_le) VALUES (?, ?, ?, ?, ?, ?)",
-        (code, categorie["id"] if categorie else None, _texte(emplacement), _texte(notes), _texte(zone), maintenant()),
+        "INSERT INTO bacs (code, categorie_id, emplacement, notes, zone, cree_le, capacite) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (code, categorie["id"] if categorie else None, _texte(emplacement), _texte(notes), _texte(zone), maintenant(),
+         lire_capacite(capacite)),
     )
-    journaliser(conn, operateur, code, "Bac créé", f"Emplacement : {_texte(emplacement) or 'non défini'}")
+    journaliser(conn, operateur, code, "Bac créé", f"Emplacement : {_texte(emplacement) or 'non défini'}"
+                + (f" — capacité {lire_capacite(capacite)}" if lire_capacite(capacite) else ""))
     return code
+
+
+STATUTS_DANS_BAC = "('en_stock', 'interne', 'reservee')"
+
+
+def lire_capacite(valeur) -> int | None:
+    """Capacité saisie : nombre de pièces ; vide ou 0 = sans limite."""
+    texte = str(valeur or "").strip()
+    if not texte:
+        return None
+    if not texte.isdigit() or int(texte) > 100000:
+        raise ErreurMetier("Capacité du bac : un nombre de pièces (vide = sans limite).")
+    return int(texte) or None
+
+
+def places_libres(conn, bac) -> int | None:
+    """Places restantes dans un bac ; None = sans limite."""
+    if not bac["capacite"]:
+        return None
+    n = conn.execute(f"SELECT COUNT(*) FROM pieces WHERE bac_id = ? AND statut IN {STATUTS_DANS_BAC}", (bac["id"],)).fetchone()[0]
+    return max(0, bac["capacite"] - n)
+
+
+def changer_capacite(conn, operateur, code, capacite) -> int | None:
+    bac = bac_par_code(conn, code)
+    if not bac:
+        raise ErreurMetier(f"Bac {code} introuvable.")
+    cap = lire_capacite(capacite)
+    conn.execute("UPDATE bacs SET capacite = ? WHERE id = ?", (cap, bac["id"]))
+    journaliser(conn, operateur, code, "Capacité du bac", str(cap) if cap else "sans limite")
+    return cap
 
 
 def bac_par_code(conn, code):
@@ -350,18 +383,68 @@ def bac_par_code(conn, code):
     ).fetchone()
 
 
-def bac_propose(conn, piece):
-    """Bac où ranger une pièce, s'il n'y a pas de doute : celui où sont déjà les pièces du même produit,
-    sinon le seul bac de sa catégorie. Plusieurs bacs possibles : None (on choisit au rangement)."""
+def bac_propose(conn, piece, reservees: dict | None = None):
+    """Bac où ranger une pièce : celui où sont déjà les pièces du même produit s'il reste de la place,
+    sinon un bac de sa catégorie qui n'est pas plein (le plus rempli d'abord, pour finir les bacs
+    entamés). Bacs sans capacité : seulement s'il n'y en a qu'un (pas de doute). Résultat :
+    la ligne du bac + « reste » (places libres, None = sans limite)."""
+    reservees = reservees or {}
+
+    def avec_reste(b):
+        d = dict(b)
+        d["reste"] = places_libres(conn, b)
+        if d["reste"] is not None:
+            d["reste"] = max(0, d["reste"] - reservees.get(b["id"], 0))
+        return d
     if piece["groupe_id"]:
-        r = conn.execute(
-            "SELECT b.*, COUNT(*) AS n FROM pieces p JOIN bacs b ON b.id = p.bac_id WHERE p.groupe_id = ? AND p.id != ?"
-            " AND p.statut IN ('en_stock', 'interne', 'reservee') GROUP BY b.id ORDER BY n DESC, b.code LIMIT 1",
-            (piece["groupe_id"], piece["id"])).fetchone()
-        if r:
-            return r
-    bacs = conn.execute("SELECT * FROM bacs WHERE categorie_id = ? ORDER BY code", (piece["categorie_id"],)).fetchall()
-    return bacs[0] if len(bacs) == 1 else None
+        for r in conn.execute(
+                "SELECT b.*, COUNT(*) AS n FROM pieces p JOIN bacs b ON b.id = p.bac_id WHERE p.groupe_id = ? AND p.id != ?"
+                f" AND p.statut IN {STATUTS_DANS_BAC} GROUP BY b.id ORDER BY n DESC, b.code", (piece["groupe_id"], piece["id"])):
+            d = avec_reste(r)
+            if d["reste"] is None or d["reste"] > 0:
+                return d
+    bacs = [avec_reste(b) for b in conn.execute("SELECT * FROM bacs WHERE categorie_id = ? ORDER BY code",
+                                                 (piece["categorie_id"],))]
+    libres = [b for b in bacs if b["reste"] is None or b["reste"] > 0]
+    limites = [b for b in libres if b["reste"] is not None]
+    if limites:
+        return min(limites, key=lambda b: (b["reste"], b["code"]))
+    return libres[0] if len(bacs) == 1 and libres else None
+
+
+def conseil_rangement(conn, piece) -> str | None:
+    """« Rangez P-000123 dans BAC-ECR-01 (Étagère A2) : il reste 1 place. »"""
+    if piece["bac_id"] or piece["statut"] not in ("en_stock", "interne", "reservee"):
+        return None
+    b = bac_propose(conn, piece)
+    if not b:
+        return None
+    reste = b["reste"]
+    apres = None if reste is None else reste - 1
+    place = "" if apres is None else (" : ce sera la dernière place" if apres == 0
+                                       else f" : il restera {apres} place{'s' if apres > 1 else ''}")
+    return f"Rangez {piece['code']} dans {b['code']}" + (f" ({b['emplacement']})" if b["emplacement"] else "") + place + "."
+
+
+def conseils_rangement_produit(conn, pr) -> list[str]:
+    """Pour une annonce créée : où ranger chaque pièce du produit qui n'a pas encore de bac.
+    Les places sont comptées au fur et à mesure (deux pièces → un bac à 2 places libres se remplit)."""
+    if not pr["groupe_id"]:
+        return []
+    messages, reservees = [], {}
+    for p in conn.execute(SQL_PIECE + " WHERE p.groupe_id = ? AND p.bac_id IS NULL AND p.statut IN ('en_stock', 'interne')"
+                          " ORDER BY p.id", (pr["groupe_id"],)).fetchall():
+        b = bac_propose(conn, p, reservees)   # places déjà promises aux pièces précédentes déduites
+        if not b:
+            messages.append(f"{p['code']} : aucun bac {p['categorie']} libre — créez-en un (Rangement).")
+            continue
+        reservees[b["id"]] = reservees.get(b["id"], 0) + 1
+        reste = None if b["reste"] is None else b["reste"] - 1
+        place = "" if reste is None else (" — ce sera la dernière place" if reste == 0
+                                           else f" — il restera {reste} place{'s' if reste > 1 else ''}")
+        messages.append(f"Rangez {p['code']} ({p['categorie']}) dans {b['code']}"
+                        + (f", {b['emplacement']}" if b["emplacement"] else "") + place + ".")
+    return messages
 
 
 def ranger_automatiquement(conn, operateur, piece_ids) -> list[str]:
@@ -398,6 +481,9 @@ def ranger(conn, operateur, code_piece: str, code_bac: str) -> dict:
         )
     if piece["bac_id"] == bac["id"]:
         return {"deja": True, "piece": piece["code"], "bac": bac["code"]}
+    if places_libres(conn, bac) == 0:
+        raise ErreurMetier(f"Le bac {bac['code']} est plein ({bac['capacite']} pièces) : choisissez un autre bac"
+                           " ou augmentez sa capacité.")
     conn.execute("UPDATE pieces SET bac_id = ? WHERE id = ?", (bac["id"], piece["id"]))
     ancien = f" (avant : {piece['bac_code']})" if piece["bac_code"] else ""
     journaliser(conn, operateur, piece["code"], "Rangée", f"Bac {bac['code']} — {bac['emplacement'] or 'emplacement non défini'}{ancien}")

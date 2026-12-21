@@ -8,7 +8,7 @@
 
 <section class="carte">
   <form class="filtres" method="get">
-    <input type="search" name="q" value="{{ filtre.q }}" placeholder="Code, n° de série, modèle…">
+    <input type="search" name="q" value="{{ filtre.q }}" placeholder="A1706, code, n° de série, modèle…" data-recherche-auto="#resultats-macs" autocomplete="off">
     <select name="reference" onchange="this.form.submit()"><option value="">Toutes les références</option>
       {% for r in references %}<option value="{{ r.reference }}" {{ 'selected' if filtre.reference == r.reference }}>{{ r.reference }} ({{ r.n }})</option>{% endfor %}</select>
     <select name="lot" onchange="this.form.submit()"><option value="">Toutes les palettes</option>
@@ -26,6 +26,7 @@
     {% endfor %}
   </form>
 
+  <div id="resultats-macs">
   {% if macs %}
   <div class="quantites-macs">
     {% for titre, g in quantites.items() %}
@@ -68,5 +69,6 @@
   {% else %}
   <div class="carte-corps">{{ vide("Aucun Mac", "Aucun Mac ne correspond à ces filtres.", "portable") }}</div>
   {% endif %}
+  </div>
 </section>
 {% endblock %}

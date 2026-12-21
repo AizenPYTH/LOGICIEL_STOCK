@@ -164,7 +164,7 @@ def test_parcours_complet_par_les_pages(client, conn):
 
     pt = points(conn)
     r = client.post("/macs/MAC-001/diagnostic", data={f"etat_{pt['ECRAN']}": "ok", "suite": "suivant"})
-    assert r.headers["Location"].endswith("/macs/MAC-002/diagnostic")
+    assert r.headers["Location"].endswith("/macs/MAC-002/diagnostic?precedent=MAC-001")   # retour possible au précédent
 
     ecran = cat(conn, "ECR")["id"]
     r = client.post("/macs/MAC-001/demontage", data={f"decision_{ecran}": "vente", f"quantite_{ecran}": "1",

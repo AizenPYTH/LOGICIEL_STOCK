@@ -1039,21 +1039,16 @@ def lire_reference_saisie(texte: str | None) -> tuple[str | None, dict | None]:
     return (trouve.group(0) if trouve else brut), None
 
 
-def ajouter_piece_seule(conn, operateur, categorie_id, reference=None, quantite=1, etat_technique="fonctionnel",
-                        grade_esthetique="B", origine="inconnue", preuve_origine=None, couleur=None,
-                        provenance=None, date_achat=None, prix_achat=None, note=None, imprimer: bool = True) -> dict:
-    """Ajoute une pièce (ou quelques pièces identiques) qui ne vient d'aucune palette ni facture.
-
-    L'achat est enregistré comme un « lot » de type « unite » (prix exact payé, jamais réparti) porté par
-    un Mac « support » caché (statut piece_seule) : la pièce suit ensuite le même chemin que les autres
-    (produit, rangement, étiquette, annonce eBay, traçabilité)."""
+def _valider_ligne_pieces(conn, categorie_id, reference, quantite, etat_technique, grade_esthetique, origine,
+                          preuve_origine, couleur, quantite_max=20) -> dict:
     categorie = conn.execute("SELECT * FROM categories WHERE id = ?", (_entier(categorie_id, "Type de pièce inconnu."),)
                              ).fetchone()
     if not categorie:
         raise ErreurMetier("Choisissez le type de pièce.")
     reference, p661 = lire_reference_saisie(reference)
     if "reference" in (categorie["attributs"] or "reference").split(",") and not reference:
-        raise ErreurMetier("Indiquez la référence du Mac (A1706…) ou le numéro Apple 661-… de la pièce.")
+        raise ErreurMetier("Indiquez le modèle du téléphone (ex. iPhone 13)." if categorie["code"] == "TEL" else
+                           "Indiquez la référence du Mac (A1706…) ou le numéro Apple 661-… de la pièce.")
     if reference and re.fullmatch(r"A\d{4}", reference) and not apple.reference_connue(conn, reference):
         raise ErreurMetier(f"{reference} n'est pas dans la base Apple : vérifiez la référence gravée sous le Mac.")
     if etat_technique not in ETATS_TECHNIQUES:
@@ -1067,10 +1062,73 @@ def ajouter_piece_seule(conn, operateur, categorie_id, reference=None, quantite=
         # Pas de réglage « original par défaut » ici : la pièce n'est pas démontée d'un de nos Mac.
         raise ErreurMetier("« Original Apple » demande une preuve (ex. numéro 661 gravé, étiquette Apple)."
                            " Indiquez-la ou choisissez une autre origine.")
-    quantite = max(1, min(_entier(quantite, "La quantité doit être un nombre.") or 1, 20))
+    quantite = max(1, min(_entier(quantite, "La quantité doit être un nombre.") or 1, quantite_max))
     couleur = apple.trouver_couleur(conn, couleur) or _texte(couleur) if _texte(couleur) else None
     if not couleur and p661 and p661.get("couleur"):
         couleur = p661["couleur"]
+    return {"categorie": categorie, "reference": reference, "p661": p661, "quantite": quantite, "couleur": couleur,
+            "origine": origine}
+
+
+def _pieces_sur_support(conn, operateur, lot_id, v: dict, etat_technique, grade_esthetique, preuve_origine, note,
+                        imprimer: bool, notes_support: str) -> dict:
+    """Crée le Mac « support » caché (statut piece_seule) et ses pièces, comme un démontage."""
+    reference, categorie = v["reference"], v["categorie"]
+    modeles = apple.modeles(conn, reference=reference) if reference and re.fullmatch(r"A\d{4}", reference) else []
+    mac_code = f"UNI-{prochain_numero(conn, 'UNI'):04d}"
+    conn.execute(
+        "INSERT INTO macs (code, lot_id, modele, reference, couleur, modele_id, statut, notes, cree_le)"
+        " VALUES (?, ?, ?, ?, ?, ?, 'piece_seule', ?, ?)",
+        (mac_code, lot_id, reference, reference, v["couleur"], modeles[0]["id"] if len(modeles) == 1 else None,
+         notes_support, maintenant()))
+    from .services import mac_par_code
+    mac = mac_par_code(conn, mac_code)
+    resultat = appliquer_demontage(conn, operateur, mac, {categorie["id"]: {
+        "decision": "vente", "quantite": v["quantite"], "etat_technique": etat_technique,
+        "grade_esthetique": grade_esthetique if etat_technique != "defectueux" else None,
+        "origine": v["origine"], "note": _texte(note)}},
+        preuve_origine=_texte(preuve_origine) if v["origine"] == "apple" else None, imprimer=imprimer)
+    conn.execute("UPDATE macs SET statut = 'piece_seule' WHERE id = ?", (mac["id"],))
+    return {"mac": mac_code, "pieces": resultat["crees"]}
+
+
+def receptionner_pieces(conn, operateur, lot, lignes: list[dict], imprimer: bool = True) -> list[str]:
+    """Palette (ou lot) qui contient des pièces ou des téléphones, pas des MacBook : écrans, top cases,
+    iPhone… Chaque ligne = un type, une référence, une couleur, un état, une quantité. Le prix d'achat
+    reste celui de la palette (jamais réparti arbitrairement entre les pièces)."""
+    if not lignes:
+        raise ErreurMetier("Ajoutez au moins une ligne (type de pièce et quantité).")
+    crees = []
+    for n, x in enumerate(lignes, 1):
+        try:
+            v = _valider_ligne_pieces(conn, x.get("categorie_id"), x.get("reference"), x.get("quantite"),
+                                      x.get("etat_technique") or "fonctionnel", x.get("grade") or "B",
+                                      x.get("origine") or "inconnue", x.get("preuve_origine"), x.get("couleur"),
+                                      quantite_max=500)
+        except ErreurMetier as exc:
+            raise ErreurMetier(f"Ligne {n} : {exc}") from exc
+        r = _pieces_sur_support(conn, operateur, lot["id"], v, x.get("etat_technique") or "fonctionnel",
+                                x.get("grade") or "B", x.get("preuve_origine"), x.get("note"), imprimer,
+                                f"Support de pièces reçues dans la palette {lot['code']} (pas un vrai Mac)")
+        crees += r["pieces"]
+        journaliser(conn, operateur, lot["code"], "Pièces reçues",
+                    f"{v['quantite']} × {v['categorie']['nom']}" + (f" {v['reference']}" if v["reference"] else "")
+                    + (f" {v['couleur']}" if v["couleur"] else ""))
+    return crees
+
+
+def ajouter_piece_seule(conn, operateur, categorie_id, reference=None, quantite=1, etat_technique="fonctionnel",
+                        grade_esthetique="B", origine="inconnue", preuve_origine=None, couleur=None,
+                        provenance=None, date_achat=None, prix_achat=None, note=None, imprimer: bool = True) -> dict:
+    """Ajoute une pièce (ou quelques pièces identiques) qui ne vient d'aucune palette ni facture.
+
+    L'achat est enregistré comme un « lot » de type « unite » (prix exact payé, jamais réparti) porté par
+    un Mac « support » caché (statut piece_seule) : la pièce suit ensuite le même chemin que les autres
+    (produit, rangement, étiquette, annonce eBay, traçabilité)."""
+    v = _valider_ligne_pieces(conn, categorie_id, reference, quantite, etat_technique, grade_esthetique, origine,
+                              preuve_origine, couleur, quantite_max=20)
+    categorie, reference, p661, quantite, couleur, origine = (v["categorie"], v["reference"], v["p661"], v["quantite"],
+                                                             v["couleur"], v["origine"])
     from .services import fournisseur_id
     fid = fournisseur_id(conn, _texte(provenance) or FOURNISSEUR_UNITE)
     fournisseur = conn.execute("SELECT nom FROM fournisseurs WHERE id = ?", (fid,)).fetchone()[0]
@@ -1081,24 +1139,10 @@ def ajouter_piece_seule(conn, operateur, categorie_id, reference=None, quantite=
         " prix_achat, devise, cree_le, cree_par, type) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, 'EUR', ?, ?, 'unite')",
         (lot_code, fournisseur, fid, _texte(date_achat) or maintenant()[:10], f"Pièce seule — {categorie['nom']}",
          _texte(note), prix, maintenant(), operateur)).lastrowid
-    modeles = apple.modeles(conn, reference=reference) if reference else []
-    mac_code = f"UNI-{prochain_numero(conn, 'UNI'):04d}"
-    conn.execute(
-        "INSERT INTO macs (code, lot_id, modele, reference, couleur, modele_id, statut, notes, cree_le)"
-        " VALUES (?, ?, ?, ?, ?, ?, 'piece_seule', ?, ?)",
-        (mac_code, lot_id, reference, reference, couleur, modeles[0]["id"] if len(modeles) == 1 else None,
-         "Support d'une pièce achetée seule (pas un vrai Mac)", maintenant()))
     journaliser(conn, operateur, lot_code, "Pièce achetée seule",
                 f"{quantite} × {categorie['nom']}" + (f" {reference}" if reference else "")
                 + f" — {fournisseur}" + (f" — {prix:.2f} € payés" if prix else " — prix non renseigné")
                 + (f" — lue depuis {apple.decrire_661(p661)}" if p661 else ""))
-    from .services import mac_par_code
-    mac = mac_par_code(conn, mac_code)
-    resultat = appliquer_demontage(conn, operateur, mac, {categorie["id"]: {
-        "decision": "vente", "quantite": quantite, "etat_technique": etat_technique,
-        "grade_esthetique": grade_esthetique if etat_technique != "defectueux" else None,
-        "origine": origine, "note": _texte(note)}},
-        preuve_origine=_texte(preuve_origine) if origine == "apple" else None, imprimer=imprimer)
-    # Le démontage a pu passer le support en « démonté » : il reste une pièce seule.
-    conn.execute("UPDATE macs SET statut = 'piece_seule' WHERE id = ?", (mac["id"],))
-    return {"lot": lot_code, "mac": mac_code, "pieces": resultat["crees"], "reference": reference, "p661": p661}
+    r = _pieces_sur_support(conn, operateur, lot_id, v, etat_technique, grade_esthetique, preuve_origine, note, imprimer,
+                            "Support d'une pièce achetée seule (pas un vrai Mac)")
+    return {"lot": lot_code, "mac": r["mac"], "pieces": r["pieces"], "reference": reference, "p661": p661}

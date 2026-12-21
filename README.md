@@ -689,6 +689,25 @@ rejoint le stock comme les autres : produit, étiquette, rangement, annonce eBay
 traçabilité. L'achat apparaît dans **Palettes → Achats à l'unité** ; il n'est compté
 ni comme une palette de Mac ni comme un MacBook.
 
+### Nouveautés de l'atelier (recherche, diagnostic, bacs, palettes de pièces)
+
+- **Page MacBook** : les résultats s'affichent pendant la frappe (tapez `A1706`, inutile
+  d'appuyer sur Entrée). La recherche couvre la référence, le code, le n° de série, le modèle et la couleur.
+- **Diagnostic** : après « Enregistrer et Mac suivant », le bouton **Mac précédent** ramène au
+  Mac que vous venez de faire. Le **grade A / B / C / HS** se choisit en bas, à côté des boutons
+  d'enregistrement (tous les boutons d'enregistrement sont bleus).
+- **Bacs avec capacité** : *Rangement → Créer des bacs* (type de pièce, emplacement, nombre,
+  **capacité**). Un bac plein n'est plus proposé et le rangement y est refusé ; la capacité se
+  change sur la page du bac. En préparant une annonce, le logiciel indique où ranger chaque pièce :
+  « Rangez P-000123 dans BAC-ECR-01, Étagère A2 — ce sera la dernière place ».
+- **Palettes de pièces ou de téléphones** : à la réception, choisissez *La palette contient : des
+  pièces ou des téléphones*, puis saisissez une ligne par type (écran A1706 Gris sidéral × 12, top
+  case A2338 × 4, iPhone 13 × 5…). Nouveau type de pièce **Téléphone**. Le prix d'achat reste celui
+  de la palette (jamais réparti). Depuis une palette existante : menu *Ajouter des pièces ou téléphones*.
+- **eBay** : l'état est adapté aux états autorisés par la catégorie (ex. claviers, cartes mères :
+  « Occasion » 3000 au lieu de « très bon état » 4000) ; la description boutique complète part dans
+  l'annonce, la fiche article reçoit un texte court (limite eBay de 4000 caractères).
+
 ### Bibliothèque (photos de référence des pièces)
 
 **Menu de gauche → Bibliothèque.** La liste des modèles s'affiche : **40 MacBook**

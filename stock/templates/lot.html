@@ -9,6 +9,7 @@
   {% call plus() %}
     {% if unite %}<a href="{{ url_for('stock.piece_ajouter') }}">{{ icone('plus') }}Ajouter une autre pièce seule</a>{% else %}
     <a href="{{ url_for('stock.reception', lot=lot.code) }}">{{ icone('plus') }}Ajouter des Mac</a>
+    <a href="{{ url_for('stock.lot_pieces', code=lot.code) }}">{{ icone('piece') }}Ajouter des pièces ou téléphones</a>
     <a href="{{ url_for('stock.lot_identifier', code=lot.code) }}">{{ icone('portable') }}Identifier les Mac (couleur, grade, n° de série)</a>{% endif %}
     {{ bouton_imprimer(lot.code, "Étiquette de la palette") }}
     <a href="#rentabilite">{{ icone('graphique') }}Rentabilité et frais</a>
@@ -49,6 +50,20 @@
   ("Prix d'achat", (lot.prix_achat|euros if lot.prix_achat is not none else "—")),
   ("Marge réalisée", ("—" if b.marge_realisee is none else ("≈ " if b.part_estimee else "") ~ b.marge_realisee|euros)),
 ]) }}
+
+{% if pieces_achetees %}
+<section class="carte" style="margin-bottom:16px">
+  <div class="carte-tete"><h2>{{ icone('piece') }}Pièces et téléphones reçus<span class="compte-repli">{{ pieces_achetees|length }}</span></h2>
+    <a class="bouton primaire petit" href="{{ url_for('stock.lot_pieces', code=lot.code) }}">{{ icone('plus') }}Ajouter</a></div>
+  <div class="tableau-conteneur"><table class="tableau compact">
+    <thead><tr><th>Pièce</th><th>Type</th><th>Référence / modèle</th><th>Grade</th><th>Statut</th></tr></thead>
+    <tbody>{% for p in pieces_achetees[:300] %}<tr>
+      <td><a class="code" href="{{ url_for('stock.piece', code=p.code) }}">{{ p.code }}</a></td><td>{{ p.categorie }}</td>
+      <td>{{ p.reference or '—' }}</td><td>{{ grade(p.grade) }}</td><td>{{ badge(p.statut, STATUTS_PIECE) }}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
 
 {% with action=url_for('stock.lot', code=lot.code) %}{% include "_recherche_macs.html" %}{% endwith %}
 

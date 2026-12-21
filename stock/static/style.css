@@ -1048,3 +1048,4 @@ tr.ligne-cliquable:hover td { background: var(--survol, rgba(0,0,0,.03)); }
 .sommaire-biblio a { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--bord, #e3e3e8); text-decoration: none; color: inherit; font-size: 13px; }
 .ref-photo.perso { outline: 2px solid var(--ok, #2e9d5b); outline-offset: 2px; border-radius: 8px; }
 .grille-biblio .ref-photo img { object-fit: contain; background: #fff; }
+.grade-final { display: inline-flex; align-items: center; gap: 8px; margin-right: 6px; }

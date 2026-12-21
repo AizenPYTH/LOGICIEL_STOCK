@@ -11,7 +11,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-VERSION = 14
+VERSION = 15
 
 # Nomenclature des pièces MacBook : code, nom, parent (ensemble qui la contient),
 # rôle, attributs qui distinguent deux pièces commercialement différentes,
@@ -140,6 +140,10 @@ def appliquer(conn: sqlite3.Connection) -> int:
     if version < 14:
         _v14(conn)
         conn.execute("PRAGMA user_version = 14")
+        conn.commit()
+    if version < 15:
+        _v15(conn)
+        conn.execute("PRAGMA user_version = 15")
         conn.commit()
     from . import apple
     apple.charger_reference(conn)  # base Apple : ajoute les nouveautés sans toucher aux modifications
@@ -679,6 +683,16 @@ def _v13(conn) -> None:
             ajoute_le TEXT NOT NULL,
             UNIQUE (source_url, image_url))""")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_biblio_cat ON bibliotheque_photos(categorie_code)")
+
+
+def _v15(conn) -> None:
+    """Capacité des bacs (nombre de pièces) : vide = sans limite. Un bac plein n'est plus proposé."""
+    _ajouter(conn, "bacs", "capacite", "INTEGER")
+    # Palettes de téléphones (ou lots mixtes) : un type de pièce « Téléphone » vendu entier.
+    if not conn.execute("SELECT 1 FROM categories WHERE code = 'TEL'").fetchone():
+        ordre = conn.execute("SELECT COALESCE(MAX(ordre), 0) + 1 FROM categories").fetchone()[0]
+        conn.execute("INSERT INTO categories (code, nom, ordre, actif, parent_code, role, attributs, nom_titre)"
+                     " VALUES ('TEL', 'Téléphone', ?, 1, NULL, 'piece', 'reference,couleur', 'Téléphone')", (ordre,))
 
 
 def _v14(conn) -> None:

@@ -26,6 +26,15 @@
     {% endif %}
   </section>
   <div class="pile">
+    {% call repli("Capacité", "bac", ouvert=True, cle="bac-capacite", resume=(bac.capacite ~ " pièces" if bac.capacite else "sans limite")) %}
+    <form method="post" action="{{ url_for('stock.bac_capacite', code=bac.code) }}">
+      <div class="carte-corps formulaire">
+        <p>{% if not bac.capacite %}Sans limite.{% elif reste == 0 %}<span class="badge danger">Plein</span> — {{ bac.capacite }} pièces.{% else %}<strong>{{ reste }}</strong> place{{ 's' if reste > 1 }} libre{{ 's' if reste > 1 }} sur {{ bac.capacite }}.{% endif %}</p>
+        <label class="champ"><span>Pièces au maximum</span><input type="number" name="capacite" min="0" value="{{ bac.capacite or '' }}" placeholder="vide = sans limite"></label>
+      </div>
+      <div class="carte-pied"><button type="submit" class="primaire">{{ icone('valider') }}Enregistrer</button></div>
+    </form>
+    {% endcall %}
     {% call repli("Déplacer le bac", "deplacer", cle="bac-deplacer") %}
     <form method="post" action="{{ url_for('stock.bac_deplacer', code=bac.code) }}">
       <div class="carte-corps formulaire">

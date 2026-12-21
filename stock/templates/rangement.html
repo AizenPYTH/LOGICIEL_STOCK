@@ -1,9 +1,29 @@
 {% extends "base.html" %}
-{% from "macros.html" import tete with context %}
+{% from "macros.html" import tete, repli with context %}
 {% block titre %}Rangement{% endblock %}
 {% block contenu %}
 {% call tete("Rangement", "1. Scannez la pièce ou le produit. 2. Scannez le bac où vous le posez. 3. Enregistrez.") %}
-  <a class="bouton discret" href="{{ url_for('stock.bacs') }}">{{ icone('bac') }}Bacs et pièces à ranger</a>
+  <a class="bouton primaire" href="{{ url_for('stock.bacs') }}">{{ icone('bac') }}Bacs et pièces à ranger</a>
+{% endcall %}
+
+{% call repli("Créer des bacs", "plus", ouvert=not nb_bacs, cle="rangement-creer-bacs", resume=(nb_bacs ~ " bac(s)")) %}
+<form method="post" action="{{ url_for('stock.bacs') }}"><input type="hidden" name="retour" value="rangement">
+  <div class="carte-corps formulaire">
+    <div class="ligne-champs">
+      <label class="champ"><span>Type de pièce</span><select name="categorie_id"><option value="">Toutes pièces (bac mixte)</option>
+        {% for c in categories %}<option value="{{ c.id }}">{{ c.nom }}</option>{% endfor %}</select></label>
+      <label class="champ"><span>Emplacement</span><input type="text" name="emplacement" list="liste-empl-rangement" placeholder="Étagère A3"></label>
+      <datalist id="liste-empl-rangement">{% for e in emplacements %}<option value="{{ e }}">{% endfor %}</datalist>
+    </div>
+    <div class="ligne-champs">
+      <label class="champ"><span>Nombre de bacs</span><input type="number" name="nombre" value="1" min="1" max="50"></label>
+      <label class="champ"><span>Capacité (pièces par bac)</span><input type="number" name="capacite" min="0" placeholder="vide = sans limite"></label>
+    </div>
+    <p class="aide">Un bac plein n'est plus proposé ; s'il reste de la place, le logiciel vous dit combien.</p>
+    <label class="case-ligne"><input type="checkbox" name="imprimer" value="1" checked><span>Imprimer leurs étiquettes</span></label>
+  </div>
+  <div class="carte-pied"><button type="submit" class="primaire">{{ icone('plus') }}Créer</button></div>
+</form>
 {% endcall %}
 
 <form method="post" class="carte rangement" data-rangement autocomplete="off"

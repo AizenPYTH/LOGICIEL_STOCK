@@ -52,7 +52,8 @@
 {% endblock %}
 {% block contenu %}
 {% call tete(mac.modele or mac.reference or "MacBook à identifier", "Palette " ~ mac.lot_code ~ (" — S/N " ~ mac.numero_serie if mac.numero_serie else ""), surtitre="Diagnostic", code=mac.code) %}
-  {% if suivant %}<a class="bouton discret" href="{{ url_for('stock.mac_diagnostic', code=suivant) }}">Passer au suivant ({{ suivant }}) {{ icone('fleche') }}</a>{% endif %}
+  {% if precedent %}<a class="bouton primaire" href="{{ url_for('stock.mac_diagnostic', code=precedent) }}">{{ icone('retour') }}Mac précédent ({{ precedent }})</a>{% endif %}
+  {% if suivant %}<a class="bouton primaire" href="{{ url_for('stock.mac_diagnostic', code=suivant, precedent=mac.code) }}">Passer au suivant ({{ suivant }}) {{ icone('fleche') }}</a>{% endif %}
 {% endcall %}
 
 <form method="post" id="form-diagnostic">
@@ -112,8 +113,10 @@
 
 <div class="barre-collante">
   <span class="resume" data-resume-diag></span>
-  <button type="submit" name="suite" value="fiche" class="secondaire">{{ icone('valider') }}Enregistrer</button>
-  <button type="submit" name="suite" value="demonter" class="secondaire">{{ icone('cle') }}Enregistrer et démonter</button>
+  <span class="grade-final"><strong>Grade</strong>
+    <span class="segmente">{% for g in GRADES_MAC %}<label><input type="radio" name="grade_final" value="{{ g }}" {{ 'checked' if mac.grade == g }}><span>{{ g }}</span></label>{% endfor %}</span></span>
+  <button type="submit" name="suite" value="fiche" class="primaire">{{ icone('valider') }}Enregistrer</button>
+  <button type="submit" name="suite" value="demonter" class="primaire">{{ icone('cle') }}Enregistrer et démonter</button>
   <button type="submit" name="suite" value="suivant" class="primaire">{{ icone('fleche') }}Enregistrer et Mac suivant</button>
 </div>
 </form>

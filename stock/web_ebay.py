@@ -382,6 +382,11 @@ def ebay_preparer():
           "ok" if morceaux else "info")
     for x in resultat["ignores"][:10]:
         flash(x, "info")
+    c = conn()
+    for code in resultat["crees"][:20]:
+        pr = produits.produit_par_code(c, code)
+        for message in (services.conseils_rangement_produit(c, pr) if pr else [])[:5]:
+            flash(message, "info")
     return redirect(url_for("stock.ebay_revue", codes=",".join(resultat["crees"] + resultat["existants"])))
 
 

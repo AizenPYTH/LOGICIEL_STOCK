@@ -167,6 +167,8 @@ def reception_page():
             lot = services.lot_par_code(c, code)
             _enregistrer_fichiers(lot, request.files.getlist("documents"))
         _joindre_facture(lot, piece_jointe)
+        if f.get("contenu") == "pieces" and not lignes:
+            return redirect(url_for("stock.lot_pieces", code=lot["code"]))
         if not lignes:
             if not lot_code:
                 flash("Ajoutez maintenant les Mac de la palette : collez la liste ou importez le fichier du fournisseur.", "attention")
@@ -213,6 +215,39 @@ def _lignes_du_formulaire(lignes: list[dict]) -> list[dict]:
         if x:
             lignes.append(x)
     return lignes
+
+
+@bp.route("/lots/<code>/pieces", methods=["GET", "POST"])
+def lot_pieces(code):
+    """Palette de pièces ou de téléphones (écrans, top cases, iPhone…) : saisie ligne par ligne."""
+    c = conn()
+    lot_ = _ou_404(services.lot_par_code(c, code.upper()))
+    if request.method == "POST":
+        f = request.form
+        lignes = []
+        for i in range(int(f.get("nb_lignes", "0") or 0)):
+            if not (f.get(f"categorie_{i}") or "").strip():
+                continue
+            lignes.append({"categorie_id": f.get(f"categorie_{i}"), "reference": f.get(f"reference_{i}"),
+                           "couleur": f.get(f"couleur_{i}"), "quantite": f.get(f"quantite_{i}") or "1",
+                           "etat_technique": f.get(f"etat_{i}") or "fonctionnel", "grade": f.get(f"grade_{i}") or "B",
+                           "origine": f.get(f"origine_{i}") or "inconnue", "note": f.get(f"note_{i}")})
+        crees, erreur = ecrire(lambda cx: atelier.receptionner_pieces(cx, operateur(), lot_, lignes, imprimer=False),
+                               lambda crees: f"{len(crees)} pièce(s) ajoutée(s) à la palette {lot_['code']}.")
+        if erreur:
+            return render_template("lot_pieces.html", lot=lot_, lignes=lignes, **_contexte_lot_pieces(c))
+        if f.get("imprimer") == "1" and crees:
+            return _imprimer(crees, url_for("stock.lot", code=lot_["code"]))
+        return redirect(url_for("stock.lot", code=lot_["code"]))
+    return render_template("lot_pieces.html", lot=lot_, lignes=[], **_contexte_lot_pieces(c))
+
+
+def _contexte_lot_pieces(c) -> dict:
+    cats = services.categories(c)
+    ordre = {"ECR": 0, "TC": 1, "TEL": 2}
+    return {"categories": sorted(cats, key=lambda x: (ordre.get(x["code"], 9), x["ordre"])),
+            "references": apple.references(c), "ETATS_TECHNIQUES": atelier.ETATS_TECHNIQUES,
+            "ORIGINES": produits.ORIGINES}
 
 
 @bp.route("/reception/import/<int:import_id>", methods=["GET", "POST"])
@@ -408,8 +443,9 @@ def macs():
     filtre = {k: request.args.get(k, "").strip() for k in ("q", "reference", "statut", "lot", "couleur", "grade")}
     conditions, valeurs = [], []
     if filtre["q"]:
-        conditions.append("(m.code LIKE ? OR m.numero_serie LIKE ? OR m.modele LIKE ? OR m.notes LIKE ?)")
-        valeurs += [f"%{filtre['q']}%"] * 4
+        conditions.append("(m.code LIKE ? OR m.numero_serie LIKE ? OR m.modele LIKE ? OR m.notes LIKE ?"
+                          " OR m.reference LIKE ? OR m.couleur LIKE ?)")
+        valeurs += [f"%{filtre['q']}%"] * 6
     if filtre["reference"]:
         conditions.append("m.reference = ?")
         valeurs.append(filtre["reference"].upper())
@@ -595,14 +631,18 @@ def mac_diagnostic(code):
     if request.method == "POST":
         etats = {pt["id"]: (request.form.get(f"etat_{pt['id']}", "non_teste"), request.form.get(f"commentaire_{pt['id']}"))
                  for pt in points if f"etat_{pt['id']}" in request.form}
-        _, erreur = ecrire(lambda cx: atelier.enregistrer_diagnostic(cx, operateur(), m, etats, _infos_mac(),
+        infos = _infos_mac()
+        if request.form.get("grade_final") in reception.GRADES_MAC:   # grade choisi en fin de diagnostic
+            infos["grade"] = request.form["grade_final"]
+        _, erreur = ecrire(lambda cx: atelier.enregistrer_diagnostic(cx, operateur(), m, etats, infos,
                                                                        request.form.get("global") or None),
                            f"Diagnostic de {m['code']} enregistré.")
         if not erreur:
             suite = request.form.get("suite")
             if suite == "suivant":
                 suivant = _suivant("a_diagnostiquer", m)
-                return redirect(url_for("stock.mac_diagnostic", code=suivant) if suivant else url_for("stock.diagnostic_liste"))
+                return redirect(url_for("stock.mac_diagnostic", code=suivant, precedent=m["code"]) if suivant
+                                else url_for("stock.diagnostic_liste"))
             if suite == "demonter":
                 return redirect(url_for("stock.mac_demontage", code=m["code"]))
             return redirect(url_for("stock.mac", code=m["code"]))
@@ -613,7 +653,8 @@ def mac_diagnostic(code):
     return render_template("diagnostic.html", mac=m, points=points, photos_par_point=photos_par_point,
                            points_par_famille=atelier.points_par_famille, alertes_diagnostic=atelier.alertes_diagnostic,
                            ETATS_DIAGNOSTIC=atelier.ETATS_DIAGNOSTIC,
-                           suivant=_suivant("a_diagnostiquer", m), **_contexte_mac(c, m))
+                           suivant=_suivant("a_diagnostiquer", m), GRADES_MAC=reception.GRADES_MAC,
+                           precedent=(request.args.get("precedent") or "").upper() or None, **_contexte_mac(c, m))
 
 
 # --------------------------------------------------------------------------
@@ -1483,20 +1524,23 @@ def bacs():
         n = max(1, min(int(nombre) if nombre.isdigit() else 1, 50))
         codes, erreur = ecrire(
             lambda cx: [services.creer_bac(cx, operateur(), int(cat) if cat.isdigit() else None,
-                                           request.form.get("emplacement"), None, request.form.get("zone"))
+                                           request.form.get("emplacement"), None, request.form.get("zone"),
+                                           request.form.get("capacite"))
                         for _ in range(n)],
             lambda codes: f"Bac(s) créé(s) : {', '.join(codes)}.")
+        retour = url_for("stock.rangement") if request.form.get("retour") == "rangement" else url_for("stock.bacs")
         if not erreur and request.form.get("imprimer") == "1":
-            return _imprimer(codes, url_for("stock.bacs"))
-        return redirect(url_for("stock.bacs"))
+            return _imprimer(codes, retour)
+        return redirect(retour)
     lignes = c.execute(
         "SELECT b.*, c.nom AS categorie,"
         " (SELECT COUNT(*) FROM pieces p WHERE p.bac_id = b.id AND p.statut IN ('en_stock', 'interne', 'reservee')) AS nb_pieces"
         " FROM bacs b LEFT JOIN categories c ON c.id = b.categorie_id ORDER BY b.zone, b.emplacement, c.ordre, b.code").fetchall()
     a_ranger = c.execute(services.SQL_PIECE + " WHERE p.statut IN ('en_stock', 'interne') AND p.bac_id IS NULL"
                          " ORDER BY p.id DESC LIMIT 200").fetchall()
+    conseils = {p["code"]: services.bac_propose(c, p) for p in a_ranger[:40]}
     return render_template(
-        "bacs.html", bacs=lignes, categories=services.categories(c), a_ranger=a_ranger,
+        "bacs.html", bacs=lignes, categories=services.categories(c), a_ranger=a_ranger, conseils=conseils,
         emplacements=services.emplacements_connus(c),
         zones=[r[0] for r in c.execute("SELECT DISTINCT zone FROM bacs WHERE zone IS NOT NULL AND zone != '' ORDER BY zone")],
     )
@@ -1518,7 +1562,9 @@ def rangement():
             return redirect(url_for("stock.rangement"))
     derniers = c.execute("SELECT * FROM historique WHERE action = 'Rangée' ORDER BY id DESC LIMIT 8").fetchall()
     return render_template("rangement.html", article=article if request.method == "POST" else "",
-                           bac=bac_ if request.method == "POST" else "", derniers=derniers)
+                           bac=bac_ if request.method == "POST" else "", derniers=derniers,
+                           categories=services.categories(c), emplacements=services.emplacements_connus(c),
+                           nb_bacs=c.execute("SELECT COUNT(*) FROM bacs").fetchone()[0])
 
 
 @bp.route("/api/rangement/verifier", methods=["POST"])
@@ -1548,9 +1594,16 @@ def bac(code):
     pieces_ = c.execute(services.SQL_PIECE + " WHERE p.bac_id = ? AND p.statut IN ('en_stock', 'interne', 'reservee')"
                         " ORDER BY p.id", (b["id"],)).fetchall()
     return render_template(
-        "bac.html", bac=b, pieces=pieces_, emplacements=services.emplacements_connus(c),
+        "bac.html", bac=b, pieces=pieces_, emplacements=services.emplacements_connus(c), reste=services.places_libres(c, b),
         historique=services.historique(c, b["code"], 50),
     )
+
+
+@bp.route("/bacs/<code>/capacite", methods=["POST"])
+def bac_capacite(code):
+    ecrire(lambda c: services.changer_capacite(c, operateur(), code.upper(), request.form.get("capacite")),
+           lambda cap: f"Bac {code.upper()} : capacité {cap} pièce(s)." if cap else f"Bac {code.upper()} : sans limite.")
+    return redirect(url_for("stock.bac", code=code.upper()))
 
 
 @bp.route("/bacs/<code>/deplacer", methods=["POST"])

@@ -3,14 +3,17 @@
   'use strict';
 
   // Case « tout cocher » des tableaux (data-tout-cocher="nom des cases", « codes » par défaut).
-  document.querySelectorAll('[data-tout-cocher]').forEach(function (maitre) {
-    maitre.addEventListener('change', function () {
+  // (délégué : marche aussi après une recherche pendant la frappe)
+  document.addEventListener('change', function (e) {
+    var maitre = e.target.closest && e.target.closest('[data-tout-cocher]');
+    if (!maitre) { return; }
+    (function () {
       var form = maitre.closest('form');
       var nom = maitre.getAttribute('data-tout-cocher') || 'codes';
       form.querySelectorAll('input[type=checkbox][name="' + nom + '"]').forEach(function (c) {
         if (!c.disabled) { c.checked = maitre.checked; }
       });
-    });
+    })();
   });
 
   // Revue eBay : compteur de caractères de chaque titre.
@@ -1078,4 +1081,38 @@ document.addEventListener('click', function (ev) {
     var bloc = bouton.closest('.photo-mini, .photo');
     if (bloc) { bloc.remove(); }
   }).catch(function () { bouton.disabled = false; });
+});
+
+/* Recherche pendant la frappe : <input data-recherche-auto="#zone"> met à jour la zone sans Entrée. */
+(function () {
+  document.querySelectorAll('[data-recherche-auto]').forEach(function (champ) {
+    var form = champ.form, cible = champ.getAttribute('data-recherche-auto'), minuterie = null, derniere = 0;
+    if (!form) return;
+    champ.addEventListener('input', function () {
+      clearTimeout(minuterie);
+      minuterie = setTimeout(function () {
+        var params = new URLSearchParams(new FormData(form));
+        var url = (form.getAttribute('action') || location.pathname) + '?' + params.toString();
+        var n = ++derniere;
+        fetch(url, { headers: { 'X-Requested-With': 'fetch' } }).then(function (r) { return r.text(); }).then(function (html) {
+          if (n !== derniere) return;   // une frappe plus récente est partie
+          var doc = new DOMParser().parseFromString(html, 'text/html');
+          var neuf = doc.querySelector(cible), ancien = document.querySelector(cible);
+          if (neuf && ancien) { ancien.replaceWith(neuf); }
+          history.replaceState(null, '', url);
+        }).catch(function () {});
+      }, 250);
+    });
+  });
+})();
+
+/* Diagnostic : le grade de la fiche et le grade de fin de diagnostic restent identiques. */
+document.addEventListener('change', function (e) {
+  var f = e.target.form;
+  if (!f || f.id !== 'form-diagnostic') return;
+  if (e.target.name === 'grade') {
+    f.querySelectorAll('input[name=grade_final]').forEach(function (r) { r.checked = r.value === e.target.value; });
+  } else if (e.target.name === 'grade_final' && f.elements.grade) {
+    f.elements.grade.value = e.target.value;
+  }
 });

@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete with context %}
+{% block titre %}Pièces reçues — {{ lot.code }}{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.lots') }}">Palettes</a><span class="sep">/</span><a href="{{ url_for('stock.lot', code=lot.code) }}">{{ lot.code }}</a><span class="sep">/</span><strong>Pièces et téléphones</strong>{% endblock %}
+{% block contenu %}
+{% call tete("Pièces et téléphones de la palette", lot.fournisseur ~ " — une ligne par type : écran A1706 Gris sidéral × 12, top case A2338 × 4, iPhone 13 × 5…", surtitre="Réception", code=lot.code) %}{% endcall %}
+
+<datalist id="refs-pieces">{% for r in references %}<option value="{{ r }}">{% endfor %}<option value="iPhone 11"><option value="iPhone 12"><option value="iPhone 13"><option value="iPhone 14"><option value="iPhone 15"><option value="iPhone 16"></datalist>
+<form method="post" class="carte">
+  <div class="tableau-conteneur"><table class="tableau compact" data-lignes-pieces>
+    <thead><tr><th>Type</th><th>Référence (A1706, 661-…) ou modèle (iPhone 13)</th><th>Couleur</th><th>État</th><th>Grade</th><th>Origine</th><th class="droite">Quantité</th></tr></thead>
+    <tbody>
+    {% set nb = [lignes|length + 3, 8]|max %}
+    {% for i in range(nb) %}{% set x = lignes[i] if i < lignes|length else {} %}
+      <tr>
+        <td><select name="categorie_{{ i }}"><option value="">—</option>
+          {% for c in categories %}<option value="{{ c.id }}" {{ 'selected' if (x.categorie_id or '')|string == c.id|string }}>{{ c.nom }}</option>{% endfor %}</select></td>
+        <td><input type="text" name="reference_{{ i }}" value="{{ x.reference or '' }}" list="refs-pieces" class="mono" style="width:190px"></td>
+        <td><input type="text" name="couleur_{{ i }}" value="{{ x.couleur or '' }}" style="width:120px" placeholder="facultatif"></td>
+        <td><select name="etat_{{ i }}">{% for k, v in ETATS_TECHNIQUES.items() %}<option value="{{ k }}" {{ 'selected' if (x.etat_technique or 'fonctionnel') == k }}>{{ v }}</option>{% endfor %}</select></td>
+        <td><select name="grade_{{ i }}">{% for g in ('A', 'B', 'C') %}<option {{ 'selected' if (x.grade or 'B') == g }}>{{ g }}</option>{% endfor %}</select></td>
+        <td><select name="origine_{{ i }}">{% for k, v in ORIGINES.items() if k != 'apple' %}<option value="{{ k }}" {{ 'selected' if (x.origine or 'inconnue') == k }}>{{ v }}</option>{% endfor %}</select></td>
+        <td class="droite"><input type="number" name="quantite_{{ i }}" value="{{ x.quantite or 1 }}" min="1" max="500" style="width:80px"></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <input type="hidden" name="nb_lignes" value="{{ nb }}" data-nb-lignes>
+  <div class="carte-pied">
+    <button type="button" class="secondaire" data-ajouter-ligne>{{ icone('plus') }}Ajouter une ligne</button>
+    <label class="case-ligne"><input type="checkbox" name="imprimer" value="1" checked><span>Imprimer les étiquettes</span></label>
+    <button type="submit" class="primaire">{{ icone('valider') }}Ajouter à la palette</button>
+  </div>
+  <p class="aide" style="padding:0 16px 14px">Le prix d'achat reste celui de la palette (il n'est pas réparti). Les lignes sans type sont ignorées.
+    Les pièces suivent ensuite le même chemin que les autres : produit, rangement, annonce eBay.</p>
+</form>
+<script>
+document.querySelector('[data-ajouter-ligne]').addEventListener('click', function () {
+  var corps = document.querySelector('[data-lignes-pieces] tbody'), nb = document.querySelector('[data-nb-lignes]');
+  var i = parseInt(nb.value, 10), ligne = corps.lastElementChild.cloneNode(true);
+  ligne.querySelectorAll('[name]').forEach(function (c) {
+    c.name = c.name.replace(/_\d+$/, '_' + i);
+    if (c.tagName === 'INPUT') { c.value = c.type === 'number' ? '1' : ''; } else if (c.name.indexOf('categorie_') === 0) { c.value = ''; }
+  });
+  corps.appendChild(ligne); nb.value = i + 1;
+});
+</script>
+{% endblock %}

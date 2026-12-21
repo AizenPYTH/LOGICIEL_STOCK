@@ -94,3 +94,29 @@ def test_deja_range_au_meme_endroit(client, conn):
     assert r.json["ok"] and r.json["deja"]
     client.post("/rangement", data={"article": ecran, "bac": bac_ecr})
     assert "déjà à cet emplacement" in client.get("/rangement").get_data(as_text=True)
+
+
+def test_capacite_des_bacs(client, conn):
+    """Bac plein : plus proposé, rangement refusé ; sinon le logiciel dit combien de places il reste."""
+    pieces, bac_ssd, _, _ = _stock(conn)
+    ssd = categorie(conn, "SSD")["id"]
+    services.changer_capacite(conn, "Ali", bac_ssd, "1")
+    bac2 = services.creer_bac(conn, "Ali", ssd, "Étagère S2", capacite="3")
+    conn.commit()
+    produit = produits.produit_de_piece(conn, pieces["SSD"])
+    conseils = services.conseils_rangement_produit(conn, produit)
+    # Bac à 1 place libre d'abord (finir les bacs entamés), puis le suivant
+    assert conseils[0].startswith(f"Rangez {pieces['SSD']['code']}") or bac_ssd in conseils[0]
+    assert "dernière place" in conseils[0] and bac2 in conseils[1] and "il restera 2 places" in conseils[1]
+    autre = [c for c in produits.pieces_du_groupe(conn, produit["groupe_id"]) if c["code"] != pieces["SSD"]["code"]][0]
+    client.post("/rangement", data={"article": pieces["SSD"]["code"], "bac": bac_ssd})
+    assert services.piece_par_code(conn, pieces["SSD"]["code"])["bac_code"] == bac_ssd
+    assert services.bac_propose(conn, services.piece_par_code(conn, autre["code"]))["code"] == bac2   # plein : pas proposé
+    page = client.post("/rangement", data={"article": autre["code"], "bac": bac_ssd}, follow_redirects=True).get_data(as_text=True)
+    assert "est plein" in page
+    assert "plein" in client.get("/bacs").get_data(as_text=True)
+    # Création depuis la page Rangement, avec capacité
+    page = client.get("/rangement").get_data(as_text=True)
+    assert "Créer des bacs" in page and 'name="capacite"' in page
+    client.post("/bacs", data={"categorie_id": str(ssd), "nombre": "1", "capacite": "10", "retour": "rangement"})
+    assert conn.execute("SELECT capacite FROM bacs ORDER BY id DESC LIMIT 1").fetchone()[0] == 10
