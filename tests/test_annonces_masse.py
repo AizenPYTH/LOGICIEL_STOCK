@@ -158,3 +158,34 @@ def test_etat_adapte_a_la_categorie(conn, ebay, tmp_path):
     produits_ebay.publier(conn, "Ali", produits.produit_par_code(conn, pr["code"]), tmp_path)
     assert ebay.json("PUT", r"/sell/inventory/v1/inventory_item/PR-00001")["condition"] == "USED_EXCELLENT"
     assert produits_ebay.annonce_du_produit(conn, pr["id"])["etat"] == "USED_EXCELLENT"
+
+
+def test_etat_refuse_par_ebay_republie_en_occasion(conn, ebay, tmp_path):
+    """Même si eBay ne dit pas d'avance quels états il accepte, un refus « CONDITION_ID » est corrigé tout seul."""
+    pr, _ = preparer_publication(conn, ebay, tmp_path)
+    produits_ebay.enregistrer(conn, "Ali", pr, {**produits_ebay.brouillon(conn, pr), "etat": "USED_VERY_GOOD"})
+    conn.commit()
+    essais = []
+
+    def publication(corps, params):
+        essais.append(1)
+        if len(essais) == 1:
+            return 400, {"errors": [{"errorId": 25021, "message": "Le code d'état spécifié n'est pas valide pour le numéro"
+                                     " de catégorie principale sélectionné.", "parameters": [{"value": "4000"},
+                                     {"value": "Claviers de portable"}, {"value": "CONDITION_ID"}]}]}
+        return 200, {"listingId": "390000000001"}
+    ebay.repondre("POST", r"/sell/inventory/v1/offer/OFFRE-9/publish", corps=publication)
+    r = produits_ebay.publier(conn, "Ali", produits.produit_par_code(conn, pr["code"]), tmp_path)
+    assert r["annonce_id"] == "390000000001" and len(essais) == 2
+    assert ebay.json("PUT", r"/sell/inventory/v1/inventory_item/PR-00001")["condition"] == "USED_EXCELLENT"
+    assert produits_ebay.annonce_du_produit(conn, pr["id"])["etat"] == "USED_EXCELLENT"
+
+
+def test_politique_d_etat_demandee_pour_la_bonne_categorie(conn, ebay):
+    from stock.ebay import api
+    ebay.repondre("GET", r"/sell/metadata/v1/marketplace/EBAY_FR/get_item_condition_policies", corps={
+        "itemConditionPolicies": [{"categoryId": "1", "itemConditions": [{"conditionId": "4000"}]},
+                                  {"categoryId": "31570", "itemConditions": [{"conditionId": "3000"}]}]})
+    assert api.etats_autorises("production", "APP", "31570") == ["3000"]
+    assert ebay.appel("GET", r"/sell/metadata/v1/marketplace/EBAY_FR/get_item_condition_policies")["params"] == \
+        {"filter": "categoryIds:{31570}"}

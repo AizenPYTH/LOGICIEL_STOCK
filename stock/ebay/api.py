@@ -68,13 +68,16 @@ def etats_autorises(environnement: str, jeton_app: str, categorie_id: str) -> li
     try:
         d = client.rest(environnement, jeton_app, "GET",
                         f"/sell/metadata/v1/marketplace/{client.MARKETPLACE}/get_item_condition_policies",
-                        params={"category_ids": categorie_id})
+                        params={"filter": "categoryIds:{" + str(categorie_id) + "}"})
     except ErreurEbay:
         return []
     politiques = d.get("itemConditionPolicies") or []
-    if not politiques:
+    politique = next((x for x in politiques if str(x.get("categoryId")) == str(categorie_id)), None)
+    if politique is None and len(politiques) == 1 and not politiques[0].get("categoryId"):
+        politique = politiques[0]
+    if politique is None:
         return []
-    return [str(c.get("conditionId")) for c in politiques[0].get("itemConditions") or [] if c.get("conditionId")]
+    return [str(c.get("conditionId")) for c in politique.get("itemConditions") or [] if c.get("conditionId")]
 
 
 REPLIS_ETAT = {
@@ -217,8 +220,31 @@ def corps_offre(a: dict, r: dict) -> dict:
     return corps
 
 
+ETATS_OCCASION_DETAILLES = ("USED_VERY_GOOD", "USED_GOOD", "USED_ACCEPTABLE")
+
+
+def est_refus_etat(exc: Exception) -> bool:
+    texte = str(exc).upper()
+    return "CONDITION" in texte or "25021" in texte or "CODE D'ÉTAT" in texte
+
+
 def publier(environnement: str, jeton_acces: str, a: dict, r: dict) -> dict:
-    """Crée/met à jour l'article et son offre puis publie. Renvoie offre_id et annonce_id."""
+    """Crée/met à jour l'article et son offre puis publie. Renvoie offre_id et annonce_id.
+
+    Filet de sécurité : si eBay refuse un état d'occasion détaillé (« très bon état » 4000…) pour la
+    catégorie, on republie aussitôt en « Occasion » (3000), accepté par toutes les catégories de pièces.
+    Jamais transformé en neuf ni en « pour pièces »."""
+    try:
+        return _publier(environnement, jeton_acces, a, r)
+    except ErreurEbay as exc:
+        if not (est_refus_etat(exc) and a.get("etat") in ETATS_OCCASION_DETAILLES):
+            raise
+        a["etat_refuse"] = a["etat"]
+        a["etat"] = "USED_EXCELLENT"
+        return _publier(environnement, jeton_acces, a, r)
+
+
+def _publier(environnement: str, jeton_acces: str, a: dict, r: dict) -> dict:
     sku = a["sku"]
     client.rest(environnement, jeton_acces, "PUT", f"/sell/inventory/v1/inventory_item/{sku}", corps_article(a))
     offre = corps_offre(a, r)

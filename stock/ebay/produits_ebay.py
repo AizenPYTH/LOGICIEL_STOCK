@@ -621,6 +621,11 @@ def publier(conn, operateur, pr, dossier_photos: Path) -> dict:
             raise ErreurMetier(f"{pr['code']} : caractéristiques obligatoires à remplir : " + ", ".join(vides) + ".")
         a["photos"] = _photos_ebay(conn, env, jeton, liste, dossier_photos)
         resultat = api.publier(env, jeton, a, r)
+        if a.get("etat_refuse"):
+            journaliser(conn, operateur, pr["code"], "État eBay adapté à la catégorie",
+                        f"{compte.LIBELLE_ETAT.get(a['etat_refuse'], a['etat_refuse'])} refusé par eBay → "
+                        f"{compte.LIBELLE_ETAT.get(a['etat'], a['etat'])}")
+            conn.execute("UPDATE annonces SET etat = ? WHERE produit_id = ?", (a["etat"], pr["id"]))
     except (ErreurEbay, ErreurMetier) as exc:
         conn.rollback()
         conn.execute("UPDATE annonces SET statut = CASE WHEN statut = 'publiee' THEN statut ELSE 'erreur' END,"
