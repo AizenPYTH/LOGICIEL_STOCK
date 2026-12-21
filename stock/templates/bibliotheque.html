@@ -1,27 +1,49 @@
 {% extends "base.html" %}
 {% from "macros.html" import tete, vide, cles, repli with context %}
-{% block titre %}Photos de référence{% endblock %}
-{% block fil %}<a href="{{ url_for('stock.produits') }}">Pièces à vendre</a><span class="sep">/</span><strong>Photos de référence</strong>{% endblock %}
+{% block titre %}Bibliothèque{% endblock %}
+{% block fil %}<strong>Bibliothèque</strong>{% endblock %}
 {% block contenu %}
-{% call tete("Photos de référence des pièces", "Pour reconnaître une pièce au démontage et sur sa fiche. Elles ne sont jamais mises dans une annonce eBay : vos photos restent celles des annonces.") %}
+{% call tete("Bibliothèque", "Choisissez un modèle : tous ses composants apparaissent avec leur photo. Les photos se téléchargent toutes seules la première fois qu'elles s'affichent, puis restent sur le PC.") %}
   <form method="post" style="display:inline"><input type="hidden" name="action" value="importer">
-    <button type="submit" class="primaire" data-occupe="Téléchargement…" {{ 'disabled' if not a_importer }}>{{ icone('upload') }}Importer le catalogue ({{ a_importer }})</button></form>
+    <button type="submit" class="secondaire" data-occupe="Téléchargement… (plusieurs minutes)" {{ 'disabled' if not a_importer }} title="Pour les avoir hors ligne">{{ icone('upload') }}Tout télécharger maintenant ({{ a_importer }})</button></form>
 {% endcall %}
 
 {{ cles([
   ("Photos", bilan.total),
   ("Types de pièce", bilan.par_type|length),
-  ("Références de Mac couvertes", bilan.references|length),
+  ("Modèles couverts (MacBook + iPhone)", bilan.references|length),
   ("Usage commercial autorisé", bilan.usage.oui),
 ]) }}
 
 <div class="encart info" style="margin-bottom:16px">{{ icone('info') }}<div>
   Une photo n'est montrée pour un Mac que si sa source indique elle-même cette référence (compatibilité <strong>vérifiée</strong>). Pour l'écran complet et le top case, vos photos passent avant.
-  {% if catalogue.source %}<br>Catalogue : {{ catalogue.source }}{% if catalogue.date %} ({{ catalogue.date }}){% endif %}.{% endif %}
-  {% if catalogue.droits %}<br>{{ catalogue.droits }}{% endif %}
+  {% for so in catalogue.sources %}<br>Catalogue : {{ so.source }}{% if so.date %} ({{ so.date }}){% endif %}. {{ so.droits }}{% endfor %}
 </div></div>
 
-<section class="carte">
+<section class="carte" style="margin-bottom:16px">
+  <div class="carte-tete"><h2>{{ icone('portable') }}Choisir un modèle</h2>
+    <input type="search" placeholder="A1706, iPhone 13…" data-filtre-modeles style="width:200px"></div>
+  <div class="carte-corps">
+  {% for appareil, liste in modeles.items() if liste %}
+    <h3 class="titre-groupe">{{ appareil }} <span class="tres-doux">({{ liste|length }} modèles)</span></h3>
+    <div class="grille-modeles">
+      {% for m in liste %}<a class="tuile-modele" href="{{ url_for('stock.bibliotheque_modele', reference=m.reference) }}" data-nom="{{ (m.nom ~ ' ' ~ m.reference)|lower }}">
+        <strong>{{ m.nom }}</strong><span class="tres-doux">{{ m.photos }} photo{{ 's' if m.photos > 1 }}</span></a>{% endfor %}
+    </div>
+  {% else %}
+    {{ vide("Aucun modèle", "Le catalogue n'est pas encore chargé.", "image") }}
+  {% endfor %}
+  </div>
+</section>
+<script>
+document.querySelector('[data-filtre-modeles]')?.addEventListener('input', e => {
+  const q = e.target.value.trim().toLowerCase();
+  document.querySelectorAll('.tuile-modele').forEach(t => { t.hidden = q && !t.dataset.nom.includes(q); });
+});
+</script>
+
+{% call repli("Chercher par type de pièce", "filtre", cle="biblio-filtre", ouvert=photos_ref|length > 0) %}
+<div>
   <form class="filtres" method="get">
     <select name="type" onchange="this.form.submit()"><option value="">Tous les types</option>
       {% for k, n in bilan.par_type.items() %}<option value="{{ k }}" {{ 'selected' if filtre.type == k }}>{{ noms_categories.get(k, k) }} ({{ n }})</option>{% endfor %}</select>
@@ -44,10 +66,11 @@
     {% endfor %}
   </div>
   {% else %}
-  {{ vide("Aucune photo de référence", "Importez le catalogue, ou ajoutez vos propres photos ci-dessous.", "image") }}
+  <p class="doux">Choisissez un type de pièce ou une référence.</p>
   {% endif %}
   </div>
-</section>
+</div>
+{% endcall %}
 
 <div class="encart attention" style="margin:16px 0">{{ icone('ebay') }}<div>
   <strong>Sur les annonces :</strong> un produit sans photo reçoit automatiquement une photo de référence compatible,

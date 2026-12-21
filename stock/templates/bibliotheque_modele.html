@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete with context %}
+{% block titre %}{{ nom }} — Bibliothèque{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.bibliotheque_page') }}">Bibliothèque</a><span class="sep">/</span><strong>{{ nom }}</strong>{% endblock %}
+{% block contenu %}
+{% call tete(nom, "Tous les composants de ce modèle avec leur photo. Seules les pièces que la source indique pour ce modèle apparaissent.") %}
+  <a class="bouton secondaire" href="{{ url_for('stock.bibliotheque_page') }}">{{ icone('retour') }}Autres modèles</a>
+{% endcall %}
+
+<nav class="sommaire-biblio">{% for g in groupes %}<a href="#t-{{ g.code }}">{{ g.nom }} <span class="tres-doux">{{ g.perso|length + g.ref|length }}</span></a>{% endfor %}</nav>
+
+{% for g in groupes %}
+<section class="carte" id="t-{{ g.code }}" style="margin-bottom:16px">
+  <div class="carte-tete"><h2>{{ g.nom }}</h2><span class="doux petit">{{ g.perso|length + g.ref|length }} photo{{ 's' if (g.perso|length + g.ref|length) > 1 }}</span></div>
+  <div class="carte-corps"><div class="grille-biblio">
+    {% for ph in g.perso %}
+    <figure class="ref-photo perso"><a href="{{ url_for('stock.photo', photo_id=ph.id) }}" target="_blank"><img src="{{ url_for('stock.photo', photo_id=ph.id) }}" alt="" loading="lazy"></a>
+      <figcaption><span class="badge ok">Votre photo</span></figcaption></figure>
+    {% endfor %}
+    {% for r in g.ref %}
+    <figure class="ref-photo"><a href="{{ url_for('stock.bibliotheque_image', photo_id=r.id) }}" target="_blank"><img src="{{ url_for('stock.bibliotheque_image', photo_id=r.id) }}" alt="{{ r.nom }}" loading="lazy"></a>
+      <figcaption>{{ r.nom }}{% if r.numero_661 %}<br><span class="mono">{{ r.numero_661 }}</span>{% endif %}
+        {% if r.annees %}<br><span class="tres-doux">années {{ r.annees|replace(',', ' à ') }}</span>{% endif %}
+        <br><span class="tres-doux">{% if r.source_url.startswith('http') %}<a href="{{ r.source_url }}" target="_blank" rel="noopener">{{ r.source_nom }}</a>{% else %}{{ r.source_nom }}{% endif %}</span>
+        {% if r.usage_commercial != 'oui' %}<br><span class="badge attention" title="{{ r.licence }}">Usage interne</span>{% endif %}</figcaption>
+    </figure>
+    {% endfor %}
+  </div></div>
+</section>
+{% endfor %}
+{% endblock %}

@@ -36,6 +36,7 @@
       <div class="rail-section">Stock</div>
       {{ lien('stock.recherche_produit', ('stock.recherche_produit',), 'Scanner / chercher', 'scan') }}
       {{ lien('stock.produits', ('stock.produits', 'stock.produit', 'stock.pieces', 'stock.piece', 'stock.phototheque', 'stock.photos_manquantes'), 'Pièces', 'boite', nav.produits) }}
+      {{ lien('stock.bibliotheque_page', ('stock.bibliotheque_page', 'stock.bibliotheque_modele'), 'Bibliothèque', 'image', None) }}
       {{ lien('stock.rangement', ('stock.rangement', 'stock.bacs', 'stock.bac'), 'Rangement', 'bac', nav.a_ranger, True) }}
       <div class="rail-section">Vente</div>
       {% if poste_ebay %}{{ lien('stock.ebay_annonces', ('stock.ebay_annonces', 'stock.piece_ebay', 'stock.ebay_preparer', 'stock.ebay_revue', 'stock.ebay_fiches', 'stock.ebay_fiche', 'stock.ebay_apercu', 'stock.produit_ebay'), 'Annonces eBay', 'ebay', nav.ebay_en_ligne) }}{% endif %}

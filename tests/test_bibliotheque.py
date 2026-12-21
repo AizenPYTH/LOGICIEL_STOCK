@@ -17,12 +17,44 @@ def entree(code, refs, annees=(), non_verifiees=(), n=1):
 
 
 def test_catalogue_livre_est_lisible():
-    cat = bibliotheque.lire_catalogue()
+    cat = bibliotheque.lire_catalogue(bibliotheque.CATALOGUE)
     assert len(cat["pieces"]) > 500 and "Meifixes" in cat["source"]
     for e in cat["pieces"]:
         assert e["references_verifiees"] and e["source_url"].startswith("https://meifixes.com/products/")
         assert e["image_url"].startswith("https://meifixes.com/cdn/shop/") and e["usage_commercial"] == "non"
         assert not {"A1281", "A1322", "A2669"} & set(e["references_verifiees"])   # n° de batterie, pas des Mac
+
+
+def test_catalogue_iphone(conn):
+    cat = bibliotheque.lire_catalogue(bibliotheque.CATALOGUES[1])
+    assert len(cat["pieces"]) > 400 and "iFixit" in cat["source"]
+    for e in cat["pieces"]:
+        assert e["source_url"].startswith("https://www.ifixit.com/products/") and e["usage_commercial"] == "non"
+        assert e["modele"].upper() in e["references_verifiees"]          # rangée par iFixit sous ce(s) modèle(s)
+        assert all(r.startswith("IPHONE") for r in e["references_verifiees"])
+    assert len({(e["source_url"], e["image_url"]) for e in cat["pieces"]}) == len(cat["pieces"])
+    assert bibliotheque.nom_modele("IPHONE 13 PRO MAX") == "iPhone 13 Pro Max"
+
+
+def test_page_bibliotheque_par_modele(app, client, conn, tmp_path):
+    """Le catalogue entre tout seul ; un modèle montre ses composants ; l'image est téléchargée à l'affichage."""
+    page = client.get("/bibliotheque").get_data(as_text=True)
+    total = conn.execute("SELECT COUNT(*) FROM bibliotheque_photos").fetchone()[0]
+    assert total > 1500 and not conn.execute("SELECT 1 FROM bibliotheque_photos WHERE fichier IS NOT NULL").fetchone()
+    assert "/bibliotheque/modele/A1706" in page and "/bibliotheque/modele/IPHONE%2013" in page
+    assert client.get("/bibliotheque").status_code == 200
+    assert conn.execute("SELECT COUNT(*) FROM bibliotheque_photos").fetchone()[0] == total     # pas de doublon
+    mac = client.get("/bibliotheque/modele/A1706").get_data(as_text=True)
+    assert "Top case" in mac and "Écran complet" in mac and "/bibliotheque/" in mac
+    tel = client.get("/bibliotheque/modele/IPHONE 13").get_data(as_text=True)
+    assert "iPhone 13" in tel and "Batterie" in tel and "Caméras" in tel
+    assert client.get("/bibliotheque/modele/A0000").status_code == 404
+    ligne = conn.execute("SELECT * FROM bibliotheque_photos LIMIT 1").fetchone()
+    assert bibliotheque.fichier_local(conn, tmp_path, ligne, telecharger=lambda url: JPEG)
+    assert bibliotheque.fichier_local(conn, tmp_path, conn.execute("SELECT * FROM bibliotheque_photos WHERE id = ?",
+                                      (ligne["id"],)).fetchone(), telecharger=lambda url: 1 / 0)   # gardée : pas de réseau
+    autre = conn.execute("SELECT * FROM bibliotheque_photos WHERE id != ? LIMIT 1", (ligne["id"],)).fetchone()
+    assert bibliotheque.fichier_local(conn, tmp_path, autre, telecharger=lambda url: 1 / 0) is None   # hors ligne
 
 
 def test_import_et_compatibilite(app, conn, tmp_path):
@@ -65,7 +97,7 @@ def test_fiche_piece_demontage_et_priorite_personnelle(app, client, conn):
     assert "ref-mini" in client.get(f"/macs/{mac['code']}/demontage").get_data(as_text=True)
     # Jamais dans les photos d'annonce
     assert not conn.execute("SELECT 1 FROM photos WHERE fichier LIKE 'VEN_%'").fetchone()
-    page = client.get("/bibliotheque").get_data(as_text=True)
+    page = client.get("/bibliotheque?type=VEN").get_data(as_text=True)
     assert "Usage commercial interdit" in page and "exemple.test" in page
     img = conn.execute("SELECT id FROM bibliotheque_photos LIMIT 1").fetchone()["id"]
     assert client.get(f"/bibliotheque/{img}/image").status_code == 200

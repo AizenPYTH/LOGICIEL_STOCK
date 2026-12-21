@@ -26,12 +26,13 @@ from pathlib import Path
 from . import apple
 from .services import ErreurMetier
 
-CATALOGUE = Path(__file__).parent / "data" / "bibliotheque_pieces.json"
+CATALOGUE = Path(__file__).parent / "data" / "bibliotheque_pieces.json"            # MacBook (Meifixes)
+CATALOGUES = (CATALOGUE, Path(__file__).parent / "data" / "bibliotheque_iphone.json")   # + iPhone (iFixit)
 SOUS_DOSSIER = "bibliotheque"
 PRIORITE_PERSONNELLE = ("ECR", "TC")          # vos photos d'abord
 USAGES = {"oui": "Usage commercial autorisé", "non": "Usage commercial interdit",
           "inconnu": "Droits non confirmés : usage interne seulement"}
-RE_REF = re.compile(r"^A\d{4}$")
+RE_REF = re.compile(r"^(A\d{4}|IPHONE[ A-Z0-9]*)$")     # A1706… ou un modèle d'iPhone (« IPHONE 13 PRO »)
 
 
 def _maintenant() -> str:
@@ -40,15 +41,78 @@ def _maintenant() -> str:
 
 def _refs(valeur) -> list[str]:
     if isinstance(valeur, str):
-        valeur = re.split(r"[,;\s]+", valeur)
+        valeur = re.split(r"[,;]+", valeur) if "IPHONE" in valeur.upper() else re.split(r"[,;\s]+", valeur)
     return sorted({str(x).strip().upper() for x in (valeur or []) if RE_REF.match(str(x).strip().upper())})
 
 
 def lire_catalogue(chemin: Path | None = None) -> dict:
-    chemin = chemin or CATALOGUE
-    if not chemin.is_file():
-        return {"pieces": []}
-    return json.loads(chemin.read_text(encoding="utf-8"))
+    """Un catalogue, ou tous (MacBook + iPhone) réunis."""
+    if chemin is not None:
+        return json.loads(chemin.read_text(encoding="utf-8")) if chemin.is_file() else {"pieces": []}
+    tous = {"pieces": [], "sources": []}
+    for c in CATALOGUES:
+        if c.is_file():
+            d = json.loads(c.read_text(encoding="utf-8"))
+            tous["pieces"] += d.get("pieces", [])
+            tous["sources"].append({k: d.get(k) for k in ("source", "date", "droits")})
+    return tous
+
+
+def _ligne_valeurs(e: dict, fichier=None, sha=None) -> tuple:
+    verifiees = _refs(e.get("references_verifiees"))
+    non_verifiees = [r for r in _refs(e.get("references_non_verifiees")) if r not in verifiees]
+    return (e["categorie_code"], e["nom"].strip(), (e.get("numero_661") or "").strip() or None, ",".join(verifiees),
+            ",".join(non_verifiees), ",".join(str(int(a)) for a in e.get("annees") or []), fichier, sha,
+            e.get("source_nom") or "?", e["source_url"], e["image_url"], e.get("licence") or "non précisée",
+            e.get("usage_commercial") if e.get("usage_commercial") in USAGES else "inconnu", _maintenant())
+
+
+INSERT = ("INSERT INTO bibliotheque_photos (categorie_code, nom, numero_661, references_verifiees,"
+          " references_non_verifiees, annees, fichier, sha256, source_nom, source_url, image_url, licence,"
+          " usage_commercial, ajoute_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+
+
+def synchroniser(conn) -> int:
+    """Le catalogue fourni avec le logiciel entre dans la bibliothèque (fiches seulement ; chaque image
+    est téléchargée la première fois qu'elle s'affiche). Rien n'est supprimé ni modifié."""
+    entrees = lire_catalogue()["pieces"]
+    signature = f"{len(entrees)}:{sum(len(e.get('image_url') or '') for e in entrees)}"
+    ligne = conn.execute("SELECT valeur FROM parametres WHERE cle = 'bibliotheque_catalogue'").fetchone()
+    if ligne and ligne[0] == signature:
+        return 0
+    codes = {r[0] for r in conn.execute("SELECT code FROM categories")}
+    connues = {(r[0], r[1]) for r in conn.execute("SELECT source_url, image_url FROM bibliotheque_photos")}
+    nouvelles = []
+    for e in entrees:
+        cle = (e.get("source_url"), e.get("image_url"))
+        if e.get("categorie_code") in codes and cle[0] and (cle[1] or "").startswith("https://") and cle not in connues:
+            connues.add(cle)
+            nouvelles.append(_ligne_valeurs(e))
+    conn.executemany(INSERT, nouvelles)
+    conn.execute("INSERT INTO parametres (cle, valeur) VALUES ('bibliotheque_catalogue', ?)"
+                 " ON CONFLICT(cle) DO UPDATE SET valeur = excluded.valeur", (signature,))
+    return len(nouvelles)
+
+
+def fichier_local(conn, dossier_photos: Path, ligne, telecharger=None) -> str | None:
+    """Nom du fichier de l'image sur le PC ; téléchargée et gardée la première fois. None : pas d'image."""
+    dossier = Path(dossier_photos) / SOUS_DOSSIER
+    if ligne["fichier"] and (dossier / ligne["fichier"]).is_file():
+        return ligne["fichier"]
+    if not (ligne["image_url"] or "").startswith("https://"):
+        return None
+    try:
+        contenu = (telecharger or telecharger_defaut)(ligne["image_url"])
+    except Exception:  # noqa: BLE001 — hors ligne : réessayé au prochain affichage
+        return None
+    if not image_valide(contenu):
+        return None
+    dossier.mkdir(parents=True, exist_ok=True)
+    nom = _nom_fichier({"categorie_code": ligne["categorie_code"]}, contenu)
+    (dossier / nom).write_bytes(contenu)
+    conn.execute("UPDATE bibliotheque_photos SET fichier = ?, sha256 = ? WHERE id = ?",
+                 (nom, hashlib.sha256(contenu).hexdigest(), ligne["id"]))
+    return nom
 
 
 def _nom_fichier(entree: dict, contenu: bytes) -> str:
@@ -83,9 +147,15 @@ def importer(conn, dossier_photos: Path, entrees: list[dict] | None = None, tele
         if not e.get("source_url") or not e.get("image_url", "").startswith("https://"):
             bilan["erreurs"].append(f"{e.get('nom')} : source ou adresse d'image manquante.")
             continue
-        if conn.execute("SELECT 1 FROM bibliotheque_photos WHERE source_url = ? AND image_url = ?",
-                        (e["source_url"], e["image_url"])).fetchone():
-            bilan["deja"] += 1
+        existante = conn.execute("SELECT * FROM bibliotheque_photos WHERE source_url = ? AND image_url = ?",
+                                 (e["source_url"], e["image_url"])).fetchone()
+        if existante is not None:
+            if existante["fichier"] and (dossier / existante["fichier"]).is_file():
+                bilan["deja"] += 1
+            elif fichier_local(conn, dossier_photos, existante, telecharger):
+                bilan["ajoutees"] += 1
+            else:
+                bilan["erreurs"].append(f"{e.get('nom')} : image non téléchargée.")
             continue
         try:
             contenu = telecharger(e["image_url"])
@@ -97,16 +167,7 @@ def importer(conn, dossier_photos: Path, entrees: list[dict] | None = None, tele
             continue
         nom = _nom_fichier(e, contenu)
         (dossier / nom).write_bytes(contenu)
-        verifiees = _refs(e.get("references_verifiees"))
-        non_verifiees = [r for r in _refs(e.get("references_non_verifiees")) if r not in verifiees]
-        conn.execute(
-            "INSERT INTO bibliotheque_photos (categorie_code, nom, numero_661, references_verifiees,"
-            " references_non_verifiees, annees, fichier, sha256, source_nom, source_url, image_url, licence,"
-            " usage_commercial, ajoute_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (e["categorie_code"], e["nom"].strip(), (e.get("numero_661") or "").strip() or None, ",".join(verifiees),
-             ",".join(non_verifiees), ",".join(str(int(a)) for a in e.get("annees") or []), nom, hashlib.sha256(contenu).hexdigest(), e.get("source_nom") or "?",
-             e["source_url"], e["image_url"], e.get("licence") or "non précisée",
-             e.get("usage_commercial") if e.get("usage_commercial") in USAGES else "inconnu", _maintenant()))
+        conn.execute(INSERT, _ligne_valeurs(e, nom, hashlib.sha256(contenu).hexdigest()))
         bilan["ajoutees"] += 1
     return bilan
 
@@ -148,7 +209,7 @@ def pour(conn, categorie_code: str, reference: str | None, annee=None, limite: i
     if not reference:
         return []
     lignes = conn.execute(
-        "SELECT * FROM bibliotheque_photos WHERE categorie_code = ? AND fichier IS NOT NULL"
+        "SELECT * FROM bibliotheque_photos WHERE categorie_code = ?"
         " AND (',' || references_verifiees || ',') LIKE ? ORDER BY usage_commercial = 'oui' DESC, id",
         (categorie_code, f"%,{reference.upper()},%")).fetchall()
     return [x for x in lignes if annee_compatible(x, annee)][:limite]
@@ -160,7 +221,7 @@ def pour_mac(conn, reference: str | None, annee=None) -> dict[str, dict]:
         return {}
     resultat: dict[str, dict] = {}
     for ligne in conn.execute(
-            "SELECT * FROM bibliotheque_photos WHERE fichier IS NOT NULL AND (',' || references_verifiees || ',') LIKE ?"
+            "SELECT * FROM bibliotheque_photos WHERE (',' || references_verifiees || ',') LIKE ?"
             " ORDER BY usage_commercial = 'oui' DESC, id", (f"%,{reference.upper()},%",)):
         if annee_compatible(ligne, annee):
             resultat.setdefault(ligne["categorie_code"], ligne)
@@ -240,10 +301,11 @@ def poser_sur_produit(conn, pr, dossier_photos: Path) -> bool:
     ligne = photo_pour_annonce(conn, pr)
     if not ligne:
         return False
-    source = Path(dossier_photos) / SOUS_DOSSIER / ligne["fichier"]
-    if not source.is_file():
+    fichier = fichier_local(conn, dossier_photos, ligne)
+    if not fichier:
         return False
-    nom = f"{pr['code']}_ref_{ligne['fichier']}"
+    source = Path(dossier_photos) / SOUS_DOSSIER / fichier
+    nom = f"{pr['code']}_ref_{fichier}"
     (Path(dossier_photos) / nom).write_bytes(source.read_bytes())
     photos.ajouter(conn, nom, produit_id=pr["id"],
                    legende=f"Photo de référence — {ligne['source_nom']} ({ligne['licence']})")
@@ -257,3 +319,65 @@ def autoriser_source(conn, source_nom: str, preuve: str) -> int:
         raise ErreurMetier("Indiquez la preuve de l'accord écrit (date, e-mail, nom de la personne).")
     return conn.execute("UPDATE bibliotheque_photos SET usage_commercial = 'oui', licence = licence || ? WHERE source_nom = ?"
                         " AND usage_commercial != 'oui'", (f" — accord écrit : {preuve}", source_nom)).rowcount
+
+
+# --------------------------------------------------------------------------
+# Page « Bibliothèque » : un modèle → tous ses composants en photo
+# --------------------------------------------------------------------------
+
+def _cle_iphone(nom: str) -> tuple:
+    """Tri des iPhone dans l'ordre de sortie (approché par le numéro)."""
+    n = re.search(r"\d+", nom)
+    gen = {"IPHONE 1ST GENERATION": 1, "IPHONE 3G": 3, "IPHONE 3GS": 3.5, "IPHONE X": 10, "IPHONE XS": 10.2,
+           "IPHONE XS MAX": 10.3, "IPHONE XR": 10.1, "IPHONE SE": 6.9, "IPHONE SE 2020": 11.5, "IPHONE SE 2022": 13.5,
+           "IPHONE AIR": 17.5}.get(nom)
+    return (gen if gen is not None else (float(n.group()) if n else 99), nom)
+
+
+def modeles(conn) -> dict[str, list[dict]]:
+    """{'MacBook': [{reference, nom, photos}], 'iPhone': [...]} : modèles qui ont des photos de référence."""
+    compte: dict[str, int] = {}
+    for (refs,) in conn.execute("SELECT references_verifiees FROM bibliotheque_photos"):
+        for r in (refs or "").split(","):
+            if r:
+                compte[r] = compte.get(r, 0) + 1
+    noms = apple.noms_references(conn)
+    mac = [{"reference": r, "nom": noms.get(r, f"MacBook {r}"), "photos": n} for r, n in compte.items() if r.startswith("A")]
+    iphone = [{"reference": r, "nom": nom_modele(r), "photos": n} for r, n in compte.items() if r.startswith("IPHONE")]
+    return {"MacBook": sorted(mac, key=lambda x: (x["nom"].split(" A")[0], x["reference"])),
+            "iPhone": sorted(iphone, key=lambda x: _cle_iphone(x["reference"]))}
+
+
+def nom_modele(reference: str) -> str:
+    """« IPHONE 13 PRO MAX » → « iPhone 13 Pro Max »."""
+    if not reference.startswith("IPHONE"):
+        return reference
+    mots = reference.split()[1:]
+    return "iPhone " + " ".join(m if re.match(r"^(\d+[A-Z]?|X[SR]?|SE|3GS?|4S)$", m) else m.capitalize() for m in mots)
+
+
+NOMS_IPHONE = {"ECR": "Écran", "CAM": "Caméras", "COQ": "Châssis, boutons, tiroir SIM", "AUT": "Vibreur, Face ID, Touch ID",
+               "NAP": "Nappes", "ANT": "Antennes", "DCIN": "Connecteur de charge", "CM": "Carte mère"}
+
+
+def pour_modele(conn, reference: str) -> list[dict]:
+    """Toutes les photos d'un modèle, rangées par type de pièce (vos photos de la photothèque d'abord)."""
+    reference = reference.upper()
+    noms = {r["code"]: r["nom"] for r in conn.execute("SELECT code, nom FROM categories")}
+    if reference.startswith("IPHONE"):
+        noms.update(NOMS_IPHONE)
+    ordre = {r["code"]: i for i, r in enumerate(conn.execute("SELECT code FROM categories ORDER BY ordre, id"))}
+    groupes: dict[str, dict] = {}
+    for ph in conn.execute(
+            "SELECT ph.id, ph.fichier, c.code FROM photos ph JOIN categories c ON c.id = ph.lib_categorie_id"
+            " WHERE UPPER(ph.lib_reference) = ? ORDER BY ph.id", (reference,)):
+        g = groupes.setdefault(ph["code"], {"code": ph["code"], "nom": noms.get(ph["code"], ph["code"]), "perso": [], "ref": []})
+        g["perso"].append(ph)
+    for ligne in conn.execute(
+            "SELECT * FROM bibliotheque_photos WHERE (',' || references_verifiees || ',') LIKE ?"
+            " ORDER BY source_nom = 'Photo personnelle' DESC, nom", (f"%,{reference},%",)):
+        g = groupes.setdefault(ligne["categorie_code"], {"code": ligne["categorie_code"],
+                                                         "nom": noms.get(ligne["categorie_code"], ligne["categorie_code"]),
+                                                         "perso": [], "ref": []})
+        g["ref"].append(ligne)
+    return sorted(groupes.values(), key=lambda g: ordre.get(g["code"], 999))

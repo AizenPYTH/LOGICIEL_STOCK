@@ -861,8 +861,15 @@ def _contexte_demontage(c, m) -> dict:
     }
 
 
+def _biblio_a_jour(c) -> None:
+    """Le catalogue fourni avec le logiciel entre dans la bibliothèque (une fois par nouvelle version)."""
+    if bibliotheque.synchroniser(c):
+        c.commit()
+
+
 def _photos_reference_demontage(c, m) -> dict:
     """Photo de référence par type de pièce pour ce Mac ; écran et top case seulement sans photo personnelle."""
+    _biblio_a_jour(c)
     modele = apple.modele(c, m["modele_id"])
     resultat = bibliotheque.pour_mac(c, m["reference"], modele["annee"] if modele else None)
     for code in bibliotheque.PRIORITE_PERSONNELLE:
@@ -896,29 +903,54 @@ def bibliotheque_page():
                 cx, _dossier_photos(), f.get("categorie_code"), f.get("nom"), fichier.read() if fichier else b"",
                 f.get("references"), f.get("numero_661") or None), "Photo de référence ajoutée.")
         return redirect(url_for("stock.bibliotheque_page", type=request.args.get("type", "")))
-    filtre = {"type": request.args.get("type", ""), "reference": (request.args.get("reference") or "").strip().upper()}
-    sql, args = "SELECT * FROM bibliotheque_photos WHERE 1 = 1", []
-    if filtre["type"]:
-        sql += " AND categorie_code = ?"
-        args.append(filtre["type"])
-    if filtre["reference"]:
-        sql += " AND (',' || references_verifiees || ',') LIKE ?"
-        args.append(f"%,{filtre['reference']},%")
+    _biblio_a_jour(c)
+    filtre = {"type": request.args.get("type", ""), "reference": (request.args.get("reference") or "").strip().upper(),
+              "q": (request.args.get("q") or "").strip()}
+    photos_ref = []
+    if filtre["type"] or filtre["reference"]:
+        sql, args = "SELECT * FROM bibliotheque_photos WHERE 1 = 1", []
+        if filtre["type"]:
+            sql += " AND categorie_code = ?"
+            args.append(filtre["type"])
+        if filtre["reference"]:
+            sql += " AND (',' || references_verifiees || ',') LIKE ?"
+            args.append(f"%,{filtre['reference']},%")
+        photos_ref = c.execute(sql + " ORDER BY categorie_code, nom LIMIT 600", args).fetchall()
     catalogue = bibliotheque.lire_catalogue()
     return render_template(
-        "bibliotheque.html", photos_ref=c.execute(sql + " ORDER BY categorie_code, nom LIMIT 600", args).fetchall(),
+        "bibliotheque.html", photos_ref=photos_ref, modeles=bibliotheque.modeles(c),
         filtre=filtre, bilan=bibliotheque.bilan(c), categories=services.categories(c), USAGES=bibliotheque.USAGES,
         noms_categories={x["code"]: x["nom"] for x in services.categories(c, actives_seulement=False)},
-        catalogue=catalogue, a_importer=len(catalogue.get("pieces", [])),
+        catalogue=catalogue, a_importer=c.execute("SELECT COUNT(*) FROM bibliotheque_photos WHERE fichier IS NULL").fetchone()[0],
         sources=[r[0] for r in c.execute("SELECT DISTINCT source_nom FROM bibliotheque_photos ORDER BY 1")])
+
+
+@bp.route("/bibliotheque/modele/<reference>")
+def bibliotheque_modele(reference):
+    """Un modèle (A1706, iPhone 13…) : tous ses composants, chacun avec sa photo."""
+    c = conn()
+    _biblio_a_jour(c)
+    reference = reference.upper()
+    groupes = bibliotheque.pour_modele(c, reference)
+    if not groupes:
+        abort(404)
+    nom = bibliotheque.nom_modele(reference) if reference.startswith("IPHONE") else apple.noms_references(c).get(reference, reference)
+    return render_template("bibliotheque_modele.html", reference=reference, nom=nom, groupes=groupes,
+                           USAGES=bibliotheque.USAGES)
 
 
 @bp.route("/bibliotheque/<int:photo_id>/image")
 def bibliotheque_image(photo_id):
-    ligne = conn().execute("SELECT fichier FROM bibliotheque_photos WHERE id = ?", (photo_id,)).fetchone()
-    if not ligne or not ligne["fichier"]:
+    c = conn()
+    ligne = c.execute("SELECT * FROM bibliotheque_photos WHERE id = ?", (photo_id,)).fetchone()
+    if not ligne:
         abort(404)
-    return send_from_directory(_dossier_photos() / bibliotheque.SOUS_DOSSIER, ligne["fichier"], max_age=86400)
+    fichier = bibliotheque.fichier_local(c, _dossier_photos(), ligne)   # téléchargée la 1re fois, gardée sur le PC
+    if not fichier:
+        abort(404)
+    if fichier != ligne["fichier"]:
+        c.commit()
+    return send_from_directory(_dossier_photos() / bibliotheque.SOUS_DOSSIER, fichier, max_age=86400)
 
 
 @bp.route("/macs/<code>/gabarit", methods=["POST"])
@@ -1401,7 +1433,7 @@ def piece(code):
     photos_piece = photos.de_piece(c, p["id"])
     return render_template(
         "piece.html", piece=p, trace=services.trace_piece(p), attrs=produits.lire_attributs(p),
-        photos_reference=bibliotheque.pour_piece(c, p), USAGES_BIBLIO=bibliotheque.USAGES,
+        photos_reference=(_biblio_a_jour(c), bibliotheque.pour_piece(c, p))[1], USAGES_BIBLIO=bibliotheque.USAGES,
         bilan_suppression=suppression.bilan_piece(c, p),
         historique=services.historique(c, p["code"], 50), photos_piece=photos_piece,
         douteuses=photos.captures(photos_piece, _dossier_photos()),

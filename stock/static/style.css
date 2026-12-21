@@ -1037,3 +1037,14 @@ tr.ligne-cliquable:hover td { background: var(--survol, rgba(0,0,0,.03)); }
 .ref-mini img { width: 34px; height: 34px; object-fit: contain; background: #fff; border: 1px solid var(--bord); border-radius: 6px; vertical-align: middle; margin-right: 6px; }
 .grille-biblio { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
 .grille-biblio .ref-photo { width: auto; margin: 0; } .grille-biblio .ref-photo img { width: 100%; height: 140px; }
+/* Bibliothèque : choisir un modèle */
+.titre-groupe { font-size: 15px; margin: 6px 0 10px; }
+.grille-modeles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin-bottom: 18px; }
+.tuile-modele { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--bord, #e3e3e8);
+  border-radius: 10px; text-decoration: none; color: inherit; background: var(--fond-carte, #fff); }
+.tuile-modele:hover { border-color: var(--accent, #2f6fed); }
+.tuile-modele[hidden] { display: none; }
+.sommaire-biblio { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.sommaire-biblio a { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--bord, #e3e3e8); text-decoration: none; color: inherit; font-size: 13px; }
+.ref-photo.perso { outline: 2px solid var(--ok, #2e9d5b); outline-offset: 2px; border-radius: 8px; }
+.grille-biblio .ref-photo img { object-fit: contain; background: #fff; }

@@ -689,15 +689,23 @@ rejoint le stock comme les autres : produit, étiquette, rangement, annonce eBay
 traçabilité. L'achat apparaît dans **Palettes → Achats à l'unité** ; il n'est compté
 ni comme une palette de Mac ni comme un MacBook.
 
-### Photos de référence des petites pièces
+### Bibliothèque (photos de référence des pièces)
 
-**Pièces à vendre → menu → Photos de référence des pièces.** Une bibliothèque d'images
-pour **reconnaître** une pièce : ventilateurs, trackpads, connecteurs de charge, haut-parleurs,
-nappes, batteries, cartes mères, cartes I/O, Wi-Fi, caméras, charnières…
+**Menu de gauche → Bibliothèque.** La liste des modèles s'affiche : **40 MacBook**
+(A1181 à A3114) et **les iPhone** (du premier iPhone à l'iPhone 17). Cliquez sur un modèle
+(ex. A1706) : **tous ses composants apparaissent avec leur photo**, rangés par type (écran
+complet, dalle, top case, clavier, trackpad, batterie, ventilateur, haut-parleurs, nappes,
+carte mère, connecteur de charge…). Une case de recherche filtre les modèles.
 
-- **Importer le catalogue** télécharge les images sur votre PC (dossier des photos,
-  sous-dossier `bibliotheque`, environ 60 Mo). Rien n'est supprimé, un nouvel import n'ajoute
-  que ce qui manque.
+- **Rien à importer** : le catalogue (environ 1 750 pièces) est fourni avec le logiciel. Chaque
+  photo se télécharge toute seule la première fois qu'elle s'affiche, puis reste sur le PC
+  (dossier des photos, sous-dossier `bibliotheque`). **Tout télécharger maintenant** les
+  récupère toutes d'un coup pour travailler hors ligne (environ 90 Mo). Rien n'est supprimé.
+- **Sources** : MacBook — boutique **Meifixes** (écrans complets, dalles, top cases, claviers,
+  petites pièces) ; iPhone — pages « Parts » d'**iFixit**. Une pièce n'est rattachée qu'aux
+  modèles que la source indique elle-même.
+- **Vos photos d'abord** : sur la page d'un modèle, vos photos de la photothèque (écran, top
+  case…) passent en tête, encadrées en vert.
 - **Où elles apparaissent** : sur la fiche de la pièce (« Photo de référence ») et, en petit,
   à côté de chaque pièce sur la page de **démontage**.
 - **Compatibilité vérifiée seulement** : une photo n'est montrée que pour les références de
@@ -715,13 +723,14 @@ nappes, batteries, cartes mères, cartes I/O, Wi-Fi, caméras, charnières…
 - Accord écrit obtenu d'une source : « J'ai l'accord écrit d'une source » (avec la preuve) fait
   passer ses images en usage autorisé.
 - **Source et droits** : chaque image garde sa page d'origine, sa licence et l'usage commercial
-  permis. Source actuelle : le catalogue public de **Meifixes** ; leurs conditions interdisent la
-  reproduction sans accord écrit, les images sont donc marquées « usage commercial interdit »
+  permis. Meifixes et iFixit : tous droits réservés (les conditions de Meifixes interdisent la
+  reproduction sans accord écrit) ; les images sont donc marquées « usage commercial interdit »
   (aide interne seulement). Demandez-leur un accord écrit avant tout autre usage.
 - **Vos propres photos de référence** : « Ajouter ma propre photo de référence » (type de pièce,
   références vérifiées par vous) : elles sont marquées « usage commercial autorisé ».
 
-Mise à jour du catalogue (développeurs) : `python outils/catalogue_meifixes.py`.
+Mise à jour du catalogue (développeurs) : `python outils/catalogue_meifixes.py` (MacBook) et
+`python outils/catalogue_ifixit_iphone.py` (iPhone).
 
 ### Supprimer un Mac, une palette ou une pièce
 
