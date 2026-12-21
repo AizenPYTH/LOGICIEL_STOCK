@@ -118,7 +118,7 @@
           <div class="revue-titre"><input type="text" name="titre_{{ pr.code }}" value="{{ a.titre }}" maxlength="80" class="champ-titre" aria-label="Titre {{ pr.code }}"><span class="compte-titre">{{ a.titre|length }}</span></div>
           <div class="revue-champs">
             <label><span>Prix €</span><input type="text" name="prix_{{ pr.code }}" value="{{ (a.prix or '')|replace('.', ',') }}" inputmode="decimal" class="mono prix" placeholder="à saisir"></label>
-            <label title="Libellé personnalisé eBay. Vide = {{ x.sku_auto }}"><span>SKU</span><input type="text" name="sku_{{ pr.code }}" value="{{ a.sku }}" maxlength="50" class="mono sku" placeholder="{{ x.sku_auto }}"></label>
+            <label title="Nom du bac (plusieurs annonces peuvent avoir le même). Vide = {{ x.sku_auto }}"><span>SKU</span><input type="text" name="sku_{{ pr.code }}" value="{{ a.sku }}" maxlength="38" class="mono sku" placeholder="{{ x.sku_auto }}"></label>
             <details class="revue-plus"><summary>État, catégorie</summary>
             <label><span>État</span><select name="etat_{{ pr.code }}">
               {% for enum, _id, lib in ETATS %}<option value="{{ enum }}" {{ 'selected' if a.etat == enum }}>{{ lib }}</option>{% endfor %}</select></label>

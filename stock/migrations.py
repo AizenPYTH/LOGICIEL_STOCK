@@ -11,7 +11,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-VERSION = 13
+VERSION = 14
 
 # Nomenclature des pièces MacBook : code, nom, parent (ensemble qui la contient),
 # rôle, attributs qui distinguent deux pièces commercialement différentes,
@@ -136,6 +136,10 @@ def appliquer(conn: sqlite3.Connection) -> int:
     if version < 13:
         _v13(conn)
         conn.execute("PRAGMA user_version = 13")
+        conn.commit()
+    if version < 14:
+        _v14(conn)
+        conn.execute("PRAGMA user_version = 14")
         conn.commit()
     from . import apple
     apple.charger_reference(conn)  # base Apple : ajoute les nouveautés sans toucher aux modifications
@@ -675,3 +679,12 @@ def _v13(conn) -> None:
             ajoute_le TEXT NOT NULL,
             UNIQUE (source_url, image_url))""")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_biblio_cat ON bibliotheque_photos(categorie_code)")
+
+
+def _v14(conn) -> None:
+    """Le SKU saisi est un nom de bac, partageable entre annonces. eBay exige un SKU unique par article :
+    sku_ebay garde celui réellement envoyé (le nom du bac, ou « bac-PR-xxxxx » s'il est déjà pris)."""
+    _ajouter(conn, "annonces", "sku_ebay", "TEXT")
+    # Annonces déjà publiées avec un SKU personnalisé : il a été envoyé tel quel.
+    conn.execute("UPDATE annonces SET sku_ebay = sku WHERE sku IS NOT NULL AND TRIM(sku) <> ''"
+                 " AND annonce_id IS NOT NULL AND sku_ebay IS NULL")

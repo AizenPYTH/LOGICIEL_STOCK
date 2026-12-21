@@ -17,7 +17,7 @@
 <div class="grille g-principal">
   <div class="pile">
     <section class="carte">
-      <div class="carte-tete"><h2>{{ icone('document') }}Titre, prix, état</h2><span class="doux petit">SKU <span class="code">{{ a.sku or sku_auto }}</span></span></div>
+      <div class="carte-tete"><h2>{{ icone('document') }}Titre, prix, état</h2><span class="doux petit">SKU <span class="code">{{ a.sku_ebay or a.sku or sku_auto }}</span></span></div>
       <div class="carte-corps formulaire">
         <label class="champ"><span>Titre <span class="compteur-car" data-compteur-pour="titre"></span></span>
           <input id="titre" type="text" name="titre" value="{{ a.titre }}" maxlength="80" required class="grand-champ"></label>
@@ -32,8 +32,8 @@
             </select>
             <small class="aide">Proposé d'après le grade {{ grade(produit.grade) }} (réglable dans Paramètres → Données).</small></label>
           <label class="champ"><span>SKU (libellé personnalisé)</span>
-            <input type="text" name="sku" value="{{ a.sku }}" maxlength="50" class="mono" placeholder="{{ sku_auto }}" {{ 'readonly' if a.statut == 'publiee' }}>
-            <small class="aide">{% if a.statut == 'publiee' %}En ligne : retirez l'annonce pour changer le SKU.{% else %}Vide = {{ sku_auto }}.{% endif %}</small></label>
+            <input type="text" name="sku" value="{{ a.sku }}" maxlength="38" class="mono" placeholder="{{ sku_auto }}" {{ 'readonly' if a.statut == 'publiee' }}>
+            <small class="aide">{% if a.statut == 'publiee' %}En ligne : retirez l'annonce pour changer le SKU.{% else %}Nom du bac : plusieurs annonces peuvent avoir le même. Vide = {{ sku_auto }}.{% endif %}</small></label>
           <div class="champ"><span>Quantité publiée</span>
             <div class="quantite-auto"><strong>{{ produit.disponibles }}</strong> <small class="doux">= pièces disponibles{% if a.statut == 'publiee' and a.quantite is not none and a.quantite != produit.disponibles %} · eBay affiche {{ a.quantite }}{% endif %}</small></div></div>
         </div>

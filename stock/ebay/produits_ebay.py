@@ -58,21 +58,35 @@ def annonce_du_produit(conn, produit_id: int):
 RE_SKU = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._\-]{0,49}$")
 
 
+def _cle(ligne, nom):
+    return ((ligne[nom] if ligne is not None and nom in ligne.keys() else None) or "").strip()
+
+
 def sku_de(conn, pr, ligne=None) -> str:
-    """SKU envoyé à eBay : celui choisi par l'utilisateur, sinon le code du produit (préfixe du poste compris)."""
+    """SKU envoyé à eBay. Le SKU saisi est un nom de bac, partagé par plusieurs annonces ; eBay exige
+    un SKU unique par article : le premier publié garde le nom du bac, les suivants « bac-PR-xxxxx »."""
     ligne = ligne if ligne is not None else annonce_du_produit(conn, pr["id"])
-    if ligne is not None and "sku" in ligne.keys() and (ligne["sku"] or "").strip():
-        return ligne["sku"].strip()
-    return poste.sku(conn, pr["code"])
+    deja = _cle(ligne, "sku_ebay")
+    if deja:
+        return deja
+    bac = _cle(ligne, "sku")
+    if not bac:
+        return poste.sku(conn, pr["code"])
+    pris = conn.execute(
+        "SELECT 1 FROM annonces WHERE produit_id IS NOT ? AND (UPPER(sku_ebay) = UPPER(?)"
+        " OR (UPPER(sku) = UPPER(?) AND sku_ebay IS NULL AND statut = 'publiee')) LIMIT 1",
+        (pr["id"], bac, bac)).fetchone()
+    return f"{bac}-{pr['code']}" if pris else bac
 
 
 def verifier_sku(conn, pr, sku: str | None) -> str | None:
-    """SKU saisi (libellé personnalisé) : vide = automatique. Unique et inchangeable une fois l'annonce en ligne."""
+    """SKU saisi (nom du bac) : vide = automatique. Plusieurs annonces peuvent avoir le même.
+    Inchangeable une fois l'annonce en ligne (eBay ne renomme pas un SKU)."""
     s = (sku or "").strip()
     if not s or s.upper() == poste.sku(conn, pr["code"]).upper():
         s = None
     ligne = annonce_du_produit(conn, pr["id"])
-    actuel = (ligne["sku"] if ligne is not None and "sku" in ligne.keys() else None) or None
+    actuel = _cle(ligne, "sku") or None
     if (s or None) == actuel:
         return actuel
     if ligne is not None and ligne["offre_id"] and ligne["statut"] == "publiee":
@@ -80,22 +94,25 @@ def verifier_sku(conn, pr, sku: str | None) -> str | None:
                            " Retirez-la puis republiez-la avec le nouveau SKU.")
     if s is None:
         return None
-    if not RE_SKU.match(s):
-        raise ErreurMetier(f"{pr['code']} : SKU invalide : 50 caractères au plus, lettres, chiffres, tiret, point ou souligné (pas d'espace).")
+    if not RE_SKU.match(s) or len(s) > 38:
+        raise ErreurMetier(f"{pr['code']} : SKU invalide : 38 caractères au plus, lettres, chiffres, tiret, point ou souligné (pas d'espace).")
     if CODE_PRODUIT.match(s) and s.upper() != pr["code"]:
         raise ErreurMetier(f"{pr['code']} : « {s} » est le code d'un autre produit.")
-    if conn.execute("SELECT 1 FROM annonces WHERE UPPER(sku) = UPPER(?) AND produit_id IS NOT ?", (s, pr["id"])).fetchone():
-        raise ErreurMetier(f"{pr['code']} : le SKU « {s} » est déjà utilisé par une autre annonce.")
     return s
 
 
 def produit_pour(conn, sku: str | None, item_id: str | None = None):
-    """Le produit vendu par une annonce : SKU personnalisé, SKU PR-… ou n° d'annonce publiée par ce logiciel."""
+    """Le produit vendu par une annonce : SKU envoyé à eBay, nom de bac s'il n'est qu'à un seul produit,
+    SKU PR-… ou n° d'annonce publiée par ce logiciel."""
     if sku and sku.strip():
-        ligne = conn.execute("SELECT produit_id FROM annonces WHERE UPPER(sku) = UPPER(?) AND produit_id IS NOT NULL",
+        ligne = conn.execute("SELECT produit_id FROM annonces WHERE UPPER(sku_ebay) = UPPER(?) AND produit_id IS NOT NULL",
                              (sku.strip(),)).fetchone()
         if ligne:
             return produits.produit_par_id(conn, ligne["produit_id"])
+        lignes = conn.execute("SELECT DISTINCT produit_id FROM annonces WHERE UPPER(sku) = UPPER(?) AND produit_id IS NOT NULL",
+                              (sku.strip(),)).fetchall()
+        if len(lignes) == 1:
+            return produits.produit_par_id(conn, lignes[0]["produit_id"])
     code = poste.code_du_sku(conn, sku)
     if code and CODE_PRODUIT.match(code):
         pr = produits.produit_par_code(conn, code)
@@ -347,6 +364,8 @@ def enregistrer(conn, operateur, pr, donnees: dict) -> None:
             " statut = CASE WHEN statut = 'erreur' THEN 'brouillon' ELSE statut END WHERE produit_id = ?",
             (*valeurs, sku, pr["id"]))
         if sku != (existante["sku"] if "sku" in existante.keys() else None):
+            # Nouveau nom de bac : le SKU envoyé à eBay sera recalculé à la prochaine publication.
+            conn.execute("UPDATE annonces SET sku_ebay = NULL WHERE produit_id = ?", (pr["id"],))
             journaliser(conn, operateur, pr["code"], "SKU eBay modifié", sku or f"automatique ({poste.sku(conn, pr['code'])})")
     else:
         conn.execute(
@@ -604,9 +623,9 @@ def publier(conn, operateur, pr, dossier_photos: Path) -> dict:
         raise
     conn.execute(
         "UPDATE annonces SET statut = 'publiee', erreur = NULL, offre_id = ?, annonce_id = ?, quantite = ?,"
-        " aspects = ?, publie_le = COALESCE(publie_le, ?), maj_le = ? WHERE produit_id = ?",
+        " aspects = ?, publie_le = COALESCE(publie_le, ?), maj_le = ?, sku_ebay = ? WHERE produit_id = ?",
         (resultat["offre_id"], resultat["annonce_id"], a["quantite"], json.dumps(a["aspects"], ensure_ascii=False),
-         maintenant(), maintenant(), pr["id"]))
+         maintenant(), maintenant(), a["sku"], pr["id"]))
     journaliser(conn, operateur, pr["code"], "Annonce eBay mise à jour" if resultat["deja"] else "Mise en vente eBay",
                 f"annonce {resultat['annonce_id']} — {a['quantite']} pièce(s) à {float(a['prix']):.2f} €".replace(".", ",", 1))
     from . import synchro

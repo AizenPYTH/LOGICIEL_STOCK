@@ -801,11 +801,14 @@ paiement, retour et l'emplacement d'expédition.
    d'eBay ») pour être republiée plus tard. Pratique pour un essai : publiez
    quelques annonces, vérifiez-les sur eBay, retirez-les.
 
-**SKU (libellé personnalisé)** : vide = automatique (code du produit, avec le préfixe
-du poste). Vous pouvez en taper un autre (lettres, chiffres, tiret, point, souligné ;
-50 caractères ; pas d'espace) dans la revue ou sur la page de l'annonce. Il doit être
-unique. Une fois l'annonce en ligne il ne peut plus changer chez eBay : retirez-la,
-changez le SKU, republiez. Les ventes avec ce SKU retrouvent le bon produit.
+**SKU (nom du bac)** : vide = automatique (code du produit, avec le préfixe
+du poste). Vous pouvez taper le nom du bac où ranger le produit (lettres, chiffres,
+tiret, point, souligné ; 38 caractères ; pas d'espace) dans la revue ou sur la page
+de l'annonce. Plusieurs annonces peuvent avoir le même. eBay exige un SKU différent
+par article : la première annonce publiée garde le nom du bac (« X-01 »), les
+suivantes sont envoyées en « X-01-PR-00002 ». Le SKU commence toujours par le nom
+du bac. Une fois l'annonce en ligne il ne peut plus changer chez eBay : retirez-la,
+changez le SKU, republiez. Chaque vente retrouve son produit.
 
 **Description « boutique »** (par défaut) : en-tête avec logo et nom de la boutique
 (SNOWOLF, « VENDEUR FRANÇAIS »), titre, tableau des caractéristiques (pièce, grade,

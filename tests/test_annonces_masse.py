@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from stock import fiches, produits
+from stock import fiches, photos, produits
 from stock.ebay import produits_ebay
 from stock.services import ErreurMetier
 from test_ebay import JPEG, configurer, ebay  # noqa: F401 - fixture eBay partagée
@@ -25,15 +25,43 @@ def test_sku_personnalise(conn):
     assert produits_ebay.sku_de(conn, pr) == "ECR-A1466-A"
     assert produits_ebay.produit_pour(conn, "ecr-a1466-a")["id"] == pr["id"]   # une vente retrouve le produit
     b = produits_ebay.brouillon(conn, autre)
-    with pytest.raises(ErreurMetier, match="déjà utilisé"):
-        produits_ebay.enregistrer(conn, "Ali", autre, {**b, "sku": "ECR-A1466-A"})
+    # Même nom de bac pour une autre annonce : accepté
+    produits_ebay.enregistrer(conn, "Ali", autre, {**b, "sku": "ECR-A1466-A"})
+    assert produits_ebay.brouillon(conn, autre)["sku"] == "ECR-A1466-A"
+    assert produits_ebay.produit_pour(conn, "ECR-A1466-A") is None   # bac partagé : pas de produit unique
     with pytest.raises(ErreurMetier, match="SKU invalide"):
         produits_ebay.enregistrer(conn, "Ali", autre, {**b, "sku": "avec espace"})
+    with pytest.raises(ErreurMetier, match="SKU invalide"):
+        produits_ebay.enregistrer(conn, "Ali", autre, {**b, "sku": "X" * 39})
     with pytest.raises(ErreurMetier, match="autre produit"):
         produits_ebay.enregistrer(conn, "Ali", autre, {**b, "sku": pr["code"]})
     # Vide = retour au SKU automatique
     produits_ebay.enregistrer(conn, "Ali", pr, {**produits_ebay.brouillon(conn, pr), "sku": ""})
     assert produits_ebay.sku_de(conn, pr) == pr["code"]
+    assert produits_ebay.produit_pour(conn, "ECR-A1466-A")["id"] == autre["id"]
+
+
+def test_meme_bac_pour_deux_annonces_publiees(conn, ebay, tmp_path):
+    pr, _ = preparer_publication(conn, ebay, tmp_path)
+    autre, _ = ecrans_identiques(conn, 1, grade="B")
+    for p in (pr, autre):
+        produits_ebay.enregistrer(conn, "Ali", p, {**produits_ebay.brouillon(conn, p), "prix": "50", "sku": "X-01"})
+    (tmp_path / "autre.jpg").write_bytes(JPEG)
+    photos.ajouter(conn, "autre.jpg", produit_id=autre["id"])
+    conn.commit()
+    ebay.repondre("PUT", r"/sell/inventory/v1/inventory_item/X-01", 204)
+    produits_ebay.publier(conn, "Ali", produits.produit_par_code(conn, pr["code"]), tmp_path)
+    conn.commit()
+    # Le second ne peut pas écraser l'article eBay du premier : son SKU commence par le nom du bac
+    assert produits_ebay.sku_de(conn, autre) == f"X-01-{autre['code']}"
+    ebay.repondre("PUT", rf"/sell/inventory/v1/inventory_item/X-01-{autre['code']}", 204)
+    produits_ebay.publier(conn, "Ali", produits.produit_par_code(conn, autre["code"]), tmp_path)
+    conn.commit()
+    assert any(x["chemin"].endswith(f"/inventory_item/X-01-{autre['code']}") for x in ebay.appels)
+    # Les ventes retrouvent chacune leur produit ; le SKU envoyé reste fixe
+    assert produits_ebay.produit_pour(conn, "X-01")["id"] == pr["id"]
+    assert produits_ebay.produit_pour(conn, f"X-01-{autre['code']}")["id"] == autre["id"]
+    assert produits_ebay.sku_de(conn, pr) == "X-01"
 
 
 def test_publication_avec_sku_personnalise_puis_bloque(conn, ebay, tmp_path):
