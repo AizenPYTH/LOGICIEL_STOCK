@@ -77,6 +77,28 @@ def etats_autorises(environnement: str, jeton_app: str, categorie_id: str) -> li
     return [str(c.get("conditionId")) for c in politiques[0].get("itemConditions") or [] if c.get("conditionId")]
 
 
+REPLIS_ETAT = {
+    "FOR_PARTS_OR_NOT_WORKING": ("7000",),
+    "NEW": ("1000", "1500"),
+    "NEW_OTHER": ("1500", "1000"),
+}
+REPLI_OCCASION = ("3000", "4000", "5000", "6000", "2500")
+
+
+def etat_pour_categorie(etat: str, autorises: list[str]) -> str:
+    """État accepté par la catégorie eBay. Ex. « Claviers de portable », « Cartes mères » : seulement
+    « Occasion » (3000), pas « très bon état » (4000) → on envoie l'état d'occasion autorisé le plus proche.
+    Jamais d'occasion transformée en neuf, ni de pièce HS en état de marche."""
+    from .compte import ETAT_PAR_ID, ETATS
+    identifiant = {e: i for e, i, _ in ETATS}.get(etat)
+    if not autorises or identifiant in autorises:
+        return etat
+    for i in REPLIS_ETAT.get(etat, REPLI_OCCASION):
+        if i in autorises:
+            return ETAT_PAR_ID[i]
+    return etat   # aucun état compatible : eBay expliquera
+
+
 # --------------------------------------------------------------------------
 # Photos : hébergement chez eBay (Media API, createImageFromFile)
 # --------------------------------------------------------------------------

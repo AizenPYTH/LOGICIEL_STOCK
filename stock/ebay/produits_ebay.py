@@ -602,7 +602,14 @@ def publier(conn, operateur, pr, dossier_photos: Path) -> dict:
     env = r["ebay_environnement"]
     try:
         jeton = compte.jeton_utilisateur(conn)
-        definitions = api.aspects(env, compte.jeton_application(conn), a["categorie_id"])
+        jeton_app = compte.jeton_application(conn)
+        definitions = api.aspects(env, jeton_app, a["categorie_id"])
+        etat = api.etat_pour_categorie(a["etat"], api.etats_autorises(env, jeton_app, a["categorie_id"]))
+        if etat != a["etat"]:
+            journaliser(conn, operateur, pr["code"], "État eBay adapté à la catégorie",
+                        f"{compte.LIBELLE_ETAT.get(a['etat'], a['etat'])} → {compte.LIBELLE_ETAT.get(etat, etat)}")
+            conn.execute("UPDATE annonces SET etat = ? WHERE produit_id = ?", (etat, pr["id"]))
+            a["etat"] = etat
         # Caractéristiques obligatoires vides : on complète avec les données enregistrées, jamais au hasard.
         for d in definitions:
             if d["obligatoire"] and not a["aspects"].get(d["nom"]):

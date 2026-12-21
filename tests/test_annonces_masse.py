@@ -141,3 +141,20 @@ def test_description_boutique_longue_publiee(conn, ebay, tmp_path):
     article = ebay.json("PUT", r"/sell/inventory/v1/inventory_item/PR-00001")
     assert 0 < len(article["product"]["description"]) <= 4000 and "<" not in article["product"]["description"]
     assert ebay.json("POST", "/sell/inventory/v1/offer")["listingDescription"] == longue
+
+
+def test_etat_adapte_a_la_categorie(conn, ebay, tmp_path):
+    """« Claviers de portable » n'accepte que 3000 (Occasion) : le grade B (4000) est envoyé en 3000."""
+    from stock.ebay import api
+    assert api.etat_pour_categorie("USED_VERY_GOOD", ["1000", "3000", "7000"]) == "USED_EXCELLENT"
+    assert api.etat_pour_categorie("FOR_PARTS_OR_NOT_WORKING", ["1000", "3000", "7000"]) == "FOR_PARTS_OR_NOT_WORKING"
+    assert api.etat_pour_categorie("USED_GOOD", []) == "USED_GOOD"            # politique inconnue : inchangé
+    assert api.etat_pour_categorie("USED_GOOD", ["1000"]) == "USED_GOOD"      # jamais transformé en neuf
+    pr, _ = preparer_publication(conn, ebay, tmp_path)
+    produits_ebay.enregistrer(conn, "Ali", pr, {**produits_ebay.brouillon(conn, pr), "etat": "USED_VERY_GOOD"})
+    conn.commit()
+    ebay.repondre("GET", r"/sell/metadata/v1/marketplace/EBAY_FR/get_item_condition_policies", corps={
+        "itemConditionPolicies": [{"itemConditions": [{"conditionId": "1000"}, {"conditionId": "3000"}, {"conditionId": "7000"}]}]})
+    produits_ebay.publier(conn, "Ali", produits.produit_par_code(conn, pr["code"]), tmp_path)
+    assert ebay.json("PUT", r"/sell/inventory/v1/inventory_item/PR-00001")["condition"] == "USED_EXCELLENT"
+    assert produits_ebay.annonce_du_produit(conn, pr["id"])["etat"] == "USED_EXCELLENT"

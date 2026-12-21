@@ -376,6 +376,7 @@ def publier(conn, operateur, p, dossier_photos: Path) -> dict:
         jeton = compte.jeton_utilisateur(conn)
         app = compte.jeton_application(conn)
         definitions = api.aspects(env, app, a["categorie_id"])
+        a["etat"] = api.etat_pour_categorie(a["etat"], api.etats_autorises(env, app, a["categorie_id"]))
         vides = [d["nom"] for d in definitions if d["obligatoire"] and not a["aspects"].get(d["nom"])]
         if vides:
             raise ErreurMetier("Caractéristiques obligatoires à remplir : " + ", ".join(vides) + ".")
