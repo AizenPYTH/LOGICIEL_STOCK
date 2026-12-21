@@ -49,7 +49,7 @@
       <thead><tr>{% if not diag %}<th class="case"><input type="checkbox" data-tout-cocher="codes" aria-label="Tout cocher"></th>{% endif %}<th>Mac</th><th>Modèle</th><th>Couleur</th><th>Palette</th>{% if not diag %}<th>Diagnostic</th>{% endif %}<th></th></tr></thead>
       <tbody>
       {% for m in macs %}
-        <tr>
+        <tr class="ligne-cliquable" data-lien="{{ url_for('stock.mac', code=m.code) }}">
           {% if not diag %}<td class="case"><input type="checkbox" name="codes" value="{{ m.code }}" aria-label="Choisir {{ m.code }}"></td>{% endif %}
           <td><a class="code" href="{{ url_for('stock.mac', code=m.code) }}">{{ m.code }}</a>{% if m.numero_serie %}<div class="sous mono">{{ m.numero_serie }}</div>{% endif %}</td>
           <td class="titre-ligne" style="min-width:220px">{% if m.modele or m.reference %}{{ m.modele or m.reference }}{% else %}<span class="inconnu">à identifier</span>{% endif %}</td>
@@ -106,7 +106,7 @@
       {% if faits %}
       <div class="tableau-conteneur"><table class="tableau compact"><tbody>
         {% for m in faits %}
-        <tr><td><a class="code" href="{{ url_for('stock.mac', code=m.code) }}">{{ m.code }}</a></td><td>{{ m.modele or m.reference or '' }}</td>
+        <tr class="ligne-cliquable" data-lien="{{ url_for('stock.mac', code=m.code) }}"><td><a class="code" href="{{ url_for('stock.mac', code=m.code) }}">{{ m.code }}</a></td><td>{{ m.modele or m.reference or '' }}</td>
           <td class="droite">{% if diag %}{% if m.nb_defauts %}<span class="badge defectueux">{{ m.nb_defauts }} défaut{{ 's' if m.nb_defauts > 1 }}</span>{% else %}{{ badge(m.diagnostic, RESULTATS) }}{% endif %}
             {% else %}<span class="nombre">{{ m.nb_vente }}</span> <span class="doux">à vendre</span>{% endif %}</td></tr>
         {% endfor %}

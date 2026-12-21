@@ -1016,7 +1016,8 @@
 // ---------- Lignes cliquables (résultats de recherche d'un MacBook) : toute la ligne ouvre la fiche ----------
 document.addEventListener('click', function (e) {
   var ligne = e.target.closest && e.target.closest('tr.ligne-cliquable[data-lien]');
-  if (!ligne || e.target.closest('a, button, input, select, label')) { return; }
+  if (!ligne || e.target.closest('a, button, input, select, label, textarea, td.case, details')) { return; }
+  if (window.getSelection && String(window.getSelection()).length) { return; }  // texte sélectionné : on ne quitte pas la page
   window.location.href = ligne.getAttribute('data-lien');
 });
 

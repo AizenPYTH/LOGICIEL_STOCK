@@ -78,7 +78,7 @@
       {% set g = groupe_mac(m) %}{% if loop.changed(g) %}
       <tr class="intertitre"><td colspan="10"><strong>{{ g }}</strong> <span class="doux">· {{ groupes_macs.get(g, 0) }} Mac</span></td></tr>
       {% endif %}
-      <tr>
+      <tr class="ligne-cliquable" data-lien="{{ url_for('stock.mac', code=m.code) }}">
         <td class="case"><input type="checkbox" name="codes" value="{{ m.code }}"></td>
         <td><a class="code" href="{{ url_for('stock.mac', code=m.code) }}">{{ m.code }}</a>{% if m.numero_serie %}<div class="sous mono">{{ m.numero_serie }}</div>{% endif %}</td>
         <td>{{ m.modele or m.reference or '' }}{% if not m.modele and not m.reference %}<span class="inconnu">à identifier</span>{% endif %}</td>
