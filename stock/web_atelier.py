@@ -634,9 +634,12 @@ def mac_diagnostic(code):
         infos = _infos_mac()
         if request.form.get("grade_final") in reception.GRADES_MAC:   # grade choisi en fin de diagnostic
             infos["grade"] = request.form["grade_final"]
+        repercutes: list = []
         _, erreur = ecrire(lambda cx: atelier.enregistrer_diagnostic(cx, operateur(), m, etats, infos,
-                                                                       request.form.get("global") or None),
-                           f"Diagnostic de {m['code']} enregistré.")
+                                                                       request.form.get("global") or None, repercutes),
+                           lambda r: f"Diagnostic de {m['code']} enregistré."
+                                     + (" Pièces déjà démontées mises à jour : " + ", ".join(repercutes) + "."
+                                        if repercutes else ""))
         if not erreur:
             suite = request.form.get("suite")
             if suite == "suivant":
@@ -1465,10 +1468,16 @@ def piece(code):
     p = _ou_404(services.piece_par_code(c, code.upper()))
     if request.method == "POST":
         f = request.form
-        ecrire(lambda cx: atelier.modifier_piece(cx, operateur(), p, f.get("grade"), f.get("origine"), f.get("preuve"),
-                                                 f.get("dommage") == "1", f.get("dommage_note"), f.get("description")),
-               "Fiche enregistrée.")
-        return redirect(url_for("stock.piece", code=p["code"]))
+        if f.get("rapide"):  # depuis la page produit : seulement fonctionnement et grade
+            ecrire(lambda cx: atelier.modifier_piece(cx, operateur(), p, f.get("grade") or None,
+                                                     etat_technique=f.get("etat_technique") or None),
+                   f"{p['code']} modifiée.")
+        else:
+            ecrire(lambda cx: atelier.modifier_piece(cx, operateur(), p, f.get("grade"), f.get("origine"), f.get("preuve"),
+                                                     f.get("dommage") == "1", f.get("dommage_note"), f.get("description"),
+                                                     etat_technique=f.get("etat_technique") or None),
+                   "Fiche enregistrée.")
+        return redirect(retour_sur(url_for("stock.piece", code=p["code"])))
     from .ebay import annonces as ebay_annonces
     from .web import _diagnostic_piece
     photos_piece = photos.de_piece(c, p["id"])

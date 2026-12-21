@@ -696,6 +696,13 @@ ni comme une palette de Mac ni comme un MacBook.
 - **Diagnostic** : après « Enregistrer et Mac suivant », le bouton **Mac précédent** ramène au
   Mac que vous venez de faire. Le **grade A / B / C / HS** se choisit en bas, à côté des boutons
   d'enregistrement (tous les boutons d'enregistrement sont bleus).
+- **Revenir en arrière à tout moment** (diagnostic, démontage, pièces prêtes) :
+  - *Fiche du Mac → Revoir le diagnostic* : un point corrigé après le démontage met à jour les
+    pièces déjà sorties (OK → défectueux = HS, et l'inverse). Le message indique les pièces modifiées.
+  - *Fiche du Mac → Revoir le démontage* : la récupération, l'état et le grade de chaque pièce restent modifiables.
+  - *Fiche pièce → Fonctionnement, grade…* : Fonctionnel / Défectueux (HS) / Non testé, et le grade A / B / C.
+  - *Page produit* : chaque pièce a sa petite correction (fonctionnement + grade + ✓). La pièce change
+    de produit si besoin ; les pièces vendues ou réservées ne bougent pas.
 - **Bacs avec capacité** : *Rangement → Créer des bacs* (type de pièce, emplacement, nombre,
   **capacité**). Un bac plein n'est plus proposé et le rangement y est refusé ; la capacité se
   change sur la page du bac. En préparant une annonce, le logiciel indique où ranger chaque pièce :

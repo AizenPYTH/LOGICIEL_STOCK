@@ -15,7 +15,7 @@
         <span class="doux petit">Chacune garde son QR code et son historique, même vendue dans une annonce à quantité.</span></div>
       {% if pieces %}
       <div class="tableau-conteneur"><table class="tableau">
-        <thead><tr><th>Pièce</th><th>Mac d'origine</th><th>Palette</th><th>Rangement</th><th>Statut</th><th class="centre">Photos</th><th></th></tr></thead>
+        <thead><tr><th>Pièce</th><th>Mac d'origine</th><th>Palette</th><th>Rangement</th><th>Statut</th><th>Fonctionnement et grade</th><th class="centre">Photos</th><th></th></tr></thead>
         <tbody>
         {% for p in pieces %}
           <tr>
@@ -24,6 +24,13 @@
             <td class="code">{{ p.lot_code }}</td>
             <td>{% if p.bac_code %}<a class="code" href="{{ url_for('stock.bac', code=p.bac_code) }}">{{ p.bac_code }}</a><div class="sous">{{ p.emplacement or '' }}</div>{% else %}<span class="badge attention">à ranger</span>{% endif %}</td>
             <td>{{ badge(p.statut, STATUTS_PIECE) }}</td>
+            <td>{% if p.statut not in ('vendue', 'reservee') %}
+              <form method="post" action="{{ url_for('stock.piece', code=p.code) }}" class="en-ligne corriger-piece">
+                <input type="hidden" name="rapide" value="1"><input type="hidden" name="retour" value="{{ request.full_path }}">
+                <select name="etat_technique" aria-label="Fonctionnement de {{ p.code }}">{% for k, v in ETATS_TECHNIQUES.items() %}<option value="{{ k }}" {{ 'selected' if (p.etat_technique or 'non_teste') == k }}>{{ v }}{{ ' (HS)' if k == 'defectueux' }}</option>{% endfor %}</select>
+                <select name="grade" aria-label="Grade de {{ p.code }}">{% for k in ('A', 'B', 'C') %}<option value="{{ k }}" {{ 'selected' if (p.grade_esthetique or p.grade) == k }}>{{ k }}</option>{% endfor %}</select>
+                <button type="submit" class="discret petit" title="Corriger cette pièce : elle change de produit si besoin">{{ icone('valider') }}</button>
+              </form>{% else %}{{ grade(p.grade) }}{% endif %}</td>
             <td class="centre">{{ p.nb_photos or '' }}</td>
             <td class="droite">{% if p.nb_photos %}
               <form method="post" class="en-ligne"><input type="hidden" name="action" value="photos_piece"><input type="hidden" name="piece" value="{{ p.code }}">

@@ -204,10 +204,14 @@ def alertes_diagnostic(points: list[dict]) -> list[dict]:
     return [{"point": p["nom"], "texte": p["controle"]} for p in points if p["etat"] == "defectueux" and p["controle"]]
 
 
-def enregistrer_diagnostic(conn, operateur, mac, etats: dict, infos: dict | None = None, global_force=None) -> str:
-    """etats : {point_id: (etat, commentaire)}. Renvoie le résultat global (ok, defectueux, non_teste)."""
+def enregistrer_diagnostic(conn, operateur, mac, etats: dict, infos: dict | None = None, global_force=None,
+                           repercutes: list | None = None) -> str:
+    """etats : {point_id: (etat, commentaire)}. Renvoie le résultat global (ok, defectueux, non_teste).
+
+    Sur un Mac déjà démonté, les pièces suivent le diagnostic corrigé (liste des changements dans repercutes)."""
     if infos:
         mettre_a_jour_mac(conn, operateur, mac, infos)
+    avant = etat_des_pieces(conn, mac["id"])
     for point_id, (etat, commentaire) in etats.items():
         if etat not in ETATS:
             raise ErreurMetier("État de diagnostic inconnu.")
@@ -234,6 +238,10 @@ def enregistrer_diagnostic(conn, operateur, mac, etats: dict, infos: dict | None
     journaliser(conn, operateur, mac["code"], "Diagnostic enregistré",
                 "Tout est fonctionnel" if global_ == "ok" and not defauts else
                 ("Défauts : " + ", ".join(defauts) if defauts else "Non testé"))
+    if conn.execute("SELECT 1 FROM pieces WHERE mac_id = ? LIMIT 1", (mac["id"],)).fetchone():
+        changes = repercuter_diagnostic(conn, operateur, mac, avant)
+        if repercutes is not None:
+            repercutes.extend(changes)
     return global_
 
 
@@ -979,12 +987,31 @@ def simuler(conn, fonction, *args, **kwargs):
 
 
 def modifier_piece(conn, operateur, piece, grade=None, origine=None, preuve=None, dommage=None, dommage_note=None,
-                   description=None) -> None:
-    """Grade, origine (avec preuve), dommage d'une pièce : elle change de groupe si besoin."""
+                   description=None, etat_technique=None) -> None:
+    """Grade, fonctionnement (état technique), origine (avec preuve), dommage d'une pièce : elle change de groupe si besoin.
+
+    Utilisable à tout moment après le diagnostic ou le démontage : une pièce notée OK puis trouvée défectueuse
+    passe HS (et l'inverse), son produit et son démontage suivent."""
+    if etat_technique and etat_technique not in ETATS_TECHNIQUES:
+        raise ErreurMetier("État de fonctionnement inconnu.")
     grade = grade or piece["grade"]
-    origine = origine or piece["origine"] or "inconnue"
     if grade and grade not in produits.GRADES:
         raise ErreurMetier("Grade inconnu.")
+    ancien_technique = piece["etat_technique"] if "etat_technique" in piece.keys() else None
+    esthetique = piece["grade_esthetique"] if "grade_esthetique" in piece.keys() else None
+    if grade in GRADES_ESTHETIQUES:
+        esthetique = grade
+    technique = etat_technique or ancien_technique
+    if not etat_technique:
+        if grade == "HS":
+            technique = "defectueux"
+        elif grade in GRADES_ESTHETIQUES and ancien_technique == "defectueux":
+            technique = "fonctionnel"  # remise en grade A/B/C : elle marche
+    if technique == "defectueux":
+        grade = "HS"
+    elif grade == "HS":
+        grade = esthetique if esthetique in GRADES_ESTHETIQUES else "B"
+    origine = origine or piece["origine"] or "inconnue"
     if origine not in produits.ORIGINES:
         raise ErreurMetier("Origine inconnue.")
     preuve_finale = piece["preuve_origine"]
@@ -999,12 +1026,12 @@ def modifier_piece(conn, operateur, piece, grade=None, origine=None, preuve=None
         raise ErreurMetier(f"{piece['code']} est vendue : sa fiche n'est plus modifiable.")
     dommage = piece["dommage"] if dommage is None else (1 if dommage else 0)
     conn.execute("UPDATE pieces SET grade = ?, origine = ?, preuve_origine = ?, dommage = ?, dommage_note = ?,"
-                 " description = COALESCE(?, description),"
-                 " etat_technique = CASE WHEN ? = 'HS' THEN 'defectueux' ELSE etat_technique END,"
-                 " grade_esthetique = CASE WHEN ? IN ('A', 'B', 'C') THEN ? ELSE grade_esthetique END WHERE id = ?",
+                 " description = COALESCE(?, description), etat_technique = ?, grade_esthetique = ? WHERE id = ?",
                  (grade, origine, preuve_finale, dommage, _texte(dommage_note) if dommage else None, _texte(description),
-                  grade, grade, grade, piece["id"]))
+                  technique, esthetique, piece["id"]))
     changements = []
+    if technique != ancien_technique and technique:
+        changements.append(f"fonctionnement : {ETATS_TECHNIQUES[technique].lower()}")
     if grade != piece["grade"]:
         changements.append(f"grade {piece['grade'] or '?'} → {grade}")
     if origine != (piece["origine"] or "inconnue"):
@@ -1012,7 +1039,39 @@ def modifier_piece(conn, operateur, piece, grade=None, origine=None, preuve=None
     if dommage != piece["dommage"]:
         changements.append("défaut signalé" if dommage else "défaut levé")
     journaliser(conn, operateur, piece["code"], "Fiche modifiée", ", ".join(changements) or None)
+    if piece["mac_id"]:
+        # Le démontage du Mac garde la même information : le rouvrir ne remet pas l'ancien état.
+        seule = conn.execute("SELECT COUNT(*) FROM pieces WHERE mac_id = ? AND categorie_id = ? AND statut != 'rebut'",
+                             (piece["mac_id"], piece["categorie_id"])).fetchone()[0] == 1
+        if seule:
+            conn.execute("UPDATE demontages SET grade = ?, etat_technique = ?, grade_esthetique = ?, origine = ?"
+                         " WHERE mac_id = ? AND categorie_id = ?",
+                         (grade, technique, esthetique, origine, piece["mac_id"], piece["categorie_id"]))
     produits.regrouper(conn, piece["id"])
+
+
+def repercuter_diagnostic(conn, operateur, mac, avant: dict) -> list[str]:
+    """Diagnostic corrigé après le démontage : les pièces déjà sorties du Mac prennent le nouvel état
+    (OK → défectueux = HS, défectueux → OK = grade esthétique). Les pièces vendues ou réservées ne bougent pas.
+    Renvoie les messages « P-… : défectueuse »."""
+    apres = etat_des_pieces(conn, mac["id"])
+    messages = []
+    for code_cat in set(avant) | set(apres):
+        e_avant = (avant.get(code_cat) or {}).get("etat")
+        e_apres = (apres.get(code_cat) or {}).get("etat")
+        if e_avant == e_apres or e_apres is None:
+            continue
+        technique = DIAG_VERS_TECHNIQUE.get(e_apres)
+        if not technique:
+            continue
+        for p in conn.execute(
+                "SELECT p.* FROM pieces p JOIN categories c ON c.id = p.categorie_id WHERE p.mac_id = ? AND c.code = ?"
+                " AND p.statut NOT IN ('vendue', 'reservee', 'rebut')", (mac["id"], code_cat)).fetchall():
+            if p["etat_technique"] == technique:
+                continue
+            modifier_piece(conn, operateur, p, etat_technique=technique)
+            messages.append(f"{p['code']} : {ETATS_TECHNIQUES[technique].lower()}")
+    return messages
 
 
 # --------------------------------------------------------------------------

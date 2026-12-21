@@ -44,11 +44,12 @@
     </section>
 
     {% if piece.statut != 'vendue' %}
-    {% call repli("Grade, origine et défaut", "etoile", cle="piece-modifier") %}
+    {% call repli("Fonctionnement, grade, origine et défaut", "etoile", cle="piece-modifier") %}
     <form method="post">
       <div class="carte-corps formulaire">
         <div class="ligne-champs">
-          <label class="champ"><span>Grade</span><select name="grade">{% for k, v in GRADES.items() %}<option value="{{ k }}" {{ 'selected' if piece.grade == k }}>{{ v }}</option>{% endfor %}</select></label>
+          <label class="champ"><span>Fonctionnement</span><select name="etat_technique">{% for k, v in ETATS_TECHNIQUES.items() %}<option value="{{ k }}" {{ 'selected' if (piece.etat_technique or 'non_teste') == k }}>{{ v }}{{ ' (HS)' if k == 'defectueux' }}</option>{% endfor %}</select></label>
+          <label class="champ"><span>Grade</span><select name="grade">{% for k, v in GRADES.items() if k != 'HS' %}<option value="{{ k }}" {{ 'selected' if (piece.grade_esthetique or piece.grade) == k }}>{{ v }}</option>{% endfor %}</select></label>
           <label class="champ"><span>Origine</span><select name="origine" data-origine>{% for k, v in ORIGINES.items() %}<option value="{{ k }}" {{ 'selected' if (piece.origine or 'inconnue') == k }}>{{ v }}</option>{% endfor %}</select></label>
         </div>
         <label class="champ"><span>Preuve de l'origine Apple <small>(obligatoire pour « Original Apple »)</small></span>
@@ -58,7 +59,7 @@
         <label class="champ"><span>Remarque</span><input type="text" name="description" value="{{ piece.description or '' }}"></label>
       </div>
       <div class="carte-pied"><button type="submit" class="secondaire">{{ icone('valider') }}Enregistrer</button>
-        <span class="doux petit">La pièce change de produit si son grade, son origine ou son défaut change.</span></div>
+        <span class="doux petit">Corrigeable à tout moment, même après le démontage : « Défectueux » la passe HS. Elle change de produit si son état, son grade, son origine ou son défaut change.</span></div>
     </form>
     {% endcall %}
     {% endif %}
