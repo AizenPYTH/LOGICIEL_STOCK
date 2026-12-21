@@ -1038,12 +1038,22 @@ document.addEventListener('click', function (e) {
       if (!r.ok || !bande) { return; }
       var vide = bande.querySelector('.vide');
       if (vide) { vide.remove(); }
-      fichiers.forEach(function (f) {
+      (r.photos || []).forEach(function (ph) {
+        var bloc = document.createElement('span');
+        bloc.className = 'photo-mini';
         var img = document.createElement('img');
         img.className = 'vignette';
         img.alt = '';
-        img.src = URL.createObjectURL(f);
-        bande.appendChild(img);
+        img.src = ph.url;
+        var x = document.createElement('button');
+        x.type = 'button';
+        x.className = 'retirer-photo';
+        x.title = 'Retirer cette photo';
+        x.textContent = '×';
+        x.setAttribute('data-retirer-photo', ph.supprimer);
+        bloc.appendChild(img);
+        bloc.appendChild(x);
+        bande.appendChild(bloc);
       });
       var ligne = zone.closest('tr');
       if (ligne) {
@@ -1054,3 +1064,18 @@ document.addEventListener('click', function (e) {
     });
   });
 })();
+
+/* Retirer une photo sans quitter la page (× sur la vignette). */
+document.addEventListener('click', function (ev) {
+  var bouton = ev.target.closest && ev.target.closest('[data-retirer-photo]');
+  if (!bouton) { return; }
+  ev.preventDefault();
+  bouton.disabled = true;
+  fetch(bouton.getAttribute('data-retirer-photo'), {
+    method: 'POST', credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json' }
+  }).then(function (r) { return r.json(); }).then(function (r) {
+    if (!r.ok) { bouton.disabled = false; return; }
+    var bloc = bouton.closest('.photo-mini, .photo');
+    if (bloc) { bloc.remove(); }
+  }).catch(function () { bouton.disabled = false; });
+});

@@ -32,6 +32,7 @@ def recevoir_photos(prefixe: str, journal_objet: str | None = None, **cible):
     fichiers = [f for f in request.files.getlist("photos") if f and f.filename]
     c = conn()
     enregistrees, refusees, captures = 0, 0, 0
+    ids = []
     for i, fichier in enumerate(fichiers, 1):
         contenu = fichier.read(photos.TAILLE_MAX + 1)
         if not photos.jpeg_valide(contenu):
@@ -40,7 +41,7 @@ def recevoir_photos(prefixe: str, journal_objet: str | None = None, **cible):
         captures += photos.ressemble_capture(contenu)
         nom = photos.nom_fichier(prefixe, i)
         (_dossier_photos() / nom).write_bytes(contenu)
-        photos.ajouter(c, nom, legende=request.form.get("legende") or None, **cible)
+        ids.append(photos.ajouter(c, nom, legende=request.form.get("legende") or None, **cible))
         enregistrees += 1
     if enregistrees and journal_objet:
         services.journaliser(c, operateur(), journal_objet, "Photos ajoutées", f"{enregistrees} photo(s)")
@@ -52,7 +53,10 @@ def recevoir_photos(prefixe: str, journal_objet: str | None = None, **cible):
         message += (f" Attention : {captures} photo(s) {photos.ALERTE_CAPTURE} (format très allongé)."
                     " Vérifiez que c'est la bonne photo avant de publier.")
     if request.accept_mimetypes.best == "application/json" or request.headers.get("X-Requested-With"):
-        return jsonify({"ok": enregistrees > 0, "message": message, "captures": captures}), (200 if enregistrees else 400)
+        return jsonify({"ok": enregistrees > 0, "message": message, "captures": captures,
+                        "photos": [{"id": i, "url": url_for("stock.photo", photo_id=i),
+                                    "supprimer": url_for("stock.photo_supprimer", photo_id=i)} for i in ids]}), \
+            (200 if enregistrees else 400)
     flash(message, ("attention" if captures else "ok") if enregistrees else "erreur")
     return redirect(retour_sur(request.referrer or url_for("stock.accueil")))
 

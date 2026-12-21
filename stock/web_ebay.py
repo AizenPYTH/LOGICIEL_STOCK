@@ -97,6 +97,8 @@ def photo_supprimer(photo_id):
             # Windows : fichier encore ouvert (affichage en cours, antivirus...). La photo est déjà
             # retirée de la fiche ; le fichier orphelin est sans conséquence.
             pass
+    if request.headers.get("X-Requested-With"):
+        return jsonify({"ok": True, "message": "Photo retirée."})
     flash("Photo retirée.", "ok")
     return redirect(request.referrer or url_for("stock.accueil"))
 

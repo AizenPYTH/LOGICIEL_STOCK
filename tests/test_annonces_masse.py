@@ -89,3 +89,14 @@ def test_description_boutique(conn):
     assert "{" not in d
     # Photos représentatives : jamais « contractuelles »
     assert "contractuelles" not in d and "Photos représentatives" in d
+
+
+def test_photo_ajoutee_puis_retiree_sur_place(app, client, conn):
+    pr, _ = ecrans_identiques(conn, 1)
+    r = client.post(f"/produits/{pr['code']}/photos", data={"photos": (io.BytesIO(JPEG), "p.jpg")},
+                    headers={"Accept": "application/json", "X-Requested-With": "fetch"}, content_type="multipart/form-data")
+    ph = r.json["photos"][0]
+    page = client.get("/ebay/revue").get_data(as_text=True) + client.get(f"/produits/{pr['code']}/ebay").get_data(as_text=True)
+    assert f'data-retirer-photo="{ph["supprimer"]}"' in page
+    r = client.post(ph["supprimer"], headers={"X-Requested-With": "fetch"})
+    assert r.json["ok"] and not conn.execute("SELECT 1 FROM photos WHERE id = ?", (ph["id"],)).fetchone()
