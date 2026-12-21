@@ -128,3 +128,16 @@ def test_photo_ajoutee_puis_retiree_sur_place(app, client, conn):
     assert f'data-retirer-photo="{ph["supprimer"]}"' in page
     r = client.post(ph["supprimer"], headers={"X-Requested-With": "fetch"})
     assert r.json["ok"] and not conn.execute("SELECT 1 FROM photos WHERE id = ?", (ph["id"],)).fetchone()
+
+
+def test_description_boutique_longue_publiee(conn, ebay, tmp_path):
+    """eBay limite la fiche article à 4000 caractères : le HTML complet part dans l'offre."""
+    pr, _ = preparer_publication(conn, ebay, tmp_path)
+    longue = "<div style=\"max-width:700px\">" + "<p>Texte de la boutique très complet.</p>" * 200 + "</div>"
+    produits_ebay.enregistrer(conn, "Ali", pr, {**produits_ebay.brouillon(conn, pr), "description": longue})
+    conn.commit()
+    assert len(longue) > 4000
+    produits_ebay.publier(conn, "Ali", produits.produit_par_code(conn, pr["code"]), tmp_path)
+    article = ebay.json("PUT", r"/sell/inventory/v1/inventory_item/PR-00001")
+    assert 0 < len(article["product"]["description"]) <= 4000 and "<" not in article["product"]["description"]
+    assert ebay.json("POST", "/sell/inventory/v1/offer")["listingDescription"] == longue

@@ -138,10 +138,27 @@ def _offres(env, jeton_acces, sku) -> list[dict]:
     return d.get("offers") or []
 
 
+LIMITE_DESCRIPTION_ARTICLE = 4000   # product.description de l'Inventory API (l'annonce, elle, prend tout le HTML)
+
+
+def description_article(html_desc: str) -> str:
+    """Texte de la fiche article eBay : la description sans mise en page, 4000 caractères au plus.
+    La description HTML complète part dans l'offre (listingDescription), c'est elle que voit l'acheteur."""
+    import html as _html
+    texte = re.sub(r"(?is)<(style|script)[^>]*>.*?</\1>", " ", html_desc or "")
+    texte = re.sub(r"(?i)<br\s*/?>|</(p|div|tr|li|h\d|table)>", "\n", texte)
+    texte = _html.unescape(re.sub(r"<[^>]+>", " ", texte))
+    texte = "\n".join(" ".join(l.split()) for l in texte.splitlines())
+    texte = re.sub(r"\n{2,}", "\n", texte).strip()
+    if len(texte) > LIMITE_DESCRIPTION_ARTICLE:
+        texte = texte[:LIMITE_DESCRIPTION_ARTICLE - 1].rsplit(" ", 1)[0] + "…"
+    return texte or "Pièce détachée d'occasion."
+
+
 def corps_article(a: dict) -> dict:
     produit = {
         "title": a["titre"],
-        "description": a["description"],
+        "description": description_article(a["description"]),
         "imageUrls": [u for u in a["photos"] if u.startswith("https://")][:24],
         "aspects": a.get("aspects") or {},
         # eBay.fr exige un EAN : pour une pièce d'occasion, « Non applicable » (comme EBAY MANAGER).
