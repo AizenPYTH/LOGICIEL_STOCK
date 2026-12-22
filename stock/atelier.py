@@ -1112,8 +1112,9 @@ def _valider_ligne_pieces(conn, categorie_id, reference, quantite, etat_techniqu
         raise ErreurMetier(f"{reference} n'est pas dans la base Apple : vérifiez la référence gravée sous le Mac.")
     if etat_technique not in ETATS_TECHNIQUES:
         raise ErreurMetier("Choisissez l'état technique de la pièce.")
-    if etat_technique != "defectueux" and grade_esthetique not in GRADES_ESTHETIQUES:
-        raise ErreurMetier("Le grade esthétique est A, B ou C.")
+    if etat_technique != "defectueux" and grade_esthetique not in GRADES_ESTHETIQUES and not (
+            not grade_esthetique and etat_technique in ("non_teste", "test_impossible")):
+        raise ErreurMetier("Le grade esthétique est A, B ou C (ou « À tester » pour une pièce pas encore testée).")
     origine = origine or "inconnue"
     if origine not in produits.ORIGINES:
         raise ErreurMetier("Origine inconnue.")
@@ -1148,6 +1149,13 @@ def _pieces_sur_support(conn, operateur, lot_id, v: dict, etat_technique, grade_
         "origine": v["origine"], "note": _texte(note)}},
         preuve_origine=_texte(preuve_origine) if v["origine"] == "apple" else None, imprimer=imprimer)
     conn.execute("UPDATE macs SET statut = 'piece_seule' WHERE id = ?", (mac["id"],))
+    if not grade_esthetique and etat_technique != "defectueux":
+        # « À tester » : pas de grade tant que la page Contrôle n'est pas passée. Ces pièces forment leur propre
+        # produit (grade « ? »), jamais mélangé à une annonce de pièces déjà contrôlées.
+        conn.execute("UPDATE pieces SET grade = NULL, grade_esthetique = NULL WHERE mac_id = ?", (mac["id"],))
+        conn.execute("UPDATE demontages SET grade = NULL, grade_esthetique = NULL WHERE mac_id = ?", (mac["id"],))
+        for r in conn.execute("SELECT id FROM pieces WHERE mac_id = ?", (mac["id"],)).fetchall():
+            produits.regrouper(conn, r["id"])
     return {"mac": mac_code, "pieces": resultat["crees"]}
 
 
@@ -1161,13 +1169,13 @@ def receptionner_pieces(conn, operateur, lot, lignes: list[dict], imprimer: bool
     for n, x in enumerate(lignes, 1):
         try:
             v = _valider_ligne_pieces(conn, x.get("categorie_id"), x.get("reference"), x.get("quantite"),
-                                      x.get("etat_technique") or "fonctionnel", x.get("grade") or "B",
+                                      x.get("etat_technique") or "fonctionnel", x.get("grade", "B"),
                                       x.get("origine") or "inconnue", x.get("preuve_origine"), x.get("couleur"),
                                       quantite_max=500)
         except ErreurMetier as exc:
             raise ErreurMetier(f"Ligne {n} : {exc}") from exc
         r = _pieces_sur_support(conn, operateur, lot["id"], v, x.get("etat_technique") or "fonctionnel",
-                                x.get("grade") or "B", x.get("preuve_origine"), x.get("note"), imprimer,
+                                x.get("grade", "B"), x.get("preuve_origine"), x.get("note"), imprimer,
                                 f"Support de pièces reçues dans la palette {lot['code']} (pas un vrai Mac)")
         crees += r["pieces"]
         journaliser(conn, operateur, lot["code"], "Pièces reçues",
@@ -1274,3 +1282,14 @@ def controler_piece(conn, operateur, piece, etat_technique: str, grade: str | No
                 f"{ETATS_TECHNIQUES.get(etat_technique, etat_technique)}"
                 + (f", grade {grade}" if grade in GRADES_ESTHETIQUES and etat_technique != "defectueux" else "")
                 + (f" — {note}" if note else " — parfaite"))
+
+
+def non_controlees(conn, groupe_id) -> int:
+    """Écrans et top cases reçus seuls, encore en stock, pas encore passés par la page Contrôle : tant qu'il y
+    en a dans un produit, il ne peut pas être mis en annonce (une annonce déjà en ligne n'est pas bloquée)."""
+    if not groupe_id:
+        return 0
+    return conn.execute(
+        "SELECT COUNT(*) FROM pieces p JOIN categories c ON c.id = p.categorie_id JOIN macs m ON m.id = p.mac_id"
+        " WHERE p.groupe_id = ? AND c.code IN ('ECR', 'TC') AND m.statut = 'piece_seule'"
+        " AND p.statut = 'en_stock' AND p.controle_le IS NULL", (groupe_id,)).fetchone()[0]

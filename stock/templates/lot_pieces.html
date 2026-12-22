@@ -17,8 +17,8 @@
           {% for c in categories %}<option value="{{ c.id }}" {{ 'selected' if (x.categorie_id or '')|string == c.id|string }}>{{ c.nom }}</option>{% endfor %}</select></td>
         <td><input type="text" name="reference_{{ i }}" value="{{ x.reference or '' }}" list="refs-pieces" class="mono" style="width:190px"></td>
         <td><input type="text" name="couleur_{{ i }}" value="{{ x.couleur or '' }}" style="width:120px" placeholder="facultatif"></td>
-        <td><select name="etat_{{ i }}">{% for k, v in ETATS_TECHNIQUES.items() %}<option value="{{ k }}" {{ 'selected' if (x.etat_technique or 'fonctionnel') == k }}>{{ v }}</option>{% endfor %}</select></td>
-        <td><select name="grade_{{ i }}">{% for g in ('A', 'B', 'C') %}<option {{ 'selected' if (x.grade or 'B') == g }}>{{ g }}</option>{% endfor %}</select></td>
+        <td><select name="etat_{{ i }}">{% for k, v in ETATS_TECHNIQUES.items() %}<option value="{{ k }}" {{ 'selected' if (x.etat_technique or 'non_teste') == k }}>{{ v }}</option>{% endfor %}</select></td>
+        <td><select name="grade_{{ i }}"><option value="" {{ 'selected' if not x.grade }}>À tester</option>{% for g in ('A', 'B', 'C') %}<option {{ 'selected' if x.grade == g }}>{{ g }}</option>{% endfor %}</select></td>
         <td><select name="origine_{{ i }}">{% for k, v in ORIGINES.items() if k != 'apple' %}<option value="{{ k }}" {{ 'selected' if (x.origine or 'inconnue') == k }}>{{ v }}</option>{% endfor %}</select></td>
         <td class="droite"><input type="number" name="quantite_{{ i }}" value="{{ x.quantite or 1 }}" min="1" max="500" style="width:80px"></td>
       </tr>

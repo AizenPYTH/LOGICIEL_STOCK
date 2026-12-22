@@ -241,6 +241,21 @@ def valeurs(conn, pr, titre: str | None = None, provenance_photos: str = "") -> 
         "pied": reglages(conn).get("ebay_pied_description", "") or "",
         "code": pr["code"],
     }
+    if code in produits.ANNEES_DANS_TITRE and not a.get("annee") and pr["reference"]:
+        # Pièce reçue seule : toutes les années de sa référence, et les autres MacBook qui prennent le même
+        # écran d'après les numéros 661 (A1932 -> A2179). Jamais une compatibilité devinée.
+        def _nom(ref):
+            ms = apple.modeles(conn, reference=ref)
+            ans = ", ".join(str(x) for x in apple.annees_reference(conn, ref))
+            debut = " ".join(str(x) for x in [ms[0]["famille"] if ms else None,
+                                              f'{ms[0]["pouces"]:g}"'.replace(".", ",") if ms and ms[0]["pouces"] else None,
+                                              ref] if x)
+            return f"{debut} ({ans})" if ans else debut
+        compatibles = [_nom(pr["reference"])]
+        if code == "ECR":
+            compatibles += [_nom(r) for r in apple.references_meme_ecran(pr["reference"])]
+        v["modele"] = "Apple " + " et ".join(compatibles)
+        v["annee"] = ", ".join(str(x) for x in apple.annees_reference(conn, pr["reference"]))
     if str(pr["cle"]).startswith("UNIQUE|"):
         # Pièce avec un défaut noté (contrôle à la chaîne ou fiche) : il est écrit dans l'annonce, jamais caché.
         unique = conn.execute("SELECT dommage_note, defauts FROM pieces WHERE groupe_id = ? AND dommage = 1"

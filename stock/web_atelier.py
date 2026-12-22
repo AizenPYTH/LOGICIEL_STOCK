@@ -4,6 +4,7 @@ démontage (un Mac ou en masse), produits récupérés, pièces, bacs et base de
 from __future__ import annotations
 
 import json
+import re
 from datetime import date, datetime
 from pathlib import Path
 
@@ -167,8 +168,15 @@ def reception_page():
             lot = services.lot_par_code(c, code)
             _enregistrer_fichiers(lot, request.files.getlist("documents"))
         _joindre_facture(lot, piece_jointe)
-        if f.get("contenu") == "pieces" and not lignes:
-            return redirect(url_for("stock.lot_pieces", code=lot["code"]))
+        if f.get("contenu") == "pieces":
+            if not lignes:
+                return redirect(url_for("stock.lot_pieces", code=lot["code"]))
+            # Liste d'écrans, top cases, téléphones : elle remplit le tableau des pièces (rien n'est créé
+            # avant « Enregistrer »). Jamais l'import des MacBook, qui demanderait l'année et les ports.
+            flash("Liste lue : vérifiez le type, la référence, la couleur et la quantité de chaque ligne,"
+                  " puis cliquez sur « Enregistrer ».", "attention")
+            return render_template("lot_pieces.html", lot=lot, lignes=_lignes_pieces_depuis_liste(c, lignes),
+                                   **_contexte_lot_pieces(c))
         if not lignes:
             if not lot_code:
                 flash("Ajoutez maintenant les Mac de la palette : collez la liste ou importez le fichier du fournisseur.", "attention")
@@ -230,7 +238,7 @@ def lot_pieces(code):
                 continue
             lignes.append({"categorie_id": f.get(f"categorie_{i}"), "reference": f.get(f"reference_{i}"),
                            "couleur": f.get(f"couleur_{i}"), "quantite": f.get(f"quantite_{i}") or "1",
-                           "etat_technique": f.get(f"etat_{i}") or "fonctionnel", "grade": f.get(f"grade_{i}") or "B",
+                           "etat_technique": f.get(f"etat_{i}") or "fonctionnel", "grade": f.get(f"grade_{i}", "B"),
                            "origine": f.get(f"origine_{i}") or "inconnue", "note": f.get(f"note_{i}")})
         crees, erreur = ecrire(lambda cx: atelier.receptionner_pieces(cx, operateur(), lot_, lignes, imprimer=False),
                                lambda crees: f"{len(crees)} pièce(s) ajoutée(s) à la palette {lot_['code']}.")
@@ -240,6 +248,37 @@ def lot_pieces(code):
             return _imprimer(crees, url_for("stock.lot", code=lot_["code"]))
         return redirect(url_for("stock.lot", code=lot_["code"]))
     return render_template("lot_pieces.html", lot=lot_, lignes=[], **_contexte_lot_pieces(c))
+
+
+def _lignes_pieces_depuis_liste(c, lignes: list[dict]) -> list[dict]:
+    """Lignes d'une liste collée ou d'un fichier (« 9 x A1932 gris », « 3 top case A2338 », « 5 x iPhone 13 »)
+    → lignes du tableau des pièces. Le type est deviné d'après le texte (écran par défaut), à vérifier."""
+    ids = {r["code"]: r["id"] for r in services.categories(c, actives_seulement=False)}
+    resultat = []
+    for x in lignes:
+        texte = (x.get("source") or "").lower()
+        reference = x.get("reference") or ""
+        if "iphone" in texte:
+            code = "TEL"
+            m = re.search(r"iphone\s*([0-9]{1,2}\s*(?:pro max|pro|plus|mini|max)?|se\s*\d*|x[rs]?\s*(?:max)?)", texte)
+            reference = ("iPhone " + m.group(1).strip().title().replace("Se", "SE")) if m else "iPhone"
+        elif re.search(r"top\s*case|\btc\b|clavier", texte):
+            code = "TC"
+        else:
+            code = "ECR"
+        p661 = apple.piece_661(x.get("source") or "") if (not reference or reference.startswith("661")) else None
+        if p661 and p661.get("references"):
+            # Un 661 commun à plusieurs MacBook (A1932 / A2179) : la première référence, à vérifier.
+            reference = p661["references"][0]
+        elif not reference:
+            numeros = apple.numeros_661(x.get("source") or "")
+            reference = numeros[0] if numeros else ""
+        if not reference and code != "TEL":
+            continue                    # en-tête, ligne « TOTAL », ligne vide
+        resultat.append({"categorie_id": ids.get(code), "reference": reference,
+                         "couleur": x.get("couleur") or "", "quantite": x.get("quantite") or 1,
+                         "etat_technique": "non_teste", "grade": "", "origine": "inconnue"})
+    return resultat
 
 
 def _contexte_lot_pieces(c) -> dict:

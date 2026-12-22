@@ -565,6 +565,13 @@ def controle(conn, lignes: list[dict]) -> None:
         q_max = a.get("quantite_max")
         if q_max not in (None, "") and int(q_max) < (pr["disponibles"] or 0):
             avert.append(f"{quantite_publiee(pr['disponibles'], q_max)} affichée(s) sur {pr['disponibles']} disponibles")
+        from ..atelier import non_controlees
+        attente = non_controlees(conn, pr["groupe_id"])
+        if attente:
+            deja = conn.execute("SELECT statut FROM annonces WHERE produit_id = ?", (pr["id"],)).fetchone()
+            if not deja or deja["statut"] != "publiee":
+                pbs.append(f"{attente} pièce{'s' if attente > 1 else ''} pas encore contrôlée{'s' if attente > 1 else ''}"
+                           " (Atelier → Contrôle)")
         x["problemes"] = pbs
         x["avertissements"] = avert
         x["quantite_publiee"] = quantite_publiee(pr["disponibles"], q_max)

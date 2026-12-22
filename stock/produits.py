@@ -305,11 +305,18 @@ def contenu_titre(conn, contenu: list[str]) -> str:
     return "Incomplet"
 
 
+ANNEES_DANS_TITRE = ("ECR", "TC")
+
+
 def titre_ebay(conn, produit, langue_couleur: str = "en") -> str:
     """Titre construit uniquement à partir des caractéristiques enregistrées (80 caractères max)."""
     attrs = json.loads(produit["attributs"] or "{}")
     original = produit["origine"] == "apple"
-    morceaux = ["ORIGINAL" if original else None, "Apple", attrs.get("famille"), produit["reference"],
+    annees = None
+    if produit["categorie_code"] in ANNEES_DANS_TITRE and not attrs.get("annee"):
+        # Pièce reçue seule (écran, top case) : elle va sur toutes les années de sa référence.
+        annees = " ".join(str(x) for x in apple.annees_reference(conn, produit["reference"])) or None
+    morceaux = ["ORIGINAL" if original else None, "Apple", attrs.get("famille"), produit["reference"], annees,
                 produit["nom_titre"] or produit["categorie"]]
     if produit["categorie_code"] == "CM":
         morceaux += [str(attrs["annee"]) if attrs.get("annee") else None, attrs.get("processeur"),
@@ -328,6 +335,8 @@ def titre_ebay(conn, produit, langue_couleur: str = "en") -> str:
     elif produit["grade"] and produit["categorie_code"] in GRADE_AFFICHE:
         morceaux.append(f"Grade {produit['grade']}")
     titre = " ".join(m for m in morceaux if m)
+    if annees and len(titre) > 80:
+        titre = " ".join(m for m in morceaux if m and m != annees)     # les années passent après le grade
     while len(titre) > 80:
         # On retire d'abord les éléments les moins utiles, jamais le modèle ni le grade
         for jetable in ("Apple ", "MacBook "):

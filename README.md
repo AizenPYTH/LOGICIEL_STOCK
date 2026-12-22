@@ -728,6 +728,11 @@ Pour une palette d'écrans (ou de top cases) reçus seuls, sans facture :
 
 1. **Palettes → Nouvelle réception → « Des pièces ou des téléphones »** : une ligne par modèle et couleur
    (ex. écran A1706 Gris sidéral × 12). Les étiquettes s'impriment, collez-en une sur chaque écran.
+   Vous pouvez aussi coller la liste (« 9 x A1932 gris », « 4 x 661-10357 argent », « 3 top case A2338 »,
+   « 5 x iPhone 13 ») ou déposer le fichier : elle remplit ce tableau, sans demander d'année ni de ports
+   (un écran convient à toutes les années de sa référence). Vérifiez, puis « Enregistrer ».
+   Le grade est **« À tester »** et l'état **« Non testé »** par défaut : un écran sans grade n'a pas encore
+   d'annonce possible. C'est la page Contrôle qui lui donne son vrai grade.
 2. **Atelier → Contrôle** (ou « Contrôler les écrans » sur la fiche de la palette) : le logiciel propose
    l'écran suivant ; vous pouvez aussi scanner son étiquette.
 3. Branchez l'écran sur le testeur, fond blanc, puis :
@@ -745,6 +750,11 @@ Ce qui en sort, tout seul, dans **Annonces eBay** :
   (« Défaut constaté : petite tache jaunâtre visible sur fond blanc. Voir photos. ») et, quand il reste
   de la place dans les 80 caractères, dans le titre ;
 - un écran **HS** part en « pour pièces ».
+- un écran ou un top case **pas encore contrôlé** ne peut pas être mis en annonce (le contrôle avant
+  publication l'indique ; une annonce déjà en ligne n'est pas bloquée) ;
+- le titre donne **toutes les années** de la référence (« A1932 2018 2019 ») et la description les autres
+  MacBook qui prennent le même écran d'après les numéros 661 (« … et MacBook Air 13,3" A2179 (2020) »).
+  Si le titre dépasse 80 caractères, les années sont retirées avant le grade.
 
 Se tromper n'est pas grave : rescannez l'étiquette sur la page Contrôle, corrigez, enregistrez.
 Le prix d'achat de la palette n'est jamais réparti entre les écrans.

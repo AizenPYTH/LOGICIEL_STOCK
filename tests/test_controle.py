@@ -73,3 +73,58 @@ def test_formulaire_vide_ne_desactive_pas_les_types_de_pieces(client, conn):
     ids = [r[0] for r in conn.execute("SELECT id FROM categories WHERE actif = 1 AND id != ?", (cat,))]
     client.post("/parametres/donnees", data={"action": "nomenclature", **{f"actif_{i}": "1" for i in ids}})
     assert actives() == avant - 1
+
+
+def test_liste_collee_de_pieces_sans_annee_ni_ports(client, conn):
+    page = client.post("/reception", data={
+        "fournisseur": "Grossiste écrans", "date_reception": "2026-12-22", "prix_achat": "900", "contenu": "pieces",
+        "texte": "9 X A1932 gris\n21 X A1989 gris\n1 X A1706 argent\n3 top case A2338 gris\n5 x iPhone 13"},
+        follow_redirects=True).get_data(as_text=True)
+    assert "Thunderbolt" not in page and "Liste lue" in page
+    assert 'value="A1932"' in page and 'value="21"' in page and 'value="Gris sidéral"' in page
+    assert 'value="iPhone 13"' in page and 'value="A2338"' in page
+    lot = conn.execute("SELECT * FROM lots ORDER BY id DESC LIMIT 1").fetchone()
+    # Rien n'est créé tant que l'utilisateur n'a pas vérifié et enregistré
+    assert conn.execute("SELECT COUNT(*) FROM macs WHERE lot_id = ?", (lot["id"],)).fetchone()[0] == 0
+    assert conn.execute("SELECT COUNT(*) FROM imports WHERE lot_id = ?", (lot["id"],)).fetchone()[0] == 0
+    import re
+    sel = lambda i: re.search(rf'name="categorie_{i}">(.*?)</select>', page, re.S).group(1)  # noqa: E731
+    nom = lambda i: re.search(r'<option value="\d+" selected>([^<]+)', sel(i)).group(1)  # noqa: E731
+    assert [nom(i) for i in range(5)] == ["Écran complet", "Écran complet", "Écran complet", "Top case", "Téléphone"]
+
+
+def test_a_tester_bloque_l_annonce_puis_annees_et_compatibles(client, conn):
+    from stock.ebay import produits_ebay
+    client.post("/reception", data={"fournisseur": "G", "date_reception": "2026-12-22", "prix_achat": "1", "contenu": "pieces"})
+    lot = conn.execute("SELECT * FROM lots ORDER BY id DESC LIMIT 1").fetchone()
+    page = client.get(f"/lots/{lot['code']}/pieces").get_data(as_text=True)
+    assert '<option value="" selected>À tester</option>' in page and 'value="non_teste" selected' in page
+    client.post(f"/lots/{lot['code']}/pieces", data={
+        "nb_lignes": "1", "categorie_0": str(_cat(conn, "ECR")), "reference_0": "A1932", "couleur_0": "gris",
+        "quantite_0": "3", "etat_0": "non_teste", "grade_0": "", "origine_0": "inconnue"})
+    e1, e2, e3 = [r[0] for r in conn.execute("SELECT p.code FROM pieces p JOIN macs m ON m.id = p.mac_id"
+                                               " WHERE m.lot_id = ? ORDER BY p.id", (lot["id"],))]
+    p1 = services.piece_par_code(conn, e1)
+    assert (p1["grade"], p1["etat_technique"]) == (None, "non_teste")
+    assert produits.produit_de_piece(conn, p1) is None       # sans grade : aucun produit, aucune annonce possible
+    assert e1 in client.get("/controle").get_data(as_text=True)
+    # Contrôle de deux écrans parfaits en A : produit à part, publiable ; le troisième reste bloqué
+    for e in (e1, e2):
+        client.post("/controle", data={"piece": e, "etat_technique": "fonctionnel", "grade": "A"})
+    pr = produits.produit_de_piece(conn, services.piece_par_code(conn, e1))
+    assert pr["disponibles"] == 2 and pr["grade"] == "A"
+    verif = {"pr": pr, "a": {"titre": "x", "prix": "50", "categorie_id": "1", "etat": "USED_GOOD"}, "nb_photos": 1}
+    produits_ebay.controle(conn, [verif])
+    assert not [p for p in verif["problemes"] if "contrôlée" in p]
+    assert produits.produit_de_piece(conn, services.piece_par_code(conn, e3)) is None
+    # Ancienne pièce reçue avec un grade (version précédente), pas contrôlée : l'annonce est bloquée
+    conn.execute("UPDATE pieces SET grade = 'A', grade_esthetique = 'A' WHERE code = ?", (e3,))
+    produits.regrouper(conn, services.piece_par_code(conn, e3)["id"])
+    conn.commit()
+    verif = {"pr": produits.produit_de_piece(conn, services.piece_par_code(conn, e3)),
+             "a": {"titre": "x", "prix": "50", "categorie_id": "1", "etat": "USED_GOOD"}, "nb_photos": 1}
+    produits_ebay.controle(conn, [verif])
+    assert "1 pièce pas encore contrôlée (Atelier → Contrôle)" in verif["problemes"]
+    texte = fiches.pour_produit(conn, pr)
+    assert "A1932 2018 2019" in texte["titre"] and "Grade A" in texte["titre"] and len(texte["titre"]) <= 80
+    assert "A1932 (2018, 2019) et MacBook Air 13,3\" A2179 (2020)" in texte["description"]

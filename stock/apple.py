@@ -765,3 +765,23 @@ def decrire_661(p: dict) -> str:
     couleur = f", {p['couleur'].lower()}" if p["couleur"] else ""
     note = f" ({p['note']})" if p["note"] else ""
     return f"{p['numero']} : écran complet de MacBook {refs}{couleur}{note}."
+
+
+def annees_reference(conn, reference: str | None) -> list[int]:
+    """Années de sortie d'une référence (A1932 -> [2018, 2019]) d'après la base Apple."""
+    if not reference or not re.fullmatch(r"A\d{4}", reference or ""):
+        return []
+    return sorted({m["annee"] for m in modeles(conn, reference=reference) if m["annee"]})
+
+
+def references_meme_ecran(reference: str | None) -> list[str]:
+    """Autres références qui prennent le même écran complet, d'après les numéros 661 de la table
+    (A1932 -> [A2179]). Rien n'est déduit : seules les associations de la table comptent."""
+    if not reference:
+        return []
+    autres: set[str] = set()
+    for e in table_661().values():
+        refs = e.get("references") or []
+        if e.get("piece") == "ECR" and reference in refs:
+            autres.update(r for r in refs if r != reference)
+    return sorted(autres)
