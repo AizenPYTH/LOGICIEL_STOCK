@@ -9,3 +9,5 @@ livraison/
 *.spec
 donnees/
 stock/data/build.json
+donnees-DEMO/
+donnees-*/
