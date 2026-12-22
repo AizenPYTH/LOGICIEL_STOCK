@@ -99,11 +99,16 @@ def fichier_local(conn, dossier_photos: Path, ligne, telecharger=None) -> str | 
     dossier = Path(dossier_photos) / SOUS_DOSSIER
     if ligne["fichier"] and (dossier / ligne["fichier"]).is_file():
         return ligne["fichier"]
-    if not (ligne["image_url"] or "").startswith("https://"):
+    url = ligne["image_url"] or ""
+    if not url.startswith("https://"):
         return None
+    if telecharger is None and _en_pause(url):
+        return None  # échec récent (hors ligne) : on n'attend pas à chaque image
     try:
-        contenu = (telecharger or telecharger_defaut)(ligne["image_url"])
-    except Exception:  # noqa: BLE001 — hors ligne : réessayé au prochain affichage
+        contenu = (telecharger or telecharger_defaut)(url)
+    except Exception:  # noqa: BLE001 — hors ligne : réessayé plus tard
+        if telecharger is None:
+            _noter_echec(url)
         return None
     if not image_valide(contenu):
         return None
@@ -126,9 +131,30 @@ def image_valide(contenu: bytes) -> bool:
         contenu.startswith(b"\xff\xd8\xff") or contenu.startswith(b"\x89PNG") or contenu[8:12] == b"WEBP")
 
 
+# Hors ligne, chaque image attendait 30 s et bloquait le logiciel : après un échec, l'adresse (et son site,
+# si le site ne répond pas du tout) est mise en pause quelques minutes, puis réessayée.
+_ECHECS: dict[str, float] = {}
+PAUSE_ECHEC = 300
+
+
+def _site(url: str) -> str:
+    return url.split("/", 3)[2] if url.count("/") >= 2 else url
+
+
+def _en_pause(url: str) -> bool:
+    import time
+    maintenant_ = time.monotonic()
+    return any(maintenant_ - _ECHECS.get(cle, -1e9) < PAUSE_ECHEC for cle in (url, _site(url)))
+
+
+def _noter_echec(url: str) -> None:
+    import time
+    _ECHECS[url] = _ECHECS[_site(url)] = time.monotonic()
+
+
 def telecharger_defaut(url: str) -> bytes:
     requete = urllib.request.Request(url, headers={"User-Agent": "StockMac/1.1 (bibliotheque de reference)"})
-    with urllib.request.urlopen(requete, timeout=30) as r:  # noqa: S310 - adresses du catalogue (https)
+    with urllib.request.urlopen(requete, timeout=12) as r:  # noqa: S310 - adresses du catalogue (https)
         return r.read(16 * 1024 * 1024)
 
 

@@ -139,16 +139,41 @@ def retirer(environnement: str, jeton: str, item_id: str) -> None:
             raise
 
 
+def _refus_quantite_zero(exc: Exception) -> bool:
+    return bool(re.search(r"quantit|out of stock|rupture|21916|515\b", str(exc), re.I))
+
+
 def mettre_a_jour_quantites(environnement: str, jeton: str, demandes: list[dict]) -> list[dict]:
-    """demandes : [{"item_id", "sku", "quantite"}] — ReviseInventoryStatus, 4 annonces par appel."""
-    resultats = []
-    for i in range(0, len(demandes), 4):
-        lot = demandes[i:i + 4]
+    """demandes : [{"item_id", "sku", "quantite"}] — ReviseInventoryStatus, 4 annonces par appel.
+
+    Quantité 0 (tout vendu ou sorti) : eBay la refuse si l'option « rupture de stock » n'est pas activée
+    sur le compte. L'annonce est alors terminée (résultat "termine") plutôt que de rester en ligne
+    avec une pièce qui n'existe plus."""
+    resultats = {}
+    positifs = [d for d in demandes if int(d["quantite"]) > 0]
+    for i in range(0, len(positifs), 4):
+        lot = positifs[i:i + 4]
         blocs = "".join(f"<InventoryStatus><ItemID>{_x(d['item_id'])}</ItemID>"
-                        f"<Quantity>{max(0, int(d['quantite']))}</Quantity></InventoryStatus>" for d in lot)
+                        f"<Quantity>{int(d['quantite'])}</Quantity></InventoryStatus>" for d in lot)
         try:
             _appel(environnement, jeton, "ReviseInventoryStatus", blocs)
-            resultats += [{"sku": d["sku"], "ok": True, "message": ""} for d in lot]
+            resultats.update({id(d): {"sku": d["sku"], "ok": True, "message": ""} for d in lot})
         except ErreurEbay as exc:
-            resultats += [{"sku": d["sku"], "ok": False, "message": str(exc)} for d in lot]
-    return resultats
+            resultats.update({id(d): {"sku": d["sku"], "ok": False, "message": str(exc)} for d in lot})
+    for d in demandes:
+        if int(d["quantite"]) > 0:
+            continue
+        try:
+            _appel(environnement, jeton, "ReviseInventoryStatus",
+                   f"<InventoryStatus><ItemID>{_x(d['item_id'])}</ItemID><Quantity>0</Quantity></InventoryStatus>")
+            resultats[id(d)] = {"sku": d["sku"], "ok": True, "message": ""}
+        except ErreurEbay as exc:
+            if not _refus_quantite_zero(exc):
+                resultats[id(d)] = {"sku": d["sku"], "ok": False, "message": str(exc)}
+                continue
+            try:
+                retirer(environnement, jeton, d["item_id"])
+                resultats[id(d)] = {"sku": d["sku"], "ok": True, "message": "", "termine": True}
+            except ErreurEbay as exc2:
+                resultats[id(d)] = {"sku": d["sku"], "ok": False, "message": str(exc2)}
+    return [resultats[id(d)] for d in demandes]

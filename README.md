@@ -691,6 +691,13 @@ ni comme une palette de Mac ni comme un MacBook.
 
 ### Nouveautés de l'atelier (recherche, diagnostic, bacs, palettes de pièces)
 
+- **Sécurité du Wi‑Fi** : le téléphone (et tout appareil du réseau) scanne, prend des photos et consulte le
+  stock, mais les **clés et la connexion eBay, les sauvegardes et la mise à jour** ne s'ouvrent que sur le PC.
+- **Sans internet** : une photo de la bibliothèque pas encore téléchargée affiche une vignette grise,
+  sans faire attendre le logiciel ; elle se télécharge au retour d'internet.
+- **Annonce tombée à 0 pièce** : si eBay refuse la quantité 0, l'annonce est terminée automatiquement
+  (elle ne reste pas en ligne pour une pièce qui n'existe plus).
+
 - **Page MacBook** : les résultats s'affichent pendant la frappe (tapez `A1706`, inutile
   d'appuyer sur Entrée). La recherche couvre la référence, le code, le n° de série, le modèle et la couleur.
 - **Diagnostic** : après « Enregistrer et Mac suivant », le bouton **Mac précédent** ramène au

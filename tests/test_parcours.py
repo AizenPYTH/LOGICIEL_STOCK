@@ -303,3 +303,14 @@ def test_saisies_non_numeriques(client, conn):
     ecran = cat(conn, "ECR")["id"]
     r = client.post("/macs/MAC-001/demontage", data={f"decision_{ecran}": "vente", f"quantite_{ecran}": "x"})
     assert r.status_code == 200 and "quantité" in r.get_data(as_text=True)
+
+
+def test_pages_sensibles_reservees_au_pc(client):
+    """Un téléphone du Wi-Fi scanne et prend des photos, mais ne voit ni les clés eBay, ni les sauvegardes."""
+    wifi = {"REMOTE_ADDR": "192.168.1.42"}
+    for chemin in ("/parametres/ebay", "/parametres/sauvegardes", "/sauvegarde", "/mise-a-jour"):
+        assert client.get(chemin, environ_base=wifi).status_code == 403, chemin
+        assert client.get(chemin).status_code in (200, 302), chemin
+    assert client.post("/ebay/connexion/exporter", data={"mot_de_passe": "12345678"}, environ_base=wifi).status_code == 403
+    assert client.get("/scan", environ_base=wifi).status_code == 200
+    assert client.get("/macs", environ_base=wifi).status_code == 200

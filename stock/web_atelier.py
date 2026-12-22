@@ -7,7 +7,7 @@ import json
 from datetime import date, datetime
 from pathlib import Path
 
-from flask import (abort, current_app, flash, jsonify, redirect, render_template, request, send_from_directory, url_for)
+from flask import (Response, abort, current_app, flash, jsonify, redirect, render_template, request, send_from_directory, url_for)
 from werkzeug.utils import secure_filename
 
 from . import (apple, atelier, bibliotheque, factures, impression, parcours, photos, produits, reception, services,
@@ -991,7 +991,12 @@ def bibliotheque_image(photo_id):
         abort(404)
     fichier = bibliotheque.fichier_local(c, _dossier_photos(), ligne)   # téléchargée la 1re fois, gardée sur le PC
     if not fichier:
-        abort(404)
+        # Pas encore téléchargée (hors ligne) : une vignette neutre plutôt qu'une image cassée.
+        vignette = ('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200">'
+                    '<rect width="200" height="200" fill="#eef0f3"/><text x="100" y="96" font-family="sans-serif" '
+                    'font-size="13" fill="#667085" text-anchor="middle">Photo pas encore</text><text x="100" y="114" '
+                    'font-family="sans-serif" font-size="13" fill="#667085" text-anchor="middle">téléchargée</text></svg>')
+        return Response(vignette, mimetype="image/svg+xml", headers={"Cache-Control": "no-store"})
     if fichier != ligne["fichier"]:
         c.commit()
     return send_from_directory(_dossier_photos() / bibliotheque.SOUS_DOSSIER, fichier, max_age=86400)

@@ -234,3 +234,20 @@ def test_politique_d_etat_demandee_pour_la_bonne_categorie(conn, ebay):
     assert api.etats_autorises("production", "APP", "31570") == ["3000"]
     assert ebay.appel("GET", r"/sell/metadata/v1/marketplace/EBAY_FR/get_item_condition_policies")["params"] == \
         {"filter": "categoryIds:{31570}"}
+
+
+def test_trading_quantite_zero_refusee_termine_l_annonce(monkeypatch):
+    from stock.ebay import trading
+    from stock.ebay.client import ErreurEbay
+    appels = []
+
+    def faux(env, jeton, nom, interieur):
+        appels.append((nom, interieur))
+        if nom == "ReviseInventoryStatus" and "<Quantity>0</Quantity>" in interieur:
+            raise ErreurEbay("eBay : Quantity must be greater than 0 (515)")
+    monkeypatch.setattr(trading, "_appel", faux)
+    res = trading.mettre_a_jour_quantites("production", "j", [
+        {"item_id": "1", "sku": "X-01", "quantite": 3}, {"item_id": "2", "sku": "X-01", "quantite": 0}])
+    assert res[0] == {"sku": "X-01", "ok": True, "message": ""}
+    assert res[1]["ok"] and res[1]["termine"]
+    assert [n for n, _ in appels] == ["ReviseInventoryStatus", "ReviseInventoryStatus", "EndFixedPriceItem"]

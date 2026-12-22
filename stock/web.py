@@ -47,6 +47,10 @@ def conn() -> sqlite3.Connection:
     return g.conn
 
 
+# Pages sensibles ouvertes seulement depuis le PC lui-même (pas depuis un autre appareil du réseau).
+CHEMINS_PC_SEUL = ("/parametres/ebay", "/ebay/connexion", "/ebay/code", "/ebay/reprendre", "/ebay/deconnexion",
+                   "/sauvegarde", "/parametres/sauvegardes",
+                   "/mise-a-jour")
 CHEMINS_TELEPHONE = {"/scan", "/api/statut", "/api/scan", "/api/bac/deplacer", "/api/imprimer", "/api/piece/action"}
 
 
@@ -55,6 +59,9 @@ def _reseau_local():
     """Comme EBAY MANAGER : uniquement le PC et les appareils du réseau local (Zebra)."""
     if not zebra.adresse_locale(request.remote_addr):
         return Response("Réseau local uniquement.", status=403, mimetype="text/plain; charset=utf-8")
+    if any(request.path.startswith(c) for c in CHEMINS_PC_SEUL) and not zebra.est_ce_pc(request.remote_addr):
+        # Un téléphone ou un autre appareil du Wi-Fi ne voit jamais les clés eBay, les sauvegardes ni la mise à jour.
+        return Response("Réservé au PC du logiciel.", status=403, mimetype="text/plain; charset=utf-8")
     if request.path in CHEMINS_TELEPHONE or (request.method == "POST" and request.path.endswith("/photos")):
         zebra.noter_contact(request.remote_addr, request.headers.get("User-Agent", ""))
     return None

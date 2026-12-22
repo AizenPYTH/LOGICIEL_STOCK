@@ -714,7 +714,15 @@ def corriger_quantites(conn, operateur=None) -> dict:
     resultats = [next(res_item) if d["trading"] else next(res_offre) for d in demandes]
     maj, erreurs = 0, []
     for d, res in zip(demandes, resultats):
-        if res["ok"]:
+        if res.get("termine"):  # quantité 0 refusée par eBay : annonce terminée (plus rien à vendre)
+            conn.execute("UPDATE annonces SET statut = 'terminee', quantite = 0, erreur = NULL, sku_ebay = NULL,"
+                         " maj_le = ? WHERE produit_id = ?", (maintenant(), d["produit_id"]))
+            conn.execute("UPDATE ebay_annonces SET statut = 'terminee', maj_le = ? WHERE item_id = ?",
+                         (maintenant(), d["item_id"]))
+            journaliser(conn, operateur or "eBay", d["code"], "Annonce eBay terminée",
+                        "plus aucune pièce disponible")
+            maj += 1
+        elif res["ok"]:
             conn.execute("UPDATE annonces SET quantite = ?, erreur = NULL, maj_le = ? WHERE produit_id = ?",
                          (d["quantite"], maintenant(), d["produit_id"]))
             conn.execute("UPDATE ebay_annonces SET quantite = quantite_vendue + ?, maj_le = ? WHERE item_id = ?"
