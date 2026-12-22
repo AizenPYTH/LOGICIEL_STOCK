@@ -722,6 +722,33 @@ ni comme une palette de Mac ni comme un MacBook.
   « Occasion » 3000 au lieu de « très bon état » 4000) ; la description boutique complète part dans
   l'annonce, la fiche article reçoit un texte court (limite eBay de 4000 caractères).
 
+### Contrôle des écrans et top cases à la chaîne
+
+Pour une palette d'écrans (ou de top cases) reçus seuls, sans facture :
+
+1. **Palettes → Nouvelle réception → « Des pièces ou des téléphones »** : une ligne par modèle et couleur
+   (ex. écran A1706 Gris sidéral × 12). Les étiquettes s'impriment, collez-en une sur chaque écran.
+2. **Atelier → Contrôle** (ou « Contrôler les écrans » sur la fiche de la palette) : le logiciel propose
+   l'écran suivant ; vous pouvez aussi scanner son étiquette.
+3. Branchez l'écran sur le testeur, fond blanc, puis :
+   - **Fonctionne** : oui, ou **Non — HS** (touche H) ;
+   - **Grade** A, B ou C (touches A, B, C) ;
+   - **Défauts** en un clic : petite tache jaunâtre, grande tache, pixel mort, rayures sur la dalle,
+     coque abîmée, charnière… ou **Parfait** (touche P). Un champ « Autre défaut » pour le reste ;
+   - **Photo du défaut** : depuis le PC, ou avec le téléphone (scannez l'étiquette, « Photo ») :
+     elle apparaît sur la page du PC en quelques secondes.
+4. **Entrée** (ou « Enregistrer et suivant ») : l'écran suivant s'affiche. « Précédent » revient sur le dernier.
+
+Ce qui en sort, tout seul, dans **Annonces eBay** :
+- les écrans **parfaits** de même modèle, couleur et grade forment **une seule annonce avec une quantité** ;
+- un écran **avec défaut** a **son annonce à lui**, avec ses photos, le défaut écrit dans la description
+  (« Défaut constaté : petite tache jaunâtre visible sur fond blanc. Voir photos. ») et, quand il reste
+  de la place dans les 80 caractères, dans le titre ;
+- un écran **HS** part en « pour pièces ».
+
+Se tromper n'est pas grave : rescannez l'étiquette sur la page Contrôle, corrigez, enregistrez.
+Le prix d'achat de la palette n'est jamais réparti entre les écrans.
+
 ### Bibliothèque (photos de référence des pièces)
 
 **Menu de gauche → Bibliothèque.** La liste des modèles s'affiche : **40 MacBook**

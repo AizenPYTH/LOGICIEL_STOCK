@@ -1100,3 +1100,34 @@ tr.ligne-cliquable:hover td { background: var(--survol, rgba(0,0,0,.03)); }
   .rail-marque { padding-bottom: 4px; }
   .carre-marque { width: 28px; height: 28px; }
 }
+
+/* ---------- Contrôle à la chaîne ---------- */
+.controle-corps { display: grid; gap: 14px; }
+.controle-ligne { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.controle-libelle { min-width: 110px; font-weight: 600; color: var(--texte); display: inline-flex; gap: 4px; align-items: center; }
+.controle-libelle kbd, .puce-defaut kbd, .barre-collante kbd { font-size: 10.5px; padding: 0 5px; border: 1px solid var(--bord); border-radius: 4px; color: var(--doux); background: var(--surface-2); font-weight: 500; }
+.segmente.grand span { height: 36px; padding: 0 16px; font-size: 14px; }
+.attenue { opacity: .45; }
+.puces-defauts { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+.puce-defaut { position: relative; cursor: pointer; }
+.puce-defaut input { position: absolute; opacity: 0; pointer-events: none; }
+.puce-defaut span { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 13px; border-radius: 17px; border: 1px solid var(--bord-fort);
+  background: var(--surface); color: var(--texte-2); font-weight: 500; transition: background var(--transition), border-color var(--transition), color var(--transition); }
+.puce-defaut span:hover { border-color: var(--accent-bord); color: var(--texte); }
+.puce-defaut input:checked + span { background: var(--attention-doux); border-color: var(--attention-bord); color: var(--attention); }
+.puce-defaut.parfait input:checked + span { background: var(--ok-doux); border-color: var(--ok-bord); color: var(--ok); }
+.puce-defaut input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.controle-ligne.haut { align-items: flex-start; }
+.controle-ligne.haut .controle-libelle { padding-top: 7px; }
+.controle-titre-photos { margin-bottom: 8px; line-height: 1.5; }
+@media (max-width: 700px) {
+  .controle-ligne { flex-direction: column; align-items: stretch; gap: 6px; }
+  .controle-ligne.haut .controle-libelle { padding-top: 0; }
+  .controle-ligne .segmente.grand { display: flex; }
+  .controle-ligne .segmente.grand label { flex: 1; }
+  .controle-ligne .segmente.grand span { padding: 0 8px; justify-content: center; }
+}
+@media (max-width: 700px) {
+  .controle-ligne .segmente.grand label { display: flex; }
+  .controle-ligne .segmente.grand span { flex: 1; }
+}

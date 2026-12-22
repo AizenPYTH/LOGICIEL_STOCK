@@ -11,7 +11,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-VERSION = 16
+VERSION = 17
 
 # Nomenclature des pièces MacBook : code, nom, parent (ensemble qui la contient),
 # rôle, attributs qui distinguent deux pièces commercialement différentes,
@@ -148,6 +148,13 @@ def appliquer(conn: sqlite3.Connection) -> int:
     if version < 16:
         _ajouter(conn, "annonces", "api", "TEXT")   # 'trading' : annonce suivie par son n° (SKU libre, partageable)
         conn.execute("PRAGMA user_version = 16")
+        conn.commit()
+    if version < 17:
+        # Contrôle à la chaîne (écrans, top cases reçus seuls) : quand, par qui, défauts cochés.
+        _ajouter(conn, "pieces", "controle_le", "TEXT")
+        _ajouter(conn, "pieces", "controle_par", "TEXT")
+        _ajouter(conn, "pieces", "defauts", "TEXT")   # codes séparés par des virgules (tache_petite,coque…)
+        conn.execute("PRAGMA user_version = 17")
         conn.commit()
     from . import apple
     apple.charger_reference(conn)  # base Apple : ajoute les nouveautés sans toucher aux modifications

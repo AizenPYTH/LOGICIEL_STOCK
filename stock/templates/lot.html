@@ -54,7 +54,9 @@
 {% if pieces_achetees %}
 <section class="carte" style="margin-bottom:16px">
   <div class="carte-tete"><h2>{{ icone('piece') }}Pièces et téléphones reçus<span class="compte-repli">{{ pieces_achetees|length }}</span></h2>
-    <a class="bouton primaire petit" href="{{ url_for('stock.lot_pieces', code=lot.code) }}">{{ icone('plus') }}Ajouter</a></div>
+    <span class="actions"><a class="bouton secondaire petit" href="{{ url_for('stock.controle', lot=lot.code) }}">{{ icone('coche') }}Contrôler les écrans</a>
+    <a class="bouton secondaire petit" href="{{ url_for('stock.controle', lot=lot.code, type='TC') }}">Top cases</a>
+    <a class="bouton primaire petit" href="{{ url_for('stock.lot_pieces', code=lot.code) }}">{{ icone('plus') }}Ajouter</a></span></div>
   <div class="tableau-conteneur"><table class="tableau compact">
     <thead><tr><th>Pièce</th><th>Type</th><th>Référence / modèle</th><th>Grade</th><th>Statut</th></tr></thead>
     <tbody>{% for p in pieces_achetees[:300] %}<tr>

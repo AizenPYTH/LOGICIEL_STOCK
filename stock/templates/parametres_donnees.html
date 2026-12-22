@@ -9,6 +9,7 @@
 <div class="grille g-principal">
   <div class="pile">
     <form method="post" class="carte">
+      <input type="hidden" name="action" value="nomenclature">
       <div class="carte-tete"><h2>{{ icone('couches') }}Nomenclature des pièces</h2><span class="doux petit">{{ categories|length }} types</span></div>
       <div class="carte-corps"><p class="aide">Les pièces décochées ne sont plus proposées au démontage. Le « nom dans les titres eBay » est utilisé pour construire les titres d'annonces.</p></div>
       <div class="tableau-conteneur"><table class="tableau compact">

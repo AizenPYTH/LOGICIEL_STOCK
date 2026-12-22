@@ -1,0 +1,2 @@
+{% from "macros.html" import photos as galerie with context %}
+{{ galerie(photos_piece, url_for('stock.piece_photos', code=piece.code), texte="Photo du défaut") }}

@@ -241,6 +241,26 @@ def valeurs(conn, pr, titre: str | None = None, provenance_photos: str = "") -> 
         "pied": reglages(conn).get("ebay_pied_description", "") or "",
         "code": pr["code"],
     }
+    if str(pr["cle"]).startswith("UNIQUE|"):
+        # Pièce avec un défaut noté (contrôle à la chaîne ou fiche) : il est écrit dans l'annonce, jamais caché.
+        unique = conn.execute("SELECT dommage_note, defauts FROM pieces WHERE groupe_id = ? AND dommage = 1"
+                              " ORDER BY id LIMIT 1", (pr["groupe_id"],)).fetchone()
+        if unique and unique["dommage_note"]:
+            note = unique["dommage_note"].rstrip(". ")
+            v["grade_texte"] = (v["grade_texte"] + " " if v["grade_texte"] else "") + f"Défaut constaté : {note}. Voir photos."
+            from .atelier import defauts_controle
+            mots = [defauts_controle(code)[d][2] for d in (unique["defauts"] or "").split(",")
+                    if d in defauts_controle(code)]
+            if mots and v["titre_auto"] and "HS" not in v["titre_auto"]:
+                # Le défaut principal dans le titre (80 caractères max) : « Apple » est retiré s'il faut de la place.
+                base = v["titre_auto"]
+                essais = [f"{base} {' '.join(mots[:2])}", f"{base} {mots[0]}"]
+                if base.startswith("Apple "):
+                    essais += [f"{base[6:]} {' '.join(mots[:2])}", f"{base[6:]} {mots[0]}"]
+                titre_long = next((t for t in essais if len(t) <= 80), None)
+                if titre_long:
+                    v["titre_auto"] = titre_long
+                    v["titre"] = titre or titre_long
     if provenance_photos == "piece" or (provenance_photos and str(pr["cle"]).startswith("UNIQUE|")):
         v["photos"] = "Les photos montrent la pièce exacte que vous recevrez."
     elif provenance_photos:

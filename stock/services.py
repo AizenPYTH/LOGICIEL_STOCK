@@ -722,6 +722,9 @@ def statistiques(conn) -> dict:
         "macs": un("SELECT COUNT(*) FROM macs WHERE statut != 'piece_seule'"),
         "a_diagnostiquer": un("SELECT COUNT(*) FROM macs WHERE statut = 'a_diagnostiquer'"),
         "a_demonter": un("SELECT COUNT(*) FROM macs WHERE statut = 'diagnostique'"),
+        "a_controler": un("SELECT COUNT(*) FROM pieces p JOIN macs m ON m.id = p.mac_id JOIN categories c ON c.id = p.categorie_id"
+                          " WHERE m.statut = 'piece_seule' AND p.statut = 'en_stock' AND p.controle_le IS NULL"
+                          " AND c.code IN ('ECR', 'TC')"),
         "demontes": un("SELECT COUNT(*) FROM macs WHERE statut = 'demonte'"),
         "en_stock": un("SELECT COUNT(*) FROM pieces WHERE statut = 'en_stock'"),
         "a_ranger": un("SELECT COUNT(*) FROM pieces WHERE statut IN ('en_stock', 'interne') AND bac_id IS NULL"),

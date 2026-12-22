@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete, vide, grade, couleur, repli with context %}
+{% set nom_type = 'écrans' if filtre.type == 'ECR' else 'top cases' %}
+{% block titre %}Contrôle des {{ nom_type }}{% endblock %}
+{% block contenu %}
+{% call tete("Contrôle des " ~ nom_type, "Testez chaque pièce : grade, défauts, photo du défaut, puis la suivante. Les annonces se préparent ensuite toutes seules.", "Atelier") %}
+  <span class="segmente">{% for t, cat in types %}<label><input type="radio" name="type_nav" {{ 'checked' if filtre.type == t }} onchange="location.href='{{ url_for('stock.controle', type=t) }}'"><span>{{ cat.nom if cat else t }}</span></label>{% endfor %}</span>
+{% endcall %}
+
+<div class="grille g-principal">
+  <div class="pile">
+    <form class="carte" method="get" action="{{ url_for('stock.controle') }}" style="padding:10px 14px;display:flex;gap:8px;align-items:center">
+      <input type="hidden" name="type" value="{{ filtre.type }}">{% if filtre.lot %}<input type="hidden" name="lot" value="{{ filtre.lot }}">{% endif %}
+      {{ icone('scan') }}<input type="text" name="code" placeholder="Scannez l'étiquette d'une pièce (P-…) pour la contrôler ou la corriger" autocomplete="off" style="flex:1" {{ 'autofocus' if not courant }}>
+      <button type="submit" class="secondaire">Ouvrir</button>
+    </form>
+
+    {% if courant %}
+    <form class="carte" method="post" id="form-controle">
+      <input type="hidden" name="piece" value="{{ courant.code }}">
+      <input type="hidden" name="type" value="{{ filtre.type }}">{% if filtre.lot %}<input type="hidden" name="lot" value="{{ filtre.lot }}">{% endif %}
+      <div class="carte-tete">
+        <h2><span class="code" style="font-size:18px">{{ courant.code }}</span>
+          {{ courant.categorie_nom }} {{ attrs.reference or '' }} {% if attrs.couleur %}{{ couleur(attrs.couleur) }}{% endif %}</h2>
+        <div class="actions">
+          {% if courant.controle_le %}<span class="badge ok">déjà contrôlée — vous la corrigez</span>{% endif %}
+          <a class="bouton discret petit" href="{{ url_for('stock.piece', code=courant.code) }}">Fiche</a>
+        </div>
+      </div>
+      <div class="carte-corps formulaire controle-corps">
+        <div class="controle-ligne"><span class="controle-libelle">Fonctionne</span>
+          <span class="segmente grand">
+            <label><input type="radio" name="etat_technique" value="fonctionnel" {{ 'checked' if (courant.etat_technique or 'fonctionnel') != 'defectueux' }}><span class="s-ok">Oui, fonctionne</span></label>
+            <label><input type="radio" name="etat_technique" value="defectueux" {{ 'checked' if courant.etat_technique == 'defectueux' }}><span class="s-defectueux">Non — HS</span></label>
+          </span></div>
+        <div class="controle-ligne" data-grade-ligne><span class="controle-libelle">Grade <kbd>A</kbd><kbd>B</kbd><kbd>C</kbd></span>
+          <span class="segmente grand">{% set g = courant.grade_esthetique or (courant.grade if courant.grade in ('A','B','C') else none) %}
+            {% for x in ('A', 'B', 'C') %}<label><input type="radio" name="grade" value="{{ x }}" {{ 'checked' if g == x }}><span>Grade {{ x }}</span></label>{% endfor %}
+          </span></div>
+        <div class="controle-ligne haut"><span class="controle-libelle">Défauts</span>
+          <div class="puces-defauts">
+            <label class="puce-defaut parfait"><input type="checkbox" data-parfait {{ 'checked' if courant.controle_le and not coches and not courant.dommage }}><span>{{ icone('coche') }}Parfait <kbd>P</kbd></span></label>
+            {% for code, d in defauts.items() %}
+            <label class="puce-defaut"><input type="checkbox" name="defaut" value="{{ code }}" {{ 'checked' if code in coches }}><span>{{ d[0] }}</span></label>
+            {% endfor %}
+          </div></div>
+        <label class="champ"><span>Autre défaut (écrit dans l'annonce)</span>
+          <input type="text" name="autre" placeholder="Ex. : léger voile en bas à gauche" value="{{ courant.dommage_note if courant.dommage and not coches else '' }}"></label>
+        <p class="doux petit" data-apercu-defaut></p>
+      </div>
+      <div class="carte-corps" style="border-top:1px solid var(--bord)">
+        <div class="controle-titre-photos"><strong>Photos du défaut</strong> <span class="doux petit">— depuis ce PC, ou avec le téléphone : scannez l'étiquette {{ courant.code }} puis « Photo ». Elles apparaissent ici toutes seules.</span></div>
+        <div data-galerie-controle data-url="{{ url_for('stock.controle_photos', code=courant.code) }}" data-nombre="{{ photos_piece|length }}">
+          {% set piece = courant %}{% include "_controle_photos.html" with context %}
+        </div>
+      </div>
+      <div class="barre-collante">
+        <span class="resume">{{ restants|length }} {{ nom_type }} à contrôler{% if lot %} · palette {{ lot.code }}{% endif %}</span>
+        {% if precedent %}<a class="bouton discret" href="{{ url_for('stock.controle', code=precedent, type=filtre.type, lot=filtre.lot) }}">{{ icone('retour') }}Précédent ({{ precedent }})</a>{% endif %}
+        <a class="bouton discret" href="{{ url_for('stock.controle', apres=courant.code, type=filtre.type, lot=filtre.lot) }}">Passer</a>
+        <button type="submit" class="primaire">{{ icone('valider') }}Enregistrer et suivant <kbd>Entrée</kbd></button>
+      </div>
+    </form>
+    {% else %}
+    <div class="carte"><div class="carte-corps">
+      {{ vide("Rien à contrôler", "Toutes les pièces reçues seules sont contrôlées. Pour en ajouter : Palettes → une palette → « Ajouter des pièces ou téléphones ». Pour corriger une pièce déjà contrôlée, scannez son étiquette.", "coche") }}
+      {% if faits %}<div style="text-align:center;margin-top:10px"><a class="bouton primaire" href="{{ url_for('stock.produits') }}">{{ icone('ebay') }}Préparer les annonces</a></div>{% endif %}
+    </div></div>
+    {% endif %}
+  </div>
+
+  <div class="pile colle">
+    {% if lots %}
+    <div class="carte"><div class="carte-corps" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <span class="doux petit">Palette :</span>
+      <a class="bouton petit {{ 'primaire' if not filtre.lot else 'discret' }}" href="{{ url_for('stock.controle', type=filtre.type) }}">Toutes</a>
+      {% for l in lots[:6] %}<a class="bouton petit {{ 'primaire' if filtre.lot == l.code else 'discret' }}" href="{{ url_for('stock.controle', type=filtre.type, lot=l.code) }}">{{ l.code }}</a>{% endfor %}
+    </div></div>
+    {% endif %}
+    {% call repli("À contrôler", "liste", ouvert=True, compte=restants|length, cle="controle-restants") %}
+      <div class="carte-corps serre"><table class="tableau compact"><tbody>
+        {% for r in restants[:15] %}
+        <tr class="ligne-cliquable {{ 'selection' if courant and r.code == courant.code }}" data-lien="{{ url_for('stock.controle', code=r.code, type=filtre.type, lot=filtre.lot) }}">
+          <td class="code">{{ r.code }}</td><td>{{ infos[r.code].reference or '' }}</td>
+          <td>{{ couleur(infos[r.code].couleur) if infos[r.code].couleur }}</td></tr>
+        {% else %}<tr><td class="doux">Tout est contrôlé.</td></tr>{% endfor %}
+        {% if restants|length > 15 %}<tr><td colspan="3" class="doux petit">… et {{ restants|length - 15 }} autre(s)</td></tr>{% endif %}
+      </tbody></table></div>
+    {% endcall %}
+    {% call repli("Contrôlés récemment", "historique", compte=faits|length, cle="controle-faits") %}
+      <div class="carte-corps serre"><table class="tableau compact"><tbody>
+        {% for f in faits %}
+        <tr class="ligne-cliquable" data-lien="{{ url_for('stock.controle', code=f.code, type=filtre.type, lot=filtre.lot) }}">
+          <td class="code">{{ f.code }}</td><td>{{ grade(f.grade) }}</td>
+          <td class="petit">{{ f.dommage_note or 'parfait' }}</td></tr>
+        {% else %}<tr><td class="doux">Aucun pour l'instant.</td></tr>{% endfor %}
+      </tbody></table></div>
+    {% endcall %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='controle.js') }}?v={{ version }}"></script>
+{% endblock %}

@@ -33,6 +33,7 @@
       {{ lien('stock.macs', ('stock.macs', 'stock.mac'), 'MacBook', 'portable', nav.macs) }}
       {{ lien('stock.diagnostic_liste', ('stock.diagnostic_liste', 'stock.mac_diagnostic'), 'Diagnostic', 'diagnostic', nav.a_diagnostiquer, True) }}
       {{ lien('stock.demontage_liste', ('stock.demontage_liste', 'stock.mac_demontage', 'stock.demontage_masse', 'stock.demontage_modifier_piece'), 'Démontage', 'cle', nav.a_demonter, True) }}
+      {{ lien('stock.controle', ('stock.controle',), 'Contrôle', 'coche', nav.a_controler, True) }}
       <div class="rail-section">Stock</div>
       {{ lien('stock.recherche_produit', ('stock.recherche_produit',), 'Scanner / chercher', 'scan') }}
       {{ lien('stock.produits', ('stock.produits', 'stock.produit', 'stock.pieces', 'stock.piece', 'stock.phototheque', 'stock.photos_manquantes'), 'Pièces', 'boite', nav.produits) }}

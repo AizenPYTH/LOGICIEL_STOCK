@@ -610,7 +610,10 @@ def test_impression():
 def parametres_donnees():
     c = conn()
     if request.method == "POST":
-        if request.form.get("nouveau_code"):
+        if "nouveau_code" in request.form:
+            if not request.form["nouveau_code"].strip():
+                flash("Indiquez le code du nouveau type de pièce (ex. : LEC).", "erreur")
+                return redirect(url_for("stock.parametres_donnees"))
             ecrire(lambda c: services.ajouter_categorie(c, request.form["nouveau_code"], request.form.get("nouveau_nom")),
                    "Type de pièce ajouté.")
         elif request.form.get("action") == "grades":
@@ -629,7 +632,9 @@ def parametres_donnees():
             r, _ = ecrire(lambda c: atelier.passer_tout_en_original(c, operateur()),
                           lambda r: f"{r['modifiees']} pièce(s) passée(s) en Original Apple"
                                     + (f" ; {len(r['ignorees'])} laissée(s) : " + " ".join(r["ignorees"][:5]) if r["ignorees"] else "."))
-        else:
+        elif request.form.get("action") == "nomenclature":
+            # Seul le tableau de la nomenclature décoche des types : un autre formulaire envoyé sans ses
+            # cases (ex. « Nouveau type » vide) ne doit jamais tout désactiver.
             def tout(c):
                 for cat in services.categories(c, actives_seulement=False):
                     services.modifier_categorie(c, cat["id"], request.form.get(f"nom_{cat['id']}", cat["nom"]),

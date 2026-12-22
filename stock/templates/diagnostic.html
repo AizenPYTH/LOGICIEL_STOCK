@@ -1,55 +1,7 @@
 {% extends "base.html" %}
 {% from "macros.html" import tete, badge, repli with context %}
-{% block titre %}Diagnostic {{ mac.code }}<script>
-(function () {
-  var form = document.getElementById('form-diagnostic');
-  var boite = form && form.querySelector('[data-alertes-diag]');
-  if (!boite) { return; }
-  var liste = boite.querySelector('[data-alertes-liste]');
-  function majAlertes() {
-    var items = [];
-    form.querySelectorAll('[data-point]').forEach(function (p) {
-      var c = p.querySelector('input[type=radio]:checked');
-      if (c && c.value === 'defectueux' && p.dataset.controle) {
-        var li = document.createElement('li');
-        var b = document.createElement('strong'); b.textContent = p.dataset.nom;
-        li.appendChild(b); li.appendChild(document.createTextNode(' : ' + p.dataset.controle));
-        items.push(li);
-      }
-    });
-    liste.replaceChildren.apply(liste, items);
-    boite.hidden = items.length === 0;
-  }
-  form.addEventListener('change', function (e) { if (e.target.matches('input[type=radio]')) { majAlertes(); } });
-  form.addEventListener('click', function (e) { if (e.target.closest('[data-tout-etat]')) { setTimeout(majAlertes, 0); } });
-})();
-</script>
-{% endblock %}
-{% block fil %}<a href="{{ url_for('stock.diagnostic_liste') }}">Diagnostics</a><span class="sep">/</span><a href="{{ url_for('stock.mac', code=mac.code) }}">{{ mac.code }}</a><span class="sep">/</span><strong>Diagnostic</strong><script>
-(function () {
-  var form = document.getElementById('form-diagnostic');
-  var boite = form && form.querySelector('[data-alertes-diag]');
-  if (!boite) { return; }
-  var liste = boite.querySelector('[data-alertes-liste]');
-  function majAlertes() {
-    var items = [];
-    form.querySelectorAll('[data-point]').forEach(function (p) {
-      var c = p.querySelector('input[type=radio]:checked');
-      if (c && c.value === 'defectueux' && p.dataset.controle) {
-        var li = document.createElement('li');
-        var b = document.createElement('strong'); b.textContent = p.dataset.nom;
-        li.appendChild(b); li.appendChild(document.createTextNode(' : ' + p.dataset.controle));
-        items.push(li);
-      }
-    });
-    liste.replaceChildren.apply(liste, items);
-    boite.hidden = items.length === 0;
-  }
-  form.addEventListener('change', function (e) { if (e.target.matches('input[type=radio]')) { majAlertes(); } });
-  form.addEventListener('click', function (e) { if (e.target.closest('[data-tout-etat]')) { setTimeout(majAlertes, 0); } });
-})();
-</script>
-{% endblock %}
+{% block titre %}Diagnostic {{ mac.code }}{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.diagnostic_liste') }}">Diagnostics</a><span class="sep">/</span><a href="{{ url_for('stock.mac', code=mac.code) }}">{{ mac.code }}</a><span class="sep">/</span><strong>Diagnostic</strong>{% endblock %}
 {% block contenu %}
 {% call tete(mac.modele or mac.reference or "MacBook à identifier", "Palette " ~ mac.lot_code ~ (" — S/N " ~ mac.numero_serie if mac.numero_serie else ""), surtitre="Diagnostic", code=mac.code) %}
   {% if precedent %}<a class="bouton primaire" href="{{ url_for('stock.mac_diagnostic', code=precedent) }}">{{ icone('retour') }}Mac précédent ({{ precedent }})</a>{% endif %}

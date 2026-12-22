@@ -1802,3 +1802,76 @@ def piece_supprimer(code):
     if erreur:
         return redirect(url_for("stock.piece", code=p["code"]))
     return redirect(url_for("stock.mac", code=mac_["code"]) if mac_ else url_for("stock.accueil"))
+
+
+# --------------------------------------------------------------------------
+# Contrôle à la chaîne (écrans, top cases reçus seuls) : grade, défauts, photos, suivant
+# --------------------------------------------------------------------------
+
+TYPES_CONTROLE = ("ECR", "TC")
+
+
+def _contexte_controle(c, type_code, lot_code):
+    lot = services.lot_par_code(c, lot_code) if lot_code else None
+    return lot, atelier.a_controler(c, type_code, lot["id"] if lot else None)
+
+
+@bp.route("/controle", methods=["GET", "POST"])
+def controle():
+    c = conn()
+    v = request.values
+    type_code = v.get("type", "ECR").upper()
+    if type_code not in TYPES_CONTROLE:
+        type_code = "ECR"
+    lot_code = (v.get("lot") or "").strip().upper()
+    filtre = {"type": type_code, "lot": lot_code or None}
+    if request.method == "POST":
+        p = _ou_404(services.piece_par_code(c, (v.get("piece") or "").upper()))
+        _, erreur = ecrire(lambda cx: atelier.controler_piece(
+            cx, operateur(), p, v.get("etat_technique") or "fonctionnel", v.get("grade"), v.getlist("defaut"),
+            v.get("autre")), f"{p['code']} contrôlée.")
+        if erreur:
+            return redirect(url_for("stock.controle", code=p["code"], **filtre))
+        return redirect(url_for("stock.controle", precedent=p["code"], **filtre))
+    lot, restants = _contexte_controle(c, type_code, lot_code)
+    courant = None
+    code = (v.get("code") or "").strip().upper()
+    if code:
+        courant = services.piece_par_code(c, code)
+        if courant is None:
+            flash(f"Aucune pièce {code}.", "erreur")
+    elif v.get("apres"):
+        apres = services.piece_par_code(c, v["apres"].upper())
+        suivants = [r for r in restants if apres is None or r["id"] > apres["id"]]
+        courant = (suivants or restants or [None])[0]
+    else:
+        courant = restants[0] if restants else None
+    if courant is not None and "categorie_code" not in courant.keys():
+        courant = c.execute("SELECT p.*, c.code AS categorie_code, c.nom AS categorie_nom FROM pieces p"
+                            " JOIN categories c ON c.id = p.categorie_id WHERE p.id = ?", (courant["id"],)).fetchone()
+    faits = c.execute(
+        "SELECT p.code, p.grade, p.dommage_note, p.etat_technique, p.controle_le FROM pieces p"
+        " JOIN categories c ON c.id = p.categorie_id WHERE p.controle_le IS NOT NULL AND c.code = ?"
+        " ORDER BY p.controle_le DESC, p.id DESC LIMIT 12", (type_code,)).fetchall()
+    from .ebay import annonces as ebay_annonces
+    return render_template(
+        "controle.html", courant=courant, restants=restants, faits=faits, filtre=filtre, lot=lot,
+        infos={r["code"]: produits.lire_attributs(r) for r in restants[:15]},
+        attrs=produits.lire_attributs(courant) if courant else {},
+        photos_piece=photos.de_piece(c, courant["id"]) if courant else [],
+        defauts=atelier.defauts_controle(courant["categorie_code"] if courant else type_code),
+        coches=set((courant["defauts"] or "").split(",")) if courant and courant["defauts"] else set(),
+        precedent=(v.get("precedent") or "").upper() or None,
+        types=[(t, c.execute("SELECT nom FROM categories WHERE code = ?", (t,)).fetchone()) for t in TYPES_CONTROLE],
+        compte_photos=len(ebay_annonces.photos(c, courant["id"])) if courant else 0,
+        lots=c.execute("SELECT DISTINCT l.code FROM lots l JOIN macs m ON m.lot_id = l.id WHERE m.statut = 'piece_seule'"
+                       " ORDER BY l.id DESC LIMIT 30").fetchall(),
+    )
+
+
+@bp.route("/controle/<code>/photos")
+def controle_photos(code):
+    """Galerie de la pièce, relue toutes les quelques secondes : les photos prises au téléphone apparaissent seules."""
+    c = conn()
+    p = _ou_404(services.piece_par_code(c, code.upper()))
+    return render_template("_controle_photos.html", piece=p, photos_piece=photos.de_piece(c, p["id"]))

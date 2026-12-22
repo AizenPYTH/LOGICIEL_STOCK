@@ -1205,3 +1205,72 @@ def ajouter_piece_seule(conn, operateur, categorie_id, reference=None, quantite=
     r = _pieces_sur_support(conn, operateur, lot_id, v, etat_technique, grade_esthetique, preuve_origine, note, imprimer,
                             "Support d'une pièce achetée seule (pas un vrai Mac)")
     return {"lot": lot_code, "mac": r["mac"], "pieces": r["pieces"], "reference": reference, "p661": p661}
+
+
+# --------------------------------------------------------------------------
+# Contrôle à la chaîne : écrans (ou top cases) reçus seuls, testés un par un
+# --------------------------------------------------------------------------
+
+# code -> (bouton, phrase de l'annonce, mot du titre). Les défauts cochés rendent la pièce unique :
+# annonce à elle seule, avec ses propres photos, jamais mélangée aux pièces parfaites.
+DEFAUTS_CONTROLE = {
+    "ECR": {
+        "tache_petite": ("Petite tache jaunâtre", "petite tache jaunâtre visible sur fond blanc", "Petite Tache"),
+        "tache_grande": ("Grande tache jaunâtre", "grande tache jaunâtre visible sur fond blanc", "Grande Tache"),
+        "pixel": ("Pixel mort", "pixel(s) mort(s) visible(s)", "Pixel Mort"),
+        "rayure_dalle": ("Rayures sur la dalle", "rayures sur la dalle", "Rayures"),
+        "coque": ("Coque / capot abîmé", "coque (capot arrière) marquée", "Coque Marquée"),
+        "charniere": ("Charnière abîmée", "charnière abîmée ou dure", "Charnière"),
+    },
+    "*": {
+        "coque": ("Coque abîmée", "coque marquée", "Coque Marquée"),
+        "rayure": ("Rayures", "rayures visibles", "Rayures"),
+        "touche": ("Touche abîmée", "touche abîmée ou manquante", "Touche"),
+    },
+}
+
+
+def defauts_controle(code_categorie: str) -> dict:
+    return DEFAUTS_CONTROLE.get(code_categorie) or DEFAUTS_CONTROLE["*"]
+
+
+def texte_defauts(code_categorie: str, defauts: list[str], autre: str | None = None) -> str:
+    liste = defauts_controle(code_categorie)
+    morceaux = [liste[d][1] for d in defauts if d in liste]
+    if _texte(autre):
+        morceaux.append(_texte(autre))
+    texte = ", ".join(morceaux)
+    return texte[:1].upper() + texte[1:] if texte else ""
+
+
+def a_controler(conn, code_categorie: str = "ECR", lot_id: int | None = None) -> list:
+    """Pièces reçues seules (palettes de pièces, achats à l'unité) pas encore contrôlées, dans l'ordre d'arrivée."""
+    sql = ("SELECT p.*, c.code AS categorie_code, c.nom AS categorie_nom, l.code AS lot_code FROM pieces p"
+           " JOIN categories c ON c.id = p.categorie_id JOIN macs m ON m.id = p.mac_id JOIN lots l ON l.id = m.lot_id"
+           " WHERE c.code = ? AND m.statut = 'piece_seule' AND p.statut = 'en_stock' AND p.controle_le IS NULL")
+    args: list = [code_categorie]
+    if lot_id:
+        sql += " AND l.id = ?"
+        args.append(lot_id)
+    return conn.execute(sql + " ORDER BY p.id", args).fetchall()
+
+
+def controler_piece(conn, operateur, piece, etat_technique: str, grade: str | None, defauts: list[str],
+                    autre: str | None = None) -> None:
+    """Résultat du test d'une pièce : fonctionnement, grade, défauts (texte de l'annonce). Elle change de produit
+    si besoin : parfaite → avec ses semblables (même modèle, couleur, grade) ; défaut → son propre produit."""
+    if piece["statut"] in ("vendue", "reservee"):
+        raise ErreurMetier(f"{piece['code']} est {'vendue' if piece['statut'] == 'vendue' else 'réservée'} : plus de contrôle possible.")
+    code_cat = conn.execute("SELECT code FROM categories WHERE id = ?", (piece["categorie_id"],)).fetchone()["code"]
+    if etat_technique != "defectueux" and grade not in GRADES_ESTHETIQUES:
+        raise ErreurMetier("Choisissez le grade : A, B ou C.")
+    connus = [d for d in defauts if d in defauts_controle(code_cat)]
+    note = texte_defauts(code_cat, connus, autre)
+    modifier_piece(conn, operateur, piece, grade if grade in GRADES_ESTHETIQUES else None,
+                   dommage=bool(note), dommage_note=note or None, etat_technique=etat_technique)
+    conn.execute("UPDATE pieces SET controle_le = ?, controle_par = ?, defauts = ? WHERE id = ?",
+                 (maintenant(), operateur, ",".join(connus) or None, piece["id"]))
+    journaliser(conn, operateur, piece["code"], "Contrôlée",
+                f"{ETATS_TECHNIQUES.get(etat_technique, etat_technique)}"
+                + (f", grade {grade}" if grade in GRADES_ESTHETIQUES and etat_technique != "defectueux" else "")
+                + (f" — {note}" if note else " — parfaite"))
