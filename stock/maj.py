@@ -345,7 +345,9 @@ def installer(conn_fabrique, donnees: Path, operateur: str | None = None, quitte
         _avancer(etape="Téléchargement de la nouvelle version…")
         with _get(dispo["url_sha256"], timeout=30) as r:
             attendue = r.read().decode("ascii", "replace").split()[0].strip().lower()
-        nouveau = exe.with_name(exe.stem + ".nouveau.exe")
+        # Le téléchargement s'appelle « LogicielStock.nouveau.exe » : jamais « ….nouveau.nouveau.exe » si le logiciel
+        # a lui-même été lancé depuis un fichier « .nouveau » (nom qui s'allongeait à chaque mise à jour).
+        nouveau = exe.with_name(re.sub(r"(\.nouveau)+$", "", exe.stem, flags=re.I) + ".nouveau.exe")
         empreinte = _telecharger(dispo["url_exe"], nouveau, dispo["taille"])
         if empreinte != attendue or nouveau.stat().st_size < TAILLE_MINI or nouveau.read_bytes()[:2] != b"MZ":
             nouveau.unlink(missing_ok=True)
