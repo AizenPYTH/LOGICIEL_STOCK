@@ -260,3 +260,19 @@ def test_bouton_tourner_aussi_sur_la_fiche_piece(client, conn):
                 content_type="multipart/form-data")
     page = client.get(f"/pieces/{codes[0]}").get_data(as_text=True)
     assert "/tourner" in page and "↻" in page
+
+
+def test_galerie_hors_du_formulaire_de_controle(client, conn):
+    """Écran qui a déjà des photos : les formulaires de la galerie ne doivent pas couper le formulaire de contrôle
+    (sinon « Enregistrer et suivant » ne fait plus rien)."""
+    from io import BytesIO
+    from PIL import Image
+    lot, codes = recevoir_ecrans(client, conn, 1)
+    buf = BytesIO(); Image.new("RGB", (40, 20), "red").save(buf, "JPEG")
+    client.post(f"/pieces/{codes[0]}/photos", data={"photos": (BytesIO(buf.getvalue()), "a.jpg")},
+                content_type="multipart/form-data")
+    page = client.get(f"/controle?code={codes[0]}").get_data(as_text=True)
+    debut = page.index('id="form-controle"')
+    fin = page.index("</form>", debut)
+    assert "<form" not in page[debut:fin]
+    assert 'form="form-controle"' in page

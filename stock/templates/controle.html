@@ -16,7 +16,7 @@
     </form>
 
     {% if courant %}
-    <form class="carte" method="post" id="form-controle">
+    <div class="carte" id="carte-controle"><form method="post" id="form-controle">
       <input type="hidden" name="piece" value="{{ courant.code }}">
       <input type="hidden" name="type" value="{{ filtre.type }}">{% if filtre.lot %}<input type="hidden" name="lot" value="{{ filtre.lot }}">{% endif %}
       <div class="carton-ligne">
@@ -55,6 +55,8 @@
           <input type="text" name="autre" placeholder="Ex. : léger voile en bas à gauche" value="{{ courant.dommage_note if courant.dommage and not coches else '' }}"></label>
         <p class="doux petit" data-apercu-defaut></p>
       </div>
+    </form>
+      {# Galerie hors du formulaire : ses boutons (supprimer, tourner) sont des formulaires à part. #}
       <div class="carte-corps" style="border-top:1px solid var(--bord)">
         <div class="controle-titre-photos"><strong>Photos de l'écran, tout d'un coup</strong> <span class="doux petit">— écran allumé en entier, dos (coque), charnières, puis un gros plan de chaque défaut. Ce sont les photos de son annonce{% if courant.numero %} : écran numéroté, il lui faut ses propres photos, même parfait{% else %}. Écran parfait non numéroté : inutile d'en reprendre si un écran identique a déjà les siennes{% endif %}. Photo à l'envers : bouton ↻ sur la photo. Avec le téléphone : scannez l'étiquette {{ courant.code }} puis « Photo », elles apparaissent ici toutes seules.</span></div>
         <div data-galerie-controle data-url="{{ url_for('stock.controle_photos', code=courant.code) }}" data-nombre="{{ photos_piece|length }}">
@@ -65,9 +67,9 @@
         <span class="resume">{{ restants|length }} {{ nom_type }} à contrôler{% if lot %} · palette {{ lot.code }}{% endif %}</span>
         {% if precedent %}<a class="bouton discret" href="{{ url_for('stock.controle', code=precedent, type=filtre.type, lot=filtre.lot, carton=filtre.carton) }}">{{ icone('retour') }}Précédent ({{ precedent }})</a>{% endif %}
         <a class="bouton discret" href="{{ url_for('stock.controle', apres=courant.code, type=filtre.type, lot=filtre.lot, carton=filtre.carton) }}">Passer</a>
-        <button type="submit" class="primaire">{{ icone('valider') }}Enregistrer et suivant <kbd>Entrée</kbd></button>
+        <button type="submit" form="form-controle" class="primaire">{{ icone('valider') }}Enregistrer et suivant <kbd>Entrée</kbd></button>
       </div>
-    </form>
+    </div>
     {% else %}
     <div class="carte"><div class="carte-corps">
       {{ vide("Rien à contrôler", "Toutes les pièces reçues seules sont contrôlées. Pour en ajouter : Palettes → une palette → « Ajouter des pièces ou téléphones ». Pour corriger une pièce déjà contrôlée, scannez son étiquette.", "coche") }}
