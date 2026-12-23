@@ -92,8 +92,11 @@
     {% for ph in liste %}
       <div class="photo{{ ' douteuse' if ph.id in douteuses }}"{% if ph.id in douteuses %} title="Cette image ressemble à une capture d'écran de téléphone : vérifiez que c'est la bonne photo"{% endif %}>
         {% if ph.id in douteuses %}<span class="alerte-photo">{{ icone('alerte') }}Capture d'écran ?</span>{% endif %}
-        <a href="{{ url_for(url_photo, photo_id=ph.id) }}" target="_blank"><img src="{{ url_for(url_photo, photo_id=ph.id) }}" alt="" loading="lazy"></a>
+        <a href="{{ url_for(url_photo, photo_id=ph.id, v=ph.fichier) }}" target="_blank"><img src="{{ url_for(url_photo, photo_id=ph.id, v=ph.fichier) }}" alt="" loading="lazy"></a>
         {% if ph.legende %}<span class="legende">{{ ph.legende }}</span>{% endif %}
+        <form class="tourner" action="{{ url_for('stock.photo_tourner', photo_id=ph.id) }}" method="post">
+          <button type="submit" class="secondaire" title="Tourner d'un quart de tour">↻</button>
+        </form>
         <form action="{{ url_for('stock.photo_supprimer', photo_id=ph.id) }}" method="post" data-confirmer="Supprimer cette photo ?" data-confirmer-bouton="Supprimer">
           <input type="hidden" name="retour" value="{{ request.full_path }}">
           <button type="submit" class="secondaire" title="Supprimer">{{ icone('corbeille') }}</button>

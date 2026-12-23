@@ -298,3 +298,21 @@ def supprimer(conn, photo_id: int):
     conn.execute("DELETE FROM photos WHERE id = ?", (photo_id,))
     encore = conn.execute("SELECT 1 FROM photos WHERE fichier = ?", (ph["fichier"],)).fetchone()
     return ph, (None if encore else ph["fichier"])
+
+
+def tourner(conn, photo_id: int, dossier) -> str | None:
+    """Tourne la photo d'un quart de tour vers la droite. Le fichier est réécrit sous un nouveau nom (le navigateur
+    et eBay reprennent la nouvelle version) ; toutes les fiches qui partagent ce fichier suivent."""
+    from pathlib import Path
+    from PIL import Image, ImageOps
+    ph = conn.execute("SELECT * FROM photos WHERE id = ?", (photo_id,)).fetchone()
+    if not ph:
+        return None
+    ancien = Path(dossier) / ph["fichier"]
+    base = Path(ph["fichier"]).stem.split("_t")[0]
+    nouveau_nom = f"{base}_t{datetime.now().strftime('%Y%m%d%H%M%S%f')}.jpg"
+    with Image.open(ancien) as image:
+        image = ImageOps.exif_transpose(image).convert("RGB").rotate(-90, expand=True)
+        image.save(Path(dossier) / nouveau_nom, "JPEG", quality=92)
+    conn.execute("UPDATE photos SET fichier = ?, url_ebay = NULL WHERE fichier = ?", (nouveau_nom, ph["fichier"]))
+    return str(ancien)

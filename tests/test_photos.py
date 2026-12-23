@@ -196,7 +196,7 @@ def test_pages_produit_et_phototheque(client, conn):
     assert "Photos manquantes" in page
     r = client.get("/photos/phototheque", query_string={"categorie_id": jeu["lib_categorie_id"], "reference": "A1466",
                                                  "couleur": jeu["lib_couleur"] or "", "grade": "A", "cle": a["cle"]})
-    assert r.status_code == 200 and f'/photos/{jeu["id"]}"' in r.get_data(as_text=True)
+    assert r.status_code == 200 and f'/photos/{jeu["id"]}?v=' in r.get_data(as_text=True)
     # Reprise refusée depuis la fiche (grade différent) : message clair, rien de copié.
     r = client.post(f"/produits/{b['code']}", data={"action": "reprendre", "source": "produit", "source_id": a["code"],
                                                     "confirme": "1"}, follow_redirects=True)

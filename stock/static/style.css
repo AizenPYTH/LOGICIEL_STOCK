@@ -1136,3 +1136,7 @@ tr.ligne-cliquable:hover td { background: var(--survol, rgba(0,0,0,.03)); }
 .carton-ligne .champ { margin: 0; }
 .carton-numero { padding-bottom: 8px; }
 .carton-numero strong { font-size: 16px; }
+
+.photo form.tourner { right: auto; left: 6px; }
+.photo form.tourner button { font-size: 17px; line-height: 1; }
+@media (hover: none) { .photo form { opacity: 1; } }

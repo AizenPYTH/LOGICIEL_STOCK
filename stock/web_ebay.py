@@ -74,6 +74,26 @@ def photo(photo_id):
     return send_from_directory(dossier_photos(), ph["fichier"], mimetype="image/jpeg", max_age=3600)
 
 
+@bp.route("/photos/<int:photo_id>/tourner", methods=["POST"])
+def photo_tourner(photo_id):
+    """Quart de tour vers la droite (photo prise à l'envers ou de travers)."""
+    c = conn()
+    try:
+        ancien = photos_mod.tourner(c, photo_id, dossier_photos())
+    except OSError:
+        abort(404)
+    if ancien is None:
+        abort(404)
+    c.commit()
+    try:
+        Path(ancien).unlink(missing_ok=True)
+    except OSError:
+        pass        # Windows : fichier encore ouvert ; l'ancien fichier orphelin est sans conséquence
+    if request.headers.get("X-Requested-With"):
+        return jsonify({"ok": True})
+    return redirect(retour_sur(request.referrer or url_for("stock.accueil")))
+
+
 @bp.route("/photos/<int:photo_id>/supprimer", methods=["POST"])
 def photo_supprimer(photo_id):
     """Retire une photo (pièce, produit, diagnostic ou photothèque)."""

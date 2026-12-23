@@ -56,7 +56,7 @@
         <p class="doux petit" data-apercu-defaut></p>
       </div>
       <div class="carte-corps" style="border-top:1px solid var(--bord)">
-        <div class="controle-titre-photos"><strong>Photos de l'écran, tout d'un coup</strong> <span class="doux petit">— écran allumé en entier, dos (coque), charnières, puis un gros plan de chaque défaut. Ce sont les photos de son annonce. Écran parfait : inutile d'en reprendre si un écran identique (même modèle, couleur, grade) a déjà les siennes. Avec le téléphone : scannez l'étiquette {{ courant.code }} puis « Photo », elles apparaissent ici toutes seules.</span></div>
+        <div class="controle-titre-photos"><strong>Photos de l'écran, tout d'un coup</strong> <span class="doux petit">— écran allumé en entier, dos (coque), charnières, puis un gros plan de chaque défaut. Ce sont les photos de son annonce{% if courant.numero %} : écran numéroté, il lui faut ses propres photos, même parfait{% else %}. Écran parfait non numéroté : inutile d'en reprendre si un écran identique a déjà les siennes{% endif %}. Photo à l'envers : bouton ↻ sur la photo. Avec le téléphone : scannez l'étiquette {{ courant.code }} puis « Photo », elles apparaissent ici toutes seules.</span></div>
         <div data-galerie-controle data-url="{{ url_for('stock.controle_photos', code=courant.code) }}" data-nombre="{{ photos_piece|length }}">
           {% set piece = courant %}{% include "_controle_photos.html" with context %}
         </div>

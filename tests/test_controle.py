@@ -230,3 +230,33 @@ def test_numeroter_d_avance_puis_etiquette_r01(client, conn):
     client.post("/controle", data={"piece": codes[0], "etat_technique": "fonctionnel", "grade": "A", "carton": "R-09"})
     p0 = services.piece_par_code(conn, codes[0])
     assert p0["numero"] == 1 and p0["bac_code"] == "R-01"
+
+
+def test_tourner_une_photo(client, conn, tmp_path):
+    from io import BytesIO
+    from PIL import Image
+    lot, codes = recevoir_ecrans(client, conn, 1)
+    buf = BytesIO(); Image.new("RGB", (40, 20), "red").save(buf, "JPEG")
+    client.post(f"/pieces/{codes[0]}/photos", data={"photos": (BytesIO(buf.getvalue()), "a.jpg")},
+                content_type="multipart/form-data")
+    ph = conn.execute("SELECT * FROM photos WHERE piece_id = ?", (services.piece_par_code(conn, codes[0])["id"],)).fetchone()
+    assert ph is not None
+    conn.execute("UPDATE photos SET url_ebay = 'https://x' WHERE id = ?", (ph["id"],)); conn.commit()
+    r = client.post(f"/photos/{ph['id']}/tourner", headers={"X-Requested-With": "fetch"})
+    assert r.get_json()["ok"]
+    apres = conn.execute("SELECT * FROM photos WHERE id = ?", (ph["id"],)).fetchone()
+    assert apres["fichier"] != ph["fichier"] and apres["url_ebay"] is None
+    img = Image.open(BytesIO(client.get(f"/photos/{ph['id']}").data))
+    assert img.size == (20, 40)
+    assert "↻" in client.get(f"/controle?code={codes[0]}").get_data(as_text=True)
+
+
+def test_bouton_tourner_aussi_sur_la_fiche_piece(client, conn):
+    from io import BytesIO
+    from PIL import Image
+    lot, codes = recevoir_ecrans(client, conn, 1)
+    buf = BytesIO(); Image.new("RGB", (40, 20), "red").save(buf, "JPEG")
+    client.post(f"/pieces/{codes[0]}/photos", data={"photos": (BytesIO(buf.getvalue()), "a.jpg")},
+                content_type="multipart/form-data")
+    page = client.get(f"/pieces/{codes[0]}").get_data(as_text=True)
+    assert "/tourner" in page and "↻" in page

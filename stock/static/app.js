@@ -1117,3 +1117,21 @@ document.addEventListener('change', function (e) {
     f.elements.grade.value = e.target.value;
   }
 });
+
+/* Photo à l'envers : ↻ tourne d'un quart de tour sans recharger la page (les choix en cours restent). */
+document.addEventListener('submit', function (e) {
+  var f = e.target;
+  if (!f.classList || !f.classList.contains('tourner')) return;
+  e.preventDefault();
+  var bouton = f.querySelector('button');
+  if (bouton) bouton.disabled = true;
+  fetch(f.action, { method: 'POST', headers: { 'X-Requested-With': 'fetch' } }).then(function (r) {
+    if (!r.ok) throw new Error();
+    var t = '&t=' + Date.now();
+    var photo = f.closest('.photo');
+    photo.querySelectorAll('img').forEach(function (img) { img.src = img.src.replace(/&t=\d+/, '') + t; });
+    photo.querySelectorAll('a').forEach(function (a) { a.href = a.href.replace(/&t=\d+/, '') + t; });
+  }).catch(function () { alert("Impossible de tourner cette photo."); }).finally(function () {
+    if (bouton) bouton.disabled = false;
+  });
+});

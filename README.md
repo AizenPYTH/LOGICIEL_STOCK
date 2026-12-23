@@ -768,6 +768,9 @@ numéroté garde son numéro si on le corrige ; un numéro n'est jamais réutili
 [R-01] », puis le reste dans R-02 ; ensuite « Imprimer les N étiquettes » : chaque étiquette porte en gros
 « R-01 1 », le QR et le modèle. Le contrôle garde ce numéro.
 
+**Photo à l'envers** : bouton ↻ en haut à gauche de la photo (page Contrôle, fiche de la pièce, produit…) :
+un quart de tour vers la droite à chaque clic, sans perdre ce qui est coché.
+
 La liste « À contrôler » est rangée par modèle puis couleur : les A1932 gris à la suite, puis les A1932 argent…
 
 Se tromper n'est pas grave : rescannez l'étiquette sur la page Contrôle, corrigez, enregistrez.
