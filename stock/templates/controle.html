@@ -19,6 +19,13 @@
     <form class="carte" method="post" id="form-controle">
       <input type="hidden" name="piece" value="{{ courant.code }}">
       <input type="hidden" name="type" value="{{ filtre.type }}">{% if filtre.lot %}<input type="hidden" name="lot" value="{{ filtre.lot }}">{% endif %}
+      <div class="carton-ligne">
+        <label class="champ"><span>Carton (vide = pas de numéro)</span>
+          <input type="text" name="carton" value="{{ carton or '' }}" placeholder="R-01" maxlength="20" class="mono" style="width:120px" autocomplete="off"></label>
+        <span class="carton-numero">{% if place_actuelle %}Déjà numérotée : <strong>{{ place_actuelle }}</strong>
+          {% elif carton %}Cet écran sera le <strong>{{ carton }} {{ prochain }}</strong> — écrivez « {{ prochain }} » sur son sachet
+          {% else %}<span class="doux">Tapez le carton (ex. R-01) : chaque écran reçoit le numéro suivant, son SKU devient « R-01 17 » et il a sa propre annonce.</span>{% endif %}</span>
+      </div>
       <div class="carte-tete">
         <h2><span class="code" style="font-size:18px">{{ courant.code }}</span>
           {{ courant.categorie_nom }} {{ attrs.reference or '' }} {% if attrs.couleur %}{{ couleur(attrs.couleur) }}{% endif %}</h2>
@@ -56,8 +63,8 @@
       </div>
       <div class="barre-collante">
         <span class="resume">{{ restants|length }} {{ nom_type }} à contrôler{% if lot %} · palette {{ lot.code }}{% endif %}</span>
-        {% if precedent %}<a class="bouton discret" href="{{ url_for('stock.controle', code=precedent, type=filtre.type, lot=filtre.lot) }}">{{ icone('retour') }}Précédent ({{ precedent }})</a>{% endif %}
-        <a class="bouton discret" href="{{ url_for('stock.controle', apres=courant.code, type=filtre.type, lot=filtre.lot) }}">Passer</a>
+        {% if precedent %}<a class="bouton discret" href="{{ url_for('stock.controle', code=precedent, type=filtre.type, lot=filtre.lot, carton=filtre.carton) }}">{{ icone('retour') }}Précédent ({{ precedent }})</a>{% endif %}
+        <a class="bouton discret" href="{{ url_for('stock.controle', apres=courant.code, type=filtre.type, lot=filtre.lot, carton=filtre.carton) }}">Passer</a>
         <button type="submit" class="primaire">{{ icone('valider') }}Enregistrer et suivant <kbd>Entrée</kbd></button>
       </div>
     </form>
@@ -77,11 +84,31 @@
       {% for l in lots[:6] %}<a class="bouton petit {{ 'primaire' if filtre.lot == l.code else 'discret' }}" href="{{ url_for('stock.controle', type=filtre.type, lot=l.code) }}">{{ l.code }}</a>{% endfor %}
     </div></div>
     {% endif %}
+    {% if restants %}
+    {% set sans_numero = restants|selectattr('numero', 'none')|list %}
+    {% if sans_numero %}
+    <form class="carte" method="post" action="{{ url_for('stock.controle_numeroter') }}"><div class="carte-corps">
+      <input type="hidden" name="type" value="{{ filtre.type }}">{% if filtre.lot %}<input type="hidden" name="lot" value="{{ filtre.lot }}">{% endif %}
+      <div class="ligne-champs" style="align-items:flex-end">
+        <label class="champ"><span>Numéroter les</span><input type="number" name="nombre" min="1" max="{{ sans_numero|length }}" value="{{ sans_numero|length }}" style="width:80px"></label>
+        <label class="champ"><span>premiers dans le carton</span><input type="text" name="carton" value="{{ carton or '' }}" placeholder="R-01" required maxlength="20" class="mono" style="width:100px"></label>
+        <button type="submit" class="secondaire">Numéroter</button>
+      </div>
+      <p class="aide" style="margin:6px 0 0">Ex. : 21 dans R-01, puis le reste dans R-02. Chaque écran reçoit R-01 1, R-01 2… dans l'ordre de la liste. Imprimez ensuite les étiquettes.</p>
+    </div></form>
+    {% endif %}
+    <form class="carte" method="post" action="{{ url_for('stock.etiquettes_imprimer') }}"><div class="carte-corps">
+      {% for r in restants %}<input type="hidden" name="codes" value="{{ r.code }}">{% endfor %}
+      <input type="hidden" name="retour" value="{{ request.full_path }}">
+      <button type="submit" class="secondaire" style="width:100%">{{ icone('imprimante') }}Imprimer les {{ restants|length }} étiquettes</button>
+      <p class="aide" style="margin:6px 0 0">Dans l'ordre de la liste (modèle, puis couleur) : collez-les au fur et à mesure sur les écrans du bon tas.</p>
+    </div></form>
+    {% endif %}
     {% call repli("À contrôler", "liste", ouvert=True, compte=restants|length, cle="controle-restants") %}
       <div class="carte-corps serre"><table class="tableau compact"><tbody>
         {% for r in restants[:15] %}
-        <tr class="ligne-cliquable {{ 'selection' if courant and r.code == courant.code }}" data-lien="{{ url_for('stock.controle', code=r.code, type=filtre.type, lot=filtre.lot) }}">
-          <td class="code">{{ r.code }}</td><td>{{ infos[r.code].reference or '' }}</td>
+        <tr class="ligne-cliquable {{ 'selection' if courant and r.code == courant.code }}" data-lien="{{ url_for('stock.controle', code=r.code, type=filtre.type, lot=filtre.lot, carton=filtre.carton) }}">
+          <td class="code">{{ r.code }}{% if r.numero %}<div class="sous mono">{{ r.bac_code_num }}</div>{% endif %}</td><td>{{ infos[r.code].reference or '' }}</td>
           <td>{{ couleur(infos[r.code].couleur) if infos[r.code].couleur }}</td></tr>
         {% else %}<tr><td class="doux">Tout est contrôlé.</td></tr>{% endfor %}
         {% if restants|length > 15 %}<tr><td colspan="3" class="doux petit">… et {{ restants|length - 15 }} autre(s)</td></tr>{% endif %}
@@ -90,7 +117,7 @@
     {% call repli("Contrôlés récemment", "historique", compte=faits|length, cle="controle-faits") %}
       <div class="carte-corps serre"><table class="tableau compact"><tbody>
         {% for f in faits %}
-        <tr class="ligne-cliquable" data-lien="{{ url_for('stock.controle', code=f.code, type=filtre.type, lot=filtre.lot) }}">
+        <tr class="ligne-cliquable" data-lien="{{ url_for('stock.controle', code=f.code, type=filtre.type, lot=filtre.lot, carton=filtre.carton) }}">
           <td class="code">{{ f.code }}</td><td>{{ grade(f.grade) }}</td>
           <td class="petit">{{ f.dommage_note or 'parfait' }}</td></tr>
         {% else %}<tr><td class="doux">Aucun pour l'instant.</td></tr>{% endfor %}

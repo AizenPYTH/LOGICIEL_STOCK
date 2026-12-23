@@ -56,7 +56,7 @@ def annonce_du_produit(conn, produit_id: int):
     return conn.execute("SELECT * FROM annonces WHERE produit_id = ?", (produit_id,)).fetchone()
 
 
-RE_SKU = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._\-]{0,49}$")
+RE_SKU = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9._\-]| (?=\S)){0,49}$")   # « R-01 17 » : un espace entre deux mots
 
 
 def _cle(ligne, nom):
@@ -70,6 +70,15 @@ def sku_de(conn, pr, ligne=None) -> str:
     if _cle(ligne, "statut") == "publiee" and _cle(ligne, "sku_ebay"):
         return _cle(ligne, "sku_ebay")
     return _cle(ligne, "sku") or poste.sku(conn, pr["code"])
+
+
+def sku_numero(conn, pr) -> str:
+    """« R-01 17 » : carton et numéro de la pièce, pour une annonce d'une seule pièce numérotée ; sinon vide."""
+    if not str(pr["cle"]).startswith("UNIQUE|"):
+        return ""
+    r = conn.execute("SELECT b.code, p.numero FROM pieces p JOIN bacs b ON b.id = p.bac_id"
+                     " WHERE p.groupe_id = ? AND p.numero IS NOT NULL ORDER BY p.id LIMIT 1", (pr["groupe_id"],)).fetchone()
+    return f"{r['code']} {r['numero']}" if r else ""
 
 
 def par_trading(ligne) -> bool:
@@ -98,7 +107,7 @@ def verifier_sku(conn, pr, sku: str | None) -> str | None:
     if s is None:
         return None
     if not RE_SKU.match(s) or len(s) > 38:
-        raise ErreurMetier(f"{pr['code']} : SKU invalide : 38 caractères au plus, lettres, chiffres, tiret, point ou souligné (pas d'espace).")
+        raise ErreurMetier(f"{pr['code']} : SKU invalide : 38 caractères au plus, lettres, chiffres, tiret, point, souligné ou un espace entre deux mots (ex. « R-01 17 »).")
     if CODE_PRODUIT.match(s) and s.upper() != pr["code"]:
         raise ErreurMetier(f"{pr['code']} : « {s} » est le code d'un autre produit.")
     return s
@@ -318,7 +327,7 @@ def brouillon(conn, pr) -> dict:
         "categorie_nom": memo.get("categorie_ebay_nom") or defaut[1],
         "aspects": aspects_initiaux(pr, memo.get("aspects", {})), "memoire": memo,
         "statut": None, "erreur": None, "annonce_id": None, "offre_id": None, "publie_le": None,
-        "quantite": None, "maj_le": None, "quantite_max": None, "sku": "",
+        "quantite": None, "maj_le": None, "quantite_max": None, "sku": sku_numero(conn, pr),
     }
 
 
@@ -552,7 +561,11 @@ def controle(conn, lignes: list[dict]) -> None:
         cle = (a.get("titre") or "").strip().lower()
         jumeaux = sorted(titres.get(cle, set()) - {pr["code"]})
         if cle and jumeaux:
-            pbs.append("titre identique à " + ", ".join(jumeaux[:3]))
+            if sku_numero(conn, pr):
+                # Pièce numérotée (R-01 17) : même titre que ses semblables, mais ses propres photos.
+                avert.append("même titre que " + ", ".join(jumeaux[:3]) + " (photos propres à cette pièce)")
+            else:
+                pbs.append("titre identique à " + ", ".join(jumeaux[:3]))
         if fiches.CHAMP.search(a.get("titre") or "") or fiches.CHAMP.search(a.get("description") or ""):
             pbs.append("champ {…} non remplacé")
         attendue = categorie_par_defaut(pr)[0]
@@ -756,7 +769,7 @@ def reserver_pour_vente(conn, pr, vente: dict, quantite: int, signaler: bool = T
     if not manque:
         return []
     candidates = conn.execute(
-        "SELECT p.id, p.code, b.code AS bac_code, b.emplacement FROM pieces p LEFT JOIN bacs b ON b.id = p.bac_id"
+        "SELECT p.id, p.code, p.numero, b.code AS bac_code, b.emplacement FROM pieces p LEFT JOIN bacs b ON b.id = p.bac_id"
         " WHERE p.groupe_id = ? AND p.statut = 'en_stock' ORDER BY (p.bac_id IS NULL), p.id LIMIT ?",
         (pr["groupe_id"], manque)).fetchall()
     codes = []
@@ -765,7 +778,8 @@ def reserver_pour_vente(conn, pr, vente: dict, quantite: int, signaler: bool = T
         conn.execute("UPDATE pieces SET statut = 'reservee' WHERE id = ?", (p["id"],))
         conn.execute("INSERT OR IGNORE INTO ventes_pieces (commande_id, ligne_id, piece_id, statut, maj_le)"
                      " VALUES (?, ?, ?, 'reservee', ?)", (vente["commande_id"], vente["ligne_id"], p["id"], maintenant()))
-        ou = f" — à prendre dans {p['bac_code']} ({p['emplacement'] or 'emplacement ?'})" if p["bac_code"] else " — pas encore rangée"
+        ou = (f" — à prendre dans {p['bac_code']}" + (f", sachet n° {p['numero']}" if p["numero"] else "")
+              + f" ({p['emplacement'] or 'emplacement ?'})") if p["bac_code"] else " — pas encore rangée"
         journaliser(conn, "eBay", p["code"], "Réservée pour une vente eBay", detail + ou)
         codes.append(p["code"])
     if candidates:

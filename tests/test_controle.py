@@ -1,4 +1,5 @@
 """Contrôle à la chaîne des écrans reçus seuls : grade, défauts, photos, annonces séparées."""
+import re
 
 from stock import fiches, produits, services
 from test_palette_pieces import _cat
@@ -163,3 +164,69 @@ def test_tableau_rempli_depuis_la_liste_s_enregistre_en_original(client, conn):
                           (lot["id"],)).fetchall()
     assert len(pieces) == 23 and {p["origine"] for p in pieces} == {"apple"}
     assert "Déclarée Original Apple" in pieces[0]["preuve_origine"]
+
+
+def test_carton_numerote_une_annonce_par_ecran_et_tri_par_modele(client, conn):
+    from stock.ebay import produits_ebay
+    client.post("/reception", data={"fournisseur": "G", "date_reception": "2026-12-23", "prix_achat": "1", "contenu": "pieces"})
+    lot = conn.execute("SELECT * FROM lots ORDER BY id DESC LIMIT 1").fetchone()
+    lignes = [("A1989", "gris", 1), ("A1932", "argent", 1), ("A1932", "gris", 2)]
+    data = {"nb_lignes": str(len(lignes))}
+    for i, (r, col, q) in enumerate(lignes):
+        data.update({f"categorie_{i}": str(_cat(conn, "ECR")), f"reference_{i}": r, f"couleur_{i}": col,
+                     f"quantite_{i}": str(q), f"etat_{i}": "non_teste", f"grade_{i}": "", f"origine_{i}": "apple"})
+    client.post(f"/lots/{lot['code']}/pieces", data=data)
+    from stock import atelier
+    ordre = [(produits.lire_attributs(p)["reference"], produits.lire_attributs(p)["couleur"]) for p in atelier.a_controler(conn)]
+    assert ordre == [("A1932", "Argent"), ("A1932", "Gris sidéral"), ("A1932", "Gris sidéral"), ("A1989", "Gris sidéral")]
+    page = client.get("/controle?carton=R-01").get_data(as_text=True)
+    assert "Cet écran sera le <strong>R-01 1</strong>" in page
+    codes = [p["code"] for p in atelier.a_controler(conn)]
+    places = []
+    for code in codes[1:3]:                               # les deux A1932 gris, parfaits, même grade
+        r = client.post("/controle", data={"piece": code, "etat_technique": "fonctionnel", "grade": "A", "carton": "R-01"},
+                        follow_redirects=True).get_data(as_text=True)
+        places.append(re.search(r"sachet (R-01 \d+)", r).group(1))
+    assert places == ["R-01 1", "R-01 2"]
+    assert "Cet écran sera le <strong>R-01 3</strong>" in client.get("/controle?carton=R-01").get_data(as_text=True)
+    p1, p2 = (services.piece_par_code(conn, c) for c in codes[1:3])
+    pr1, pr2 = produits.produit_de_piece(conn, p1), produits.produit_de_piece(conn, p2)
+    assert pr1["id"] != pr2["id"] and pr1["disponibles"] == pr2["disponibles"] == 1   # une annonce par écran
+    a1, a2 = produits_ebay.brouillon(conn, pr1), produits_ebay.brouillon(conn, pr2)
+    assert (a1["sku"], a2["sku"]) == ("R-01 1", "R-01 2") and a1["titre"] == a2["titre"]
+    for pr, a in ((pr1, a1), (pr2, a2)):
+        produits_ebay.enregistrer(conn, "Test", pr, a)
+    conn.commit()
+    verif = {"pr": pr2, "a": {**a2, "prix": "50", "etat": "USED_GOOD", "categorie_id": "1"}, "nb_photos": 1}
+    produits_ebay.controle(conn, [verif])
+    assert not [x for x in verif["problemes"] if "titre" in x]
+    assert any("même titre" in x for x in verif["avertissements"])
+    # Corriger un écran déjà numéroté ne change pas son numéro
+    client.post("/controle", data={"piece": codes[1], "etat_technique": "fonctionnel", "grade": "B", "carton": "R-01"})
+    assert services.piece_par_code(conn, codes[1])["numero"] == 1
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == 18
+
+
+def test_imprimer_les_etiquettes_des_ecrans_a_controler(client, conn):
+    lot, codes = recevoir_ecrans(client, conn, 3)
+    page = client.get("/controle").get_data(as_text=True)
+    assert "Imprimer les 3 étiquettes" in page
+    r = client.post("/etiquettes/imprimer", data={"codes": codes, "retour": "/controle"})
+    assert r.status_code == 302
+
+
+def test_numeroter_d_avance_puis_etiquette_r01(client, conn):
+    from stock import etiquettes
+    lot, codes = recevoir_ecrans(client, conn, 3)
+    r = client.post("/controle/numeroter", data={"type": "ECR", "carton": "R-01", "nombre": "2"}, follow_redirects=True)
+    assert "2 écran(s) numéroté(s) : R-01 1 à R-01 2" in r.get_data(as_text=True)
+    client.post("/controle/numeroter", data={"type": "ECR", "carton": "R-02", "nombre": "5"})
+    assert [services.piece_par_code(conn, c)["numero"] for c in codes] == [1, 2, 1]
+    e = etiquettes.etiquette_pour(conn, codes[2])
+    assert e.titre == "R-02 1" if hasattr(e, "titre") else "R-02 1" in str(e)
+    page = client.get("/controle").get_data(as_text=True)
+    assert "R-02 1" in page and "Numéroter les" not in page
+    # Le contrôle garde le numéro donné d'avance, même si un autre carton est tapé
+    client.post("/controle", data={"piece": codes[0], "etat_technique": "fonctionnel", "grade": "A", "carton": "R-09"})
+    p0 = services.piece_par_code(conn, codes[0])
+    assert p0["numero"] == 1 and p0["bac_code"] == "R-01"

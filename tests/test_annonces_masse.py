@@ -56,7 +56,7 @@ def test_sku_personnalise(conn):
     assert produits_ebay.brouillon(conn, autre)["sku"] == "ECR-A1466-A"
     assert produits_ebay.produit_pour(conn, "ECR-A1466-A") is None   # bac partagé : pas de produit unique
     with pytest.raises(ErreurMetier, match="SKU invalide"):
-        produits_ebay.enregistrer(conn, "Ali", autre, {**b, "sku": "avec espace"})
+        produits_ebay.enregistrer(conn, "Ali", autre, {**b, "sku": "avec  deux espaces"})
     with pytest.raises(ErreurMetier, match="SKU invalide"):
         produits_ebay.enregistrer(conn, "Ali", autre, {**b, "sku": "X" * 39})
     with pytest.raises(ErreurMetier, match="autre produit"):

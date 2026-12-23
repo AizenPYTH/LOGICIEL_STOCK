@@ -102,7 +102,8 @@ def a_completer(categorie, piece, attrs: dict) -> list[str]:
 
 
 def cle_groupe(categorie, piece, attrs: dict) -> str:
-    if piece["dommage"]:
+    if piece["dommage"] or ("numero" in piece.keys() and piece["numero"]):
+        # Défaut noté, ou numéro dans un carton (R-01 17) : une annonce pour cette pièce seule.
         return f"UNIQUE|{piece['code']}"
     morceaux = [categorie["code"]]
     for nom in _attributs_utiles(categorie, attrs):

@@ -125,6 +125,9 @@ def _etiquette_pour(conn, code: str) -> Etiquette | None:
         if etat.strip(" ·"):
             lignes.append(etat.strip(" ·"))
         lignes.append(f"{p['mac_code']} · {p['lot_code']}")
+        if "numero" in p.keys() and p["numero"] and p["bac_code"]:
+            # Pièce numérotée dans un carton : « R-01 17 » en gros, c'est aussi son SKU eBay.
+            return Etiquette(code, f"{p['bac_code']} {p['numero']}", [f"{p['categorie']} · " + lignes[0]] + lignes[1:-1])
         return Etiquette(code, p["categorie"], lignes)
     if trouve["type"] == "produit":
         from . import produits

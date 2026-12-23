@@ -1877,12 +1877,14 @@ def controle():
     if type_code not in TYPES_CONTROLE:
         type_code = "ECR"
     lot_code = (v.get("lot") or "").strip().upper()
-    filtre = {"type": type_code, "lot": lot_code or None}
+    carton = (v.get("carton") or "").strip().upper().replace(" ", "-")
+    filtre = {"type": type_code, "lot": lot_code or None, "carton": carton or None}
     if request.method == "POST":
         p = _ou_404(services.piece_par_code(c, (v.get("piece") or "").upper()))
         _, erreur = ecrire(lambda cx: atelier.controler_piece(
             cx, operateur(), p, v.get("etat_technique") or "fonctionnel", v.get("grade"), v.getlist("defaut"),
-            v.get("autre")), f"{p['code']} contrôlée.")
+            v.get("autre"), carton=carton or None),
+            lambda place: f"{p['code']} contrôlée" + (f" → sachet {place} (SKU « {place} »)." if place else "."))
         if erreur:
             return redirect(url_for("stock.controle", code=p["code"], **filtre))
         return redirect(url_for("stock.controle", precedent=p["code"], **filtre))
@@ -1894,9 +1896,11 @@ def controle():
         if courant is None:
             flash(f"Aucune pièce {code}.", "erreur")
     elif v.get("apres"):
-        apres = services.piece_par_code(c, v["apres"].upper())
-        suivants = [r for r in restants if apres is None or r["id"] > apres["id"]]
-        courant = (suivants or restants or [None])[0]
+        # « Passer » : l'écran suivant dans l'ordre de la liste (modèle, couleur), en revenant au début à la fin.
+        codes = [r["code"] for r in restants]
+        i = codes.index(v["apres"].upper()) + 1 if v["apres"].upper() in codes else 0
+        suivants = restants[i:] + restants[:i]
+        courant = next((r for r in suivants if r["code"] != v["apres"].upper()), None) or (restants or [None])[0]
     else:
         courant = restants[0] if restants else None
     if courant is not None and "categorie_code" not in courant.keys():
@@ -1914,12 +1918,34 @@ def controle():
         photos_piece=photos.de_piece(c, courant["id"]) if courant else [],
         defauts=atelier.defauts_controle(courant["categorie_code"] if courant else type_code),
         coches=set((courant["defauts"] or "").split(",")) if courant and courant["defauts"] else set(),
+        carton=carton, prochain=atelier.prochain_numero_carton(c, carton),
+        place_actuelle=(c.execute("SELECT code FROM bacs WHERE id = ?", (courant["bac_id"],)).fetchone()["code"]
+                        + f" {courant['numero']}") if courant and courant["numero"] and courant["bac_id"] else None,
         precedent=(v.get("precedent") or "").upper() or None,
         types=[(t, c.execute("SELECT nom FROM categories WHERE code = ?", (t,)).fetchone()) for t in TYPES_CONTROLE],
         compte_photos=len(ebay_annonces.photos(c, courant["id"])) if courant else 0,
         lots=c.execute("SELECT DISTINCT l.code FROM lots l JOIN macs m ON m.lot_id = l.id WHERE m.statut = 'piece_seule'"
                        " ORDER BY l.id DESC LIMIT 30").fetchall(),
     )
+
+
+@bp.route("/controle/numeroter", methods=["POST"])
+def controle_numeroter():
+    """Numéroter d'avance N écrans dans un carton (R-01 1 à R-01 21), puis imprimer leurs étiquettes."""
+    c = conn()
+    f = request.form
+    type_code = f.get("type", "ECR").upper()
+    lot_code = (f.get("lot") or "").strip().upper()
+    carton = (f.get("carton") or "").strip().upper().replace(" ", "-")
+    try:
+        nombre = int(f.get("nombre") or 0)
+    except ValueError:
+        nombre = 0
+    _, restants = _contexte_controle(c, type_code if type_code in TYPES_CONTROLE else "ECR", lot_code)
+    ecrire(lambda cx: atelier.numeroter_a_l_avance(cx, operateur(), restants, carton, nombre),
+           lambda faites: f"{len(faites)} écran(s) numéroté(s) : {faites[0]} à {faites[-1]}."
+                          " Imprimez maintenant leurs étiquettes.")
+    return redirect(url_for("stock.controle", type=type_code, lot=lot_code or None, carton=carton or None))
 
 
 @bp.route("/controle/<code>/photos")

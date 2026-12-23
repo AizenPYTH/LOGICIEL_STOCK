@@ -1256,19 +1256,22 @@ def texte_defauts(code_categorie: str, defauts: list[str], autre: str | None = N
 
 
 def a_controler(conn, code_categorie: str = "ECR", lot_id: int | None = None) -> list:
-    """Pièces reçues seules (palettes de pièces, achats à l'unité) pas encore contrôlées, dans l'ordre d'arrivée."""
-    sql = ("SELECT p.*, c.code AS categorie_code, c.nom AS categorie_nom, l.code AS lot_code FROM pieces p"
+    """Pièces reçues seules (palettes de pièces, achats à l'unité) pas encore contrôlées, rangées par modèle puis
+    couleur (les A1932 gris à la suite, puis les A1932 argent…), dans l'ordre d'arrivée à l'intérieur."""
+    sql = ("SELECT p.*, c.code AS categorie_code, c.nom AS categorie_nom, l.code AS lot_code,"
+           " (SELECT b.code || ' ' || p.numero FROM bacs b WHERE b.id = p.bac_id AND p.numero IS NOT NULL) AS bac_code_num FROM pieces p"
            " JOIN categories c ON c.id = p.categorie_id JOIN macs m ON m.id = p.mac_id JOIN lots l ON l.id = m.lot_id"
            " WHERE c.code = ? AND m.statut = 'piece_seule' AND p.statut = 'en_stock' AND p.controle_le IS NULL")
     args: list = [code_categorie]
     if lot_id:
         sql += " AND l.id = ?"
         args.append(lot_id)
-    return conn.execute(sql + " ORDER BY p.id", args).fetchall()
+    return conn.execute(sql + " ORDER BY COALESCE(json_extract(p.attributs, '$.reference'), ''),"
+                        " COALESCE(json_extract(p.attributs, '$.couleur'), ''), p.id", args).fetchall()
 
 
 def controler_piece(conn, operateur, piece, etat_technique: str, grade: str | None, defauts: list[str],
-                    autre: str | None = None) -> None:
+                    autre: str | None = None, carton: str | None = None) -> str | None:
     """Résultat du test d'une pièce : fonctionnement, grade, défauts (texte de l'annonce). Elle change de produit
     si besoin : parfaite → avec ses semblables (même modèle, couleur, grade) ; défaut → son propre produit."""
     if piece["statut"] in ("vendue", "reservee"):
@@ -1278,6 +1281,12 @@ def controler_piece(conn, operateur, piece, etat_technique: str, grade: str | No
         raise ErreurMetier("Choisissez le grade : A, B ou C.")
     connus = [d for d in defauts if d in defauts_controle(code_cat)]
     note = texte_defauts(code_cat, connus, autre)
+    place = None
+    if piece["numero"] and piece["bac_id"]:      # numérotée d'avance ou déjà contrôlée : elle garde son numéro
+        b = conn.execute("SELECT code FROM bacs WHERE id = ?", (piece["bac_id"],)).fetchone()
+        place = f"{b['code']} {piece['numero']}" if b else None
+    elif (carton or "").strip():
+        place = numeroter(conn, operateur, piece, carton)
     modifier_piece(conn, operateur, piece, grade if grade in GRADES_ESTHETIQUES else None,
                    dommage=bool(note), dommage_note=note or None, etat_technique=etat_technique)
     conn.execute("UPDATE pieces SET controle_le = ?, controle_par = ?, defauts = ? WHERE id = ?",
@@ -1286,6 +1295,8 @@ def controler_piece(conn, operateur, piece, etat_technique: str, grade: str | No
                 f"{ETATS_TECHNIQUES.get(etat_technique, etat_technique)}"
                 + (f", grade {grade}" if grade in GRADES_ESTHETIQUES and etat_technique != "defectueux" else "")
                 + (f" — {note}" if note else " — parfaite"))
+    produits.regrouper(conn, piece["id"])
+    return place
 
 
 def non_controlees(conn, groupe_id) -> int:
@@ -1297,3 +1308,47 @@ def non_controlees(conn, groupe_id) -> int:
         "SELECT COUNT(*) FROM pieces p JOIN categories c ON c.id = p.categorie_id JOIN macs m ON m.id = p.mac_id"
         " WHERE p.groupe_id = ? AND c.code IN ('ECR', 'TC') AND m.statut = 'piece_seule'"
         " AND p.statut = 'en_stock' AND p.controle_le IS NULL", (groupe_id,)).fetchone()[0]
+
+
+RE_CARTON = re.compile(r"^[A-Z0-9][A-Z0-9._-]{0,19}$")
+
+
+def numeroter(conn, operateur, piece, carton: str) -> str:
+    """Range la pièce dans le carton (créé s'il n'existe pas) avec le numéro suivant : « R-01 17 ».
+    Une pièce déjà numérotée dans ce carton garde son numéro ; un numéro n'est jamais réutilisé."""
+    code = (carton or "").strip().upper().replace(" ", "-")
+    if not RE_CARTON.match(code):
+        raise ErreurMetier("Nom du carton : lettres, chiffres et tirets, 20 caractères au plus (ex. R-01).")
+    from .services import bac_par_code
+    bac = bac_par_code(conn, code)
+    if not bac:
+        conn.execute("INSERT INTO bacs (code, notes, cree_le) VALUES (?, ?, ?)",
+                     (code, "Carton numéroté (une annonce par pièce)", maintenant()))
+        journaliser(conn, operateur, code, "Bac créé", "Carton numéroté, depuis la page Contrôle")
+        bac = bac_par_code(conn, code)
+    if piece["numero"] and piece["bac_id"] == bac["id"]:
+        return f"{code} {piece['numero']}"
+    numero = conn.execute("SELECT COALESCE(MAX(numero), 0) + 1 FROM pieces WHERE bac_id = ?", (bac["id"],)).fetchone()[0]
+    conn.execute("UPDATE pieces SET bac_id = ?, numero = ? WHERE id = ?", (bac["id"], numero, piece["id"]))
+    journaliser(conn, operateur, piece["code"], "Numérotée", f"{code} {numero}")
+    return f"{code} {numero}"
+
+
+def prochain_numero_carton(conn, carton: str | None) -> int | None:
+    code = (carton or "").strip().upper()
+    if not code:
+        return None
+    r = conn.execute("SELECT COALESCE(MAX(p.numero), 0) + 1 FROM pieces p JOIN bacs b ON b.id = p.bac_id"
+                     " WHERE b.code = ?", (code,)).fetchone()
+    return r[0] if r else 1
+
+
+def numeroter_a_l_avance(conn, operateur, pieces, carton: str, nombre: int) -> list[str]:
+    """Numérote d'avance les premières pièces pas encore numérotées (dans l'ordre de la liste) : « R-01 1 »…
+    pour imprimer et coller les étiquettes avant le test. Le contrôle garde ensuite ce numéro."""
+    faites = []
+    for p in [x for x in pieces if not x["numero"]][:max(0, nombre)]:
+        faites.append(numeroter(conn, operateur, p, carton))
+    if not faites:
+        raise ErreurMetier("Aucun écran à numéroter : ils ont déjà tous un numéro.")
+    return faites
