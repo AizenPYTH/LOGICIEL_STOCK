@@ -128,3 +128,16 @@ def test_a_tester_bloque_l_annonce_puis_annees_et_compatibles(client, conn):
     texte = fiches.pour_produit(conn, pr)
     assert "A1932 2018 2019" in texte["titre"] and "Grade A" in texte["titre"] and len(texte["titre"]) <= 80
     assert "A1932 (2018, 2019) et MacBook Air 13,3\" A2179 (2020)" in texte["description"]
+
+
+def test_liste_d_ecrans_avec_macbook_coche_part_en_pieces(client, conn):
+    page = client.post("/reception", data={
+        "fournisseur": "Grossiste écrans", "date_reception": "2026-12-23", "prix_achat": "900", "contenu": "macs",
+        "texte": "9 x écran A1932 gris\n4 x 661-10357 argent\n21 X LCD A1989 gris"}, follow_redirects=True).get_data(as_text=True)
+    assert "pas des MacBook" in page and 'value="A1932"' in page and "Thunderbolt" not in page
+    lot = conn.execute("SELECT * FROM lots ORDER BY id DESC LIMIT 1").fetchone()
+    assert conn.execute("SELECT COUNT(*) FROM macs WHERE lot_id = ?", (lot["id"],)).fetchone()[0] == 0
+    # Une vraie liste de MacBook reste une liste de MacBook
+    r = client.post("/reception", data={"fournisseur": "Foxway", "date_reception": "2026-12-23", "prix_achat": "900",
+                                        "contenu": "macs", "texte": "15 x A1707 Silver\n8 x A1466 2017"})
+    assert "/reception/import/" in r.headers["Location"]

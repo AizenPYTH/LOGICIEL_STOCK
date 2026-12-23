@@ -168,7 +168,11 @@ def reception_page():
             lot = services.lot_par_code(c, code)
             _enregistrer_fichiers(lot, request.files.getlist("documents"))
         _joindre_facture(lot, piece_jointe)
-        if f.get("contenu") == "pieces":
+        pieces_reconnues = f.get("contenu") != "pieces" and _ressemble_a_des_pieces(lignes)
+        if f.get("contenu") == "pieces" or pieces_reconnues:
+            if pieces_reconnues:
+                flash("Cette liste contient des écrans, top cases ou téléphones, pas des MacBook : elle est rangée"
+                      " en pièces (« Des MacBook » était coché).", "attention")
             if not lignes:
                 return redirect(url_for("stock.lot_pieces", code=lot["code"]))
             # Liste d'écrans, top cases, téléphones : elle remplit le tableau des pièces (rien n'est créé
@@ -248,6 +252,16 @@ def lot_pieces(code):
             return _imprimer(crees, url_for("stock.lot", code=lot_["code"]))
         return redirect(url_for("stock.lot", code=lot_["code"]))
     return render_template("lot_pieces.html", lot=lot_, lignes=[], **_contexte_lot_pieces(c))
+
+
+RE_PIECES_LISTE = re.compile(r"[ée]cran|\blcd\b|display|dalle|top\s*case|\btc\b|iphone|661[-\s]?\d{5}", re.I)
+
+
+def _ressemble_a_des_pieces(lignes: list[dict]) -> bool:
+    """Toutes les lignes lues parlent de pièces (écran, LCD, top case, 661…, iPhone) : ce n'est pas une liste
+    de MacBook, même si « Des MacBook » est resté coché. Une facture de Mac n'en contient pas."""
+    textes = [x.get("source") or "" for x in lignes if (x.get("source") or "").strip()]
+    return bool(textes) and all(RE_PIECES_LISTE.search(t) for t in textes)
 
 
 def _lignes_pieces_depuis_liste(c, lignes: list[dict]) -> list[dict]:
