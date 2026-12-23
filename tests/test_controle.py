@@ -141,3 +141,25 @@ def test_liste_d_ecrans_avec_macbook_coche_part_en_pieces(client, conn):
     r = client.post("/reception", data={"fournisseur": "Foxway", "date_reception": "2026-12-23", "prix_achat": "900",
                                         "contenu": "macs", "texte": "15 x A1707 Silver\n8 x A1466 2017"})
     assert "/reception/import/" in r.headers["Location"]
+
+
+def test_tableau_rempli_depuis_la_liste_s_enregistre_en_original(client, conn):
+    page = client.post("/reception", data={"fournisseur": "G", "date_reception": "2026-12-23", "prix_achat": "900",
+                                           "contenu": "pieces", "texte": "21 x A1989 gris\n2 x A1932 or"}).get_data(as_text=True)
+    lot = conn.execute("SELECT * FROM lots ORDER BY id DESC LIMIT 1").fetchone()
+    # Le tableau affiché par /reception doit s'envoyer à la palette, pas revenir à /reception
+    assert f'action="/lots/{lot["code"]}/pieces"' in page
+    assert '<option value="apple" selected>Original Apple</option>' in page
+    import re
+    data = {}
+    for nom, val in re.findall(r'name="((?:categorie|reference|couleur|quantite|etat|grade|origine)_\d+|nb_lignes)"[^>]*?value="([^"]*)"', page):
+        data[nom] = val
+    for nom, contenu in re.findall(r'<select name="((?:categorie|etat|grade|origine)_\d+)">(.*?)</select>', page, re.S):
+        choisi = re.search(r'<option value="([^"]*)" selected', contenu)
+        data[nom] = choisi.group(1) if choisi else ""
+    r = client.post(f"/lots/{lot['code']}/pieces", data=data)
+    assert r.status_code == 302
+    pieces = conn.execute("SELECT p.origine, p.preuve_origine FROM pieces p JOIN macs m ON m.id = p.mac_id WHERE m.lot_id = ?",
+                          (lot["id"],)).fetchall()
+    assert len(pieces) == 23 and {p["origine"] for p in pieces} == {"apple"}
+    assert "Déclarée Original Apple" in pieces[0]["preuve_origine"]

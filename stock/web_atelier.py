@@ -178,7 +178,7 @@ def reception_page():
             # Liste d'écrans, top cases, téléphones : elle remplit le tableau des pièces (rien n'est créé
             # avant « Enregistrer »). Jamais l'import des MacBook, qui demanderait l'année et les ports.
             flash("Liste lue : vérifiez le type, la référence, la couleur et la quantité de chaque ligne,"
-                  " puis cliquez sur « Enregistrer ».", "attention")
+                  " puis cliquez sur « Ajouter à la palette » (en bas du tableau).", "attention")
             return render_template("lot_pieces.html", lot=lot, lignes=_lignes_pieces_depuis_liste(c, lignes),
                                    **_contexte_lot_pieces(c))
         if not lignes:
@@ -291,7 +291,7 @@ def _lignes_pieces_depuis_liste(c, lignes: list[dict]) -> list[dict]:
             continue                    # en-tête, ligne « TOTAL », ligne vide
         resultat.append({"categorie_id": ids.get(code), "reference": reference,
                          "couleur": x.get("couleur") or "", "quantite": x.get("quantite") or 1,
-                         "etat_technique": "non_teste", "grade": "", "origine": "inconnue"})
+                         "etat_technique": "non_teste", "grade": "", "origine": "apple"})
     return resultat
 
 

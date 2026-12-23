@@ -440,7 +440,7 @@ def ordre_affichage(plan: list[dict]) -> list[dict]:
 
 
 def appliquer_demontage(conn, operateur, mac, decisions: dict, preuve_origine: str | None = None,
-                        imprimer: bool = True) -> dict:
+                        imprimer: bool = True, quantite_max: int = 20) -> dict:
     """Enregistre le démontage d'un Mac et crée (ou met à jour) ses pièces.
 
     decisions : {categorie_id: {decision, grade, origine, quantite, note, dommage, dommage_note}}.
@@ -496,7 +496,7 @@ def appliquer_demontage(conn, operateur, mac, decisions: dict, preuve_origine: s
         if decision == "absent":
             esthetique = None  # une pièce absente n'a pas de grade
         origine = d.get("origine") or "inconnue"
-        quantite = max(1, min(_entier(d.get("quantite"), "La quantité doit être un nombre.") or 1, 20))
+        quantite = max(1, min(_entier(d.get("quantite"), "La quantité doit être un nombre.") or 1, quantite_max))
         conn.execute(
             "INSERT INTO demontages (mac_id, categorie_id, decision, grade, origine, quantite, note, maj_le, maj_par,"
             " etat_technique, grade_esthetique)"
@@ -1147,7 +1147,8 @@ def _pieces_sur_support(conn, operateur, lot_id, v: dict, etat_technique, grade_
         "decision": "vente", "quantite": v["quantite"], "etat_technique": etat_technique,
         "grade_esthetique": grade_esthetique if etat_technique != "defectueux" else None,
         "origine": v["origine"], "note": _texte(note)}},
-        preuve_origine=_texte(preuve_origine) if v["origine"] == "apple" else None, imprimer=imprimer)
+        preuve_origine=_texte(preuve_origine) if v["origine"] == "apple" else None, imprimer=imprimer,
+        quantite_max=max(20, v["quantite"]))   # palette de pièces : jusqu'à 500 par ligne, jamais tronqué
     conn.execute("UPDATE macs SET statut = 'piece_seule' WHERE id = ?", (mac["id"],))
     if not grade_esthetique and etat_technique != "defectueux":
         # « À tester » : pas de grade tant que la page Contrôle n'est pas passée. Ces pièces forment leur propre
@@ -1167,6 +1168,9 @@ def receptionner_pieces(conn, operateur, lot, lignes: list[dict], imprimer: bool
         raise ErreurMetier("Ajoutez au moins une ligne (type de pièce et quantité).")
     crees = []
     for n, x in enumerate(lignes, 1):
+        if x.get("origine") == "apple" and not _texte(x.get("preuve_origine")):
+            # Choisi par l'opérateur sur la ligne de la palette : la trace dit qui l'a déclaré, et où.
+            x = {**x, "preuve_origine": f"Déclarée Original Apple à la réception de {lot['code']} par {operateur}"}
         try:
             v = _valider_ligne_pieces(conn, x.get("categorie_id"), x.get("reference"), x.get("quantite"),
                                       x.get("etat_technique") or "fonctionnel", x.get("grade", "B"),
