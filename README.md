@@ -740,7 +740,8 @@ Pour une palette d'écrans (ou de top cases) reçus seuls, sans facture :
    - **Grade** A, B ou C (touches A, B, C) ;
    - **Défauts** en un clic : petite tache jaunâtre, grande tache, pixel mort, rayures sur la dalle,
      coque abîmée, charnière… ou **Parfait** (touche P). Un champ « Autre défaut » pour le reste ;
-   - **Photo du défaut** : depuis le PC, ou avec le téléphone (scannez l'étiquette, « Photo ») :
+   - **Photos de l'écran, tout d'un coup** (vue d'ensemble allumé, dos, charnières, gros plan de chaque défaut),
+     depuis le PC ou avec le téléphone (scannez l'étiquette, « Photo ») :
      elle apparaît sur la page du PC en quelques secondes.
 4. **Entrée** (ou « Enregistrer et suivant ») : l'écran suivant s'affiche. « Précédent » revient sur le dernier.
 
