@@ -3,7 +3,7 @@
 {% block titre %}Atelier d'annonces{% endblock %}
 {% block fil %}<a href="{{ url_for('stock.ebay_annonces') }}">Annonces eBay</a><span class="sep">/</span><strong>Atelier d'annonces</strong>{% endblock %}
 {% block contenu %}
-{% call tete("Atelier d'annonces", "Cochez, corrigez (prix, titre, état), vérifiez l'aperçu, puis « Publier la sélection ». Rien n'est envoyé avant.", surtitre="Vente") %}
+{% call tete("Relire et publier", "Ici, les annonces préparées qui ne sont pas encore sur eBay. « OK » = complète, on peut publier. « Il manque quelque chose » = à compléter avant (prix, photo…). Rien ne part sur eBay avant « Publier la sélection ».", surtitre="Vente") %}
   {% call plus() %}
     <a href="{{ url_for('stock.ebay_fiches') }}">{{ icone('document') }}Fiches commerciales</a>
     <a href="{{ url_for('stock.parametres_ebay') }}">{{ icone('reglages') }}Réglages eBay</a>
@@ -35,9 +35,9 @@
 
 {% if revue %}
 {{ cles([
-  ("Annonces préparées", revue|length),
-  ("Prêtes à publier", pretes),
-  ("À corriger", revue|length - pretes),
+  ("Pas encore sur eBay", revue|length),
+  ("OK, à publier", pretes),
+  ("Il manque quelque chose", revue|length - pretes),
   ("Pièces mises en vente", revue|sum(attribute='quantite_publiee')),
 ]) }}
 
@@ -48,7 +48,7 @@
 
   <div class="selection-groupes">
     <span class="petit doux">Cocher d'un clic :</span>
-    <button type="button" class="puce-filtre" data-cocher-groupe="pretes">Prêtes <span class="doux">&nbsp;{{ pretes }}</span></button>
+    <button type="button" class="puce-filtre" data-cocher-groupe="pretes">Cocher les OK <span class="doux">&nbsp;{{ pretes }}</span></button>
     <button type="button" class="puce-filtre" data-cocher-groupe="toutes">Toutes <span class="doux">&nbsp;{{ revue|length }}</span></button>
     <button type="button" class="puce-filtre" data-cocher-groupe="aucune">Aucune</button>
     <span class="sep-groupes"></span>

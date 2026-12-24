@@ -281,7 +281,7 @@ def caracteristiques(conn, produit) -> list[tuple[str, str]]:
             v = f"{v} Go"
         if nom == "contenu":
             v = ", ".join(noms_contenu(conn, v)) or "aucun composant"
-        if nom == "reference":
+        if nom == "reference" and (produit["origine"] or "") != "apple":
             v = f"{v} (compatible)"
         lignes.append((_NOMS_ATTRIBUTS[nom], str(v)))
     lignes.append(("Grade", GRADES.get(produit["grade"], "non renseigné")))

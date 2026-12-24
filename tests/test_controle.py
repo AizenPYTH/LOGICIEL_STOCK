@@ -373,3 +373,50 @@ def test_fiche_produit_sku_sachet_et_prix_conseille(client, conn):
     pr = produits.produit_de_piece(conn, services.piece_par_code(conn, codes[0]))
     page = client.get(f"/produits/{pr['code']}").get_data(as_text=True)
     assert "R-01 1" in page
+
+
+def test_ecran_original_reference_sans_compatible(client, conn):
+    lot, codes = recevoir_ecrans(client, conn, 1)
+    client.post("/controle", data={"piece": codes[0], "etat_technique": "fonctionnel", "grade": "A"})
+    pr = produits.produit_de_piece(conn, services.piece_par_code(conn, codes[0]))
+    texte = " ".join(f"{k} {v}" for k, v in produits.caracteristiques(conn, {**dict(pr), "origine": "apple"}))
+    assert "(compatible)" not in texte and "Référence" in texte
+    texte = " ".join(f"{k} {v}" for k, v in produits.caracteristiques(conn, {**dict(pr), "origine": "inconnue"}))
+    assert "(compatible)" in texte                      # origine non prouvée : on reste prudent
+
+
+def test_page_annonces_simple_et_suppression_des_essais(client, conn):
+    from stock.ebay import produits_ebay
+    lot, codes = recevoir_ecrans(client, conn, 2)
+    for c in codes:
+        client.post("/controle", data={"piece": c, "etat_technique": "fonctionnel", "grade": "A", "carton": "R-09"})
+    prs = [produits.produit_de_piece(conn, services.piece_par_code(conn, c)) for c in codes]
+    for pr in prs:
+        produits_ebay.enregistrer(conn, "Test", pr, produits_ebay.brouillon(conn, pr))
+    conn.execute("UPDATE pieces SET statut = 'interne' WHERE code = ?", (codes[0],)); conn.commit()   # ancien essai
+    page = client.get("/ebay?onglet=brouillons").get_data(as_text=True)
+    assert "1. Sans annonce" in page and "2. Préparées, pas encore sur eBay" in page and "3. En ligne sur eBay" in page
+    assert "plus en stock" in page and "Supprimer les 1 essai(s) plus en stock" in page
+    assert client.get("/ebay?onglet=erreurs").status_code == 200
+    client.post("/ebay/brouillons/supprimer", data={"sans_stock": "1"})
+    restants = [r[0] for r in conn.execute("SELECT produit_id FROM annonces")]
+    assert restants == [prs[1]["id"]]
+    client.post("/ebay/brouillons/supprimer", data={"produits": [prs[1]["code"]]})
+    assert conn.execute("SELECT COUNT(*) FROM annonces").fetchone()[0] == 0
+    assert conn.execute("SELECT COUNT(*) FROM produits WHERE id IN (?, ?)", (prs[0]["id"], prs[1]["id"])).fetchone()[0] == 2
+
+
+def test_atelier_supprimer_un_essai_interrompu(client, conn):
+    from stock.ebay import produits_ebay
+    lot, codes = recevoir_ecrans(client, conn, 1)
+    client.post("/controle", data={"piece": codes[0], "etat_technique": "fonctionnel", "grade": "A"})
+    pr = produits.produit_de_piece(conn, services.piece_par_code(conn, codes[0]))
+    produits_ebay.enregistrer(conn, "Test", pr, produits_ebay.brouillon(conn, pr))
+    conn.execute("UPDATE annonces SET offre_id = 'OFF-1', statut = 'erreur'"); conn.commit()   # essai interrompu
+    r = client.post("/ebay/revue", data={"action": "supprimer", "publier": [pr["code"]]}, follow_redirects=True)
+    assert "1 annonce(s) supprimée(s)" in r.get_data(as_text=True)
+    assert conn.execute("SELECT COUNT(*) FROM annonces").fetchone()[0] == 0
+    produits_ebay.enregistrer(conn, "Test", pr, produits_ebay.brouillon(conn, pr))
+    conn.execute("UPDATE annonces SET annonce_id = '1234', statut = 'publiee'"); conn.commit()  # vraie annonce : protégée
+    client.post("/ebay/revue", data={"action": "supprimer", "publier": [pr["code"]]})
+    assert conn.execute("SELECT COUNT(*) FROM annonces").fetchone()[0] == 1

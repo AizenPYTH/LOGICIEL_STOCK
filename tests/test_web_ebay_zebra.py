@@ -143,7 +143,7 @@ def test_connexion_sans_identifiants(client):
 def test_hub_et_editeur_d_annonce(client, conn, piece):
     produit = services.piece_par_code(conn, piece)["produit_code"]
     html = client.get("/ebay").get_data(as_text=True)
-    assert produit in html and "À mettre en vente" in html     # une annonce par produit (quantité)
+    assert produit in html and "1. Sans annonce" in html     # une annonce par produit (quantité)
 
     html = client.get(f"/pieces/{piece}/ebay").get_data(as_text=True)
     assert "Apple MacBook Pro" in html and "31569" in html
@@ -161,7 +161,7 @@ def test_hub_et_editeur_d_annonce(client, conn, piece):
     a = annonces.annonce_de(conn, services.piece_par_code(conn, piece)["id"])
     assert a["statut"] == "brouillon" and a["prix"] == "49.90"
     assert json.loads(a["aspects"]) == {"Marque": ["Apple"], "Type": ["Écran complet"]}
-    assert "Brouillons" in client.get("/ebay?onglet=brouillons").get_data(as_text=True)
+    assert "Préparées, pas encore sur eBay" in client.get("/ebay?onglet=brouillons").get_data(as_text=True)
 
     # Publier sans compte connecté : refus clair, rien n'est cassé.
     r = client.post(f"/pieces/{piece}/ebay", data={"action": "publier", "titre": a["titre"], "prix": "49,90",

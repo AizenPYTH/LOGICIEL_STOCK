@@ -310,15 +310,14 @@ def ebay_emplacement():
 # --------------------------------------------------------------------------
 
 ONGLETS = {
-    "a_vendre": ("À mettre en vente", "a.id IS NULL AND (SELECT COUNT(*) FROM pieces p WHERE p.groupe_id = g.id"
-                                      " AND p.statut = 'en_stock') > 0"),
-    "brouillons": ("Brouillons", "a.statut = 'brouillon'"),
-    "erreurs": ("Erreurs", "a.statut = 'erreur'"),
-    "en_ligne": ("En ligne", "a.statut = 'publiee'"),
-    "sur_ebay": ("Tout le compte eBay", None),
+    "a_vendre": ("1. Sans annonce", "a.id IS NULL AND (SELECT COUNT(*) FROM pieces p WHERE p.groupe_id = g.id"
+                                    " AND p.statut = 'en_stock') > 0"),
+    "brouillons": ("2. Préparées, pas encore sur eBay", "a.statut IN ('brouillon', 'erreur')"),
+    "en_ligne": ("3. En ligne sur eBay", "a.statut = 'publiee'"),
     "terminees": ("Vendues / retirées", "a.statut IN ('terminee', 'vendue')"),
-    "pieces": ("Anciennes annonces par pièce", None),
 }
+# Pages de consultation, gardées mais rangées en bas de la page (liens discrets).
+AUTRES_ONGLETS = {"sur_ebay": "Tout le compte eBay", "pieces": "Anciennes annonces par pièce"}
 PAR_PAGE = 100
 
 
@@ -350,7 +349,9 @@ SQL_ANCIENNES = (" FROM annonces a JOIN pieces p ON p.id = a.piece_id JOIN categ
 @bp.route("/ebay")
 def ebay_annonces():
     onglet = request.args.get("onglet", "a_vendre")
-    if onglet not in ONGLETS:
+    if onglet == "erreurs":
+        onglet = "brouillons"
+    if onglet not in ONGLETS and onglet not in AUTRES_ONGLETS:
         onglet = "a_vendre"
     c = conn()
     base_produits = " FROM produits pr JOIN groupes g ON g.id = pr.groupe_id LEFT JOIN annonces a ON a.produit_id = pr.id"
@@ -359,7 +360,10 @@ def ebay_annonces():
     comptes["sur_ebay"] = c.execute("SELECT COUNT(*) FROM ebay_annonces WHERE statut = 'en_ligne'").fetchone()[0]
     comptes["pieces"] = c.execute("SELECT COUNT(*)" + SQL_ANCIENNES).fetchone()[0]
     r = compte.reglages(c)
-    contexte = dict(onglet=onglet, onglets=ONGLETS, comptes=comptes, etat_ebay=compte.etat(c),
+    comptes["sans_stock"] = c.execute("SELECT COUNT(*)" + base_produits + " WHERE a.statut IN ('brouillon', 'erreur')"
+                                      " AND a.annonce_id IS NULL AND NOT EXISTS (SELECT 1 FROM pieces p"
+                                      " WHERE p.groupe_id = g.id AND p.statut = 'en_stock')").fetchone()[0]
+    contexte = dict(onglet=onglet, onglets=ONGLETS, autres_onglets=AUTRES_ONGLETS, comptes=comptes, etat_ebay=compte.etat(c),
                     env=r["ebay_environnement"], url_annonce=annonces.url_annonce, synchro=synchro.etat(c),
                     a_corriger=len(produits_ebay.quantites_a_corriger(c)), publication=produits_ebay.etat_publication())
     if onglet == "sur_ebay":
@@ -375,13 +379,40 @@ def ebay_annonces():
             " (SELECT id FROM photos ph WHERE ph.piece_id = p.id ORDER BY ordre, id LIMIT 1) AS photo_id"
             + SQL_ANCIENNES + " ORDER BY a.maj_le DESC LIMIT 500").fetchall()
         return render_template("ebay_annonces.html", lignes=lignes, **contexte)
-    lignes = c.execute(produits.SQL_PRODUIT + " WHERE " + ONGLETS[onglet][1]
-                       + " ORDER BY COALESCE(a.maj_le, pr.maj_le) DESC LIMIT 500").fetchall()
+    ordre = (" ORDER BY g.libelle, pr.id" if onglet in ("a_vendre", "brouillons")
+             else " ORDER BY COALESCE(a.maj_le, pr.maj_le) DESC")
+    lignes = c.execute(produits.SQL_PRODUIT + " WHERE " + ONGLETS[onglet][1] + ordre + " LIMIT 500").fetchall()
     vignettes = {}
     for pr in lignes:
         liste, _ = photos_mod.pour_produit(c, pr)
         vignettes[pr["code"]] = liste[0]["id"] if liste else None
     return render_template("ebay_annonces.html", lignes=lignes, vignettes=vignettes, **contexte)
+
+
+@bp.route("/ebay/brouillons/supprimer", methods=["POST"])
+def ebay_brouillons_supprimer():
+    """Supprime des annonces préparées jamais envoyées sur eBay (essais) : le produit et ses pièces restent."""
+    codes = [x.strip().upper() for x in request.form.getlist("produits") if x.strip()]
+    sans_stock = bool(request.form.get("sans_stock"))
+
+    def supprimer(cx):
+        cond = "a.statut IN ('brouillon', 'erreur') AND a.annonce_id IS NULL"
+        if sans_stock:
+            ids = [r[0] for r in cx.execute(
+                "SELECT a.id FROM annonces a JOIN produits pr ON pr.id = a.produit_id WHERE " + cond +
+                " AND NOT EXISTS (SELECT 1 FROM pieces p WHERE p.groupe_id = pr.groupe_id AND p.statut = 'en_stock')")]
+        else:
+            ids = [r[0] for r in cx.execute(
+                "SELECT a.id FROM annonces a JOIN produits pr ON pr.id = a.produit_id WHERE " + cond +
+                " AND pr.code IN (%s)" % ",".join("?" * len(codes)), codes)] if codes else []
+        for i in ids:
+            cx.execute("DELETE FROM annonces WHERE id = ?", (i,))
+        return len(ids)
+    if not codes and not sans_stock:
+        flash("Cochez les annonces à supprimer.", "erreur")
+    else:
+        ecrire(supprimer, lambda n: f"{n} annonce(s) préparée(s) supprimée(s). Les produits et les pièces sont conservés.")
+    return redirect(url_for("stock.ebay_annonces", onglet="brouillons"))
 
 
 @bp.route("/ebay/preparer", methods=["POST"])
@@ -500,10 +531,16 @@ def ebay_revue():
                 for code in coches:
                     pr = produits.produit_par_code(cx, code)
                     if pr:
+                        # Un essai interrompu garde une « offre » eBay jamais publiée (offre_id) : on la supprime aussi,
+                        # elle n'est visible par personne. Seule une annonce réellement en ligne (annonce_id) est protégée.
                         n += cx.execute("DELETE FROM annonces WHERE produit_id = ? AND statut IN ('brouillon', 'erreur')"
-                                        " AND offre_id IS NULL AND annonce_id IS NULL", (pr["id"],)).rowcount
+                                        " AND annonce_id IS NULL", (pr["id"],)).rowcount
                 return n
-            ecrire(supprimer, lambda n: f"{n} brouillon(s) supprimé(s).")
+            if not coches:
+                flash("Cochez d'abord les annonces à supprimer (case à gauche de chaque annonce).", "erreur")
+                return redirect(retour)
+            ecrire(supprimer, lambda n: f"{n} annonce(s) supprimée(s). Les produits et les pièces sont conservés."
+                   if n else "Rien supprimé : ces annonces sont déjà en ligne sur eBay (à retirer depuis eBay).")
         elif action == "publier":
             if not coches:
                 flash("Cochez les annonces à publier.", "erreur")
