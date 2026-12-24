@@ -69,7 +69,7 @@ def sku_de(conn, pr, ligne=None) -> str:
     ligne = ligne if ligne is not None else annonce_du_produit(conn, pr["id"])
     if _cle(ligne, "statut") == "publiee" and _cle(ligne, "sku_ebay"):
         return _cle(ligne, "sku_ebay")
-    return _cle(ligne, "sku") or poste.sku(conn, pr["code"])
+    return _cle(ligne, "sku") or sku_numero(conn, pr) or poste.sku(conn, pr["code"])
 
 
 def sku_numero(conn, pr) -> str:
@@ -644,6 +644,10 @@ def publier(conn, operateur, pr, dossier_photos: Path) -> dict:
     ligne = annonce_du_produit(conn, pr["id"])
     if not ligne:
         raise ErreurMetier(f"{pr['code']} : préparez d'abord l'annonce.")
+    if not _cle(ligne, "sku") and _cle(ligne, "statut") != "publiee" and sku_numero(conn, pr):
+        # Annonce préparée avant la numérotation du sachet : elle prend son SKU « R-01 17 » (API Trading).
+        conn.execute("UPDATE annonces SET sku = ? WHERE produit_id = ?", (sku_numero(conn, pr), pr["id"]))
+        ligne = annonce_du_produit(conn, pr["id"])
     a = _depuis_ligne(ligne)
     a.update(sku=sku_de(conn, pr, ligne), categorie_id=ligne["categorie_ebay_id"],
              quantite=quantite_publiee(pr["disponibles"], ligne["quantite_max"]))

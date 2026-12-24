@@ -1381,7 +1381,7 @@ def produit(code):
     params = services.parametres(c)
     photos_produit = photos.de_produit(c, pr["id"])
     return render_template(
-        "produit.html", pr=pr, douteuses=photos.captures([*photos_produit, *liste_photos], _dossier_photos()), pieces=produits.pieces_du_groupe(c, pr["groupe_id"], ("en_stock", "reservee", "interne")),
+        "produit.html", pr=pr, voisines=produits.voisins(c, pr), sku_annonce=_sku_annonce(c, pr), douteuses=photos.captures([*photos_produit, *liste_photos], _dossier_photos()), pieces=produits.pieces_du_groupe(c, pr["groupe_id"], ("en_stock", "reservee", "interne")),
         vendues=produits.pieces_du_groupe(c, pr["groupe_id"], ("vendue",)),
         caracteristiques=produits.caracteristiques(c, pr), photos_produit=photos_produit,
         photos_annonce=liste_photos, provenance=provenance,
@@ -1453,6 +1453,11 @@ def photos_manquantes():
 # --------------------------------------------------------------------------
 # Pièces physiques
 # --------------------------------------------------------------------------
+
+def _sku_annonce(c, pr) -> dict:
+    from .ebay import produits_ebay
+    return {"sku": produits_ebay.sku_de(c, pr), "prix_conseille": produits_ebay.prix_conseille(pr)}
+
 
 @bp.route("/pieces")
 def pieces():

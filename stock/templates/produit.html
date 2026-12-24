@@ -1,8 +1,9 @@
 {% extends "base.html" %}
-{% from "macros.html" import tete, vide, grade, origine, couleur, badge, journal, bouton_imprimer, photos as galerie, repli, bouton_tourner with context %}
+{% from "macros.html" import tete, vide, grade, origine, couleur, badge, journal, bouton_imprimer, photos as galerie, repli, bouton_tourner, nav_voisines with context %}
 {% block titre %}{{ pr.code }}{% endblock %}
 {% block fil %}<a href="{{ url_for('stock.produits') }}">Pièces à vendre</a><span class="sep">/</span><strong>{{ pr.code }}</strong>{% endblock %}
 {% block contenu %}
+{{ nav_voisines(voisines, "stock.produit") }}
 {% call tete(pr.libelle, pr.categorie ~ " — " ~ pr.disponibles ~ " disponible(s)" ~ (", " ~ pr.reservees ~ " réservée(s)" if pr.reservees else ""), surtitre="Produit commercial", code=pr.code) %}
   {% if pieces %}{{ bouton_imprimer(pieces|map(attribute='code')|list, "Réimprimer les " ~ pieces|length ~ " QR") }}{% endif %}
   {% if poste_ebay %}<a class="bouton primaire" href="{{ url_for('stock.produit_ebay', code=pr.code) }}">{{ icone('ebay') }}{{ 'Annonce eBay' if pr.annonce_statut else 'Mettre en vente' }}</a>{% endif %}
@@ -66,6 +67,7 @@
             {% if pr.cle.startswith('UNIQUE|') %}Cette pièce a un défaut particulier : photographiez-la, défaut bien visible.{% endif %}</div></div>
           {% endif %}
         {% endif %}
+        {% if voisines %}<div style="margin-top:14px">{{ nav_voisines(voisines, "stock.produit") }}</div>{% endif %}
         {% if propositions %}
         <div class="propositions-photos">
           <h3>Photos qu'on peut reprendre <span class="doux petit">— rien n'est repris sans votre clic</span></h3>
@@ -110,8 +112,8 @@
         <dl class="fiche" style="margin-top:14px">
           <dt>Quantité</dt><dd>{{ pr.disponibles }}</dd>
           <dt>État eBay</dt><dd>{{ condition }}</dd>
-          <dt>Prix</dt><dd>{{ (pr.annonce_prix or pr.prix)|euros if (pr.annonce_prix or pr.prix) else '—' }}</dd>
-          <dt>SKU</dt><dd class="code">{{ pr.code }}</dd>
+          <dt>Prix</dt><dd>{% if pr.annonce_prix or pr.prix %}{{ (pr.annonce_prix or pr.prix)|euros }}{% elif sku_annonce.prix_conseille %}<span class="doux">conseillé : {{ sku_annonce.prix_conseille|euros }}</span>{% else %}—{% endif %}</dd>
+          <dt>SKU</dt><dd class="code">{{ sku_annonce.sku }}</dd>
         </dl>
       </div>
     </section>

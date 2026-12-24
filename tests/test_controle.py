@@ -343,3 +343,33 @@ def test_suivant_juste_sous_les_photos(client, conn):
     page = client.get(f"/pieces/{codes[0]}").get_data(as_text=True)
     assert page.count("data-nav-suivante") == 2          # en haut de la fiche et juste sous les photos
     assert page.index("piece-photos") < page.rindex("data-nav-suivante")
+
+
+def test_suivant_sur_la_fiche_produit_et_son_annonce(client, conn):
+    from io import BytesIO
+    from PIL import Image
+    lot, codes = recevoir_ecrans(client, conn, 3)
+    for i, code in enumerate(codes):
+        buf = BytesIO(); Image.new("RGB", (40, 20), "red").save(buf, "JPEG")
+        client.post(f"/pieces/{code}/photos", data={"photos": (BytesIO(buf.getvalue()), "a.jpg")},
+                    content_type="multipart/form-data")
+        client.post("/controle", data={"piece": code, "etat_technique": "fonctionnel", "grade": "A", "carton": "R-01"})
+    prs = [produits.produit_de_piece(conn, services.piece_par_code(conn, c))["code"] for c in codes]
+    page = client.get(f"/produits/{prs[1]}").get_data(as_text=True)
+    assert "<strong>2</strong> / 3" in page and page.count("data-nav-suivante") == 2
+    assert f'href="/produits/{prs[2]}"' in page and "data-tourner-photo" in page
+    assert page.index("data-tourner-photo") < page.rindex("data-nav-suivante")     # sous les photos
+    page = client.get(f"/produits/{prs[2]}/ebay").get_data(as_text=True)
+    assert "<strong>3</strong> / 3" in page and f"/produits/{prs[1]}/ebay" in page
+
+
+def test_fiche_produit_sku_sachet_et_prix_conseille(client, conn):
+    from stock.ebay import produits_ebay
+    lot, codes = recevoir_ecrans(client, conn, 1)
+    pr0 = produits.produit_de_piece(conn, services.piece_par_code(conn, codes[0]))
+    produits_ebay.enregistrer(conn, "Test", pr0, {**produits_ebay.brouillon(conn, pr0), "sku": ""})   # préparée avant
+    conn.execute("UPDATE annonces SET sku = NULL"); conn.commit()
+    client.post("/controle", data={"piece": codes[0], "etat_technique": "fonctionnel", "grade": "A", "carton": "R-01"})
+    pr = produits.produit_de_piece(conn, services.piece_par_code(conn, codes[0]))
+    page = client.get(f"/produits/{pr['code']}").get_data(as_text=True)
+    assert "R-01 1" in page

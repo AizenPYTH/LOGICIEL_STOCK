@@ -421,3 +421,20 @@ def statistiques(conn) -> dict:
                        " AND p.statut = 'en_stock')"),
         "pieces_vente": un("SELECT COUNT(*) FROM pieces WHERE statut = 'en_stock'"),
     }
+
+
+def voisins(conn, produit) -> dict | None:
+    """Produits du même type encore en stock, dans l'ordre modèle, couleur, grade, n° de sachet :
+    pour passer de l'un à l'autre (« Suivant ») sans revenir à la liste."""
+    codes = [r["code"] for r in conn.execute(
+        "SELECT x.code FROM produits x JOIN groupes g ON g.id = x.groupe_id WHERE g.categorie_id = ?"
+        " AND EXISTS (SELECT 1 FROM pieces p WHERE p.groupe_id = g.id AND p.statut IN ('en_stock', 'reservee'))"
+        " ORDER BY COALESCE(g.reference, ''), COALESCE(g.couleur, ''), COALESCE(g.grade, ''),"
+        " (SELECT MIN(COALESCE(b.code, '') || printf('%06d', COALESCE(p.numero, 0))) FROM pieces p"
+        "  LEFT JOIN bacs b ON b.id = p.bac_id WHERE p.groupe_id = g.id), x.id",
+        (produit["categorie_id"],))]
+    if len(codes) < 2 or produit["code"] not in codes:
+        return None
+    i = codes.index(produit["code"])
+    return {"precedente": codes[i - 1] if i > 0 else None, "suivante": codes[i + 1] if i + 1 < len(codes) else None,
+            "rang": i + 1, "total": len(codes)}

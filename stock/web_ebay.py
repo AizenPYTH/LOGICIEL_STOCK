@@ -639,7 +639,7 @@ def produit_ebay(code):
     a = produits_ebay.brouillon(c, pr)
     liste, provenance = photos_mod.pour_produit(c, pr)
     return render_template(
-        "produit_ebay.html", produit=pr, a=a, r=r, etat_ebay=compte.etat(c), ETATS=compte.ETATS,
+        "produit_ebay.html", produit=pr, voisines=produits.voisins(c, pr), a=a, r=r, etat_ebay=compte.etat(c), ETATS=compte.ETATS,
         sku_auto=poste.sku(c, pr["code"]),
         LIBELLE_ETAT=compte.LIBELLE_ETAT, photos=liste, provenance=provenance,
         captures=photos_mod.captures(liste, dossier_photos()),
