@@ -36,6 +36,7 @@
       <option value="en_ligne" {{ 'selected' if filtre.annonce == 'en_ligne' }}>En ligne</option></select>
     <label class="case-ligne"><input type="checkbox" name="tout" value="1" {{ 'checked' if tout }} onchange="this.form.submit()"><span>Inclure les épuisés</span></label>
     <button type="submit" class="secondaire">{{ icone('filtre') }}Filtrer</button>
+    {% if filtre.q or filtre.categorie or filtre.reference or filtre.grade or filtre.annonce or tout %}<a class="bouton discret petit" href="{{ url_for('stock.produits', reset=1) }}">Tout afficher</a>{% endif %}
   </form>
 
   {% if produits %}

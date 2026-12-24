@@ -389,6 +389,11 @@ def ebay_annonces():
     return render_template("ebay_annonces.html", lignes=lignes, vignettes=vignettes, **contexte)
 
 
+def _voisins_filtre(c, pr):
+    from .web_atelier import _voisins_filtre as voisins
+    return voisins(c, pr)
+
+
 @bp.route("/ebay/brouillons/supprimer", methods=["POST"])
 def ebay_brouillons_supprimer():
     """Supprime des annonces préparées jamais envoyées sur eBay (essais) : le produit et ses pièces restent."""
@@ -679,7 +684,7 @@ def produit_ebay(code):
     a = produits_ebay.brouillon(c, pr)
     liste, provenance = photos_mod.pour_produit(c, pr)
     return render_template(
-        "produit_ebay.html", produit=pr, voisines=produits.voisins(c, pr), a=a, r=r, etat_ebay=compte.etat(c), ETATS=compte.ETATS,
+        "produit_ebay.html", produit=pr, voisines=_voisins_filtre(c, pr), a=a, r=r, etat_ebay=compte.etat(c), ETATS=compte.ETATS,
         sku_auto=poste.sku(c, pr["code"]),
         LIBELLE_ETAT=compte.LIBELLE_ETAT, photos=liste, provenance=provenance,
         captures=photos_mod.captures(liste, dossier_photos()),

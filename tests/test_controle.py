@@ -456,3 +456,21 @@ def test_annonce_ecran_comme_les_anciennes(client, conn):
     assert "testée et fonctionnelle" in xml and "<VATPercent>20</VATPercent>" in xml
     r = {"ebay_politique_retour": "1", "ebay_politiques_cache": json.dumps({"retour": [{"id": "1", "nom": "Retours acceptés,Acheteur,14 jours"}]})}
     assert fiches._jours_retour(r) == 14
+
+
+def test_filtre_pieces_garde_et_suivant_dans_le_filtre(client, conn):
+    from stock.ebay import produits_ebay
+    lot, codes = recevoir_ecrans(client, conn, 3)
+    for c in codes:
+        client.post("/controle", data={"piece": c, "etat_technique": "fonctionnel", "grade": "A", "carton": "R-07"})
+    prs = [produits.produit_de_piece(conn, services.piece_par_code(conn, c)) for c in codes]
+    produits_ebay.enregistrer(conn, "Test", prs[1], produits_ebay.brouillon(conn, prs[1]))
+    conn.execute("UPDATE annonces SET statut = 'publiee', annonce_id = '999'"); conn.commit()   # le 2e est en ligne
+    page = client.get("/produits?annonce=sans").get_data(as_text=True)
+    assert prs[0]["code"] in page and prs[1]["code"] not in page
+    page = client.get("/produits").get_data(as_text=True)          # retour à la liste : filtre gardé
+    assert prs[1]["code"] not in page and "Tout afficher" in page
+    page = client.get(f"/produits/{prs[0]['code']}").get_data(as_text=True)
+    assert f'href="/produits/{prs[2]["code"]}"' in page and "<strong>1</strong> / 2" in page   # saute celui en ligne
+    page = client.get("/produits?reset=1").get_data(as_text=True)
+    assert prs[1]["code"] in page

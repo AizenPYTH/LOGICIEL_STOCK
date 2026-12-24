@@ -178,7 +178,7 @@
 {% macro nav_voisines(v, route) -%}
 {% if v %}<nav class="nav-voisines" aria-label="Pièce précédente ou suivante">
   {% if v.precedente %}<a class="bouton secondaire" data-nav-precedente href="{{ url_for(route, code=v.precedente) }}">← Précédent <span class="mono doux">{{ v.precedente }}</span></a>{% else %}<span class="bouton secondaire desactive">← Précédent</span>{% endif %}
-  <span class="nav-rang"><strong>{{ v.rang }}</strong> / {{ v.total }}</span>
+  <span class="nav-rang"><strong>{{ v.rang }}</strong> / {{ v.total }}{% if v.filtre %} <a class="doux petit" href="{{ url_for('stock.produits') }}">(filtre de la liste)</a>{% endif %}</span>
   {% if v.suivante %}<a class="bouton primaire" data-nav-suivante href="{{ url_for(route, code=v.suivante) }}">Suivant <span class="mono">{{ v.suivante }}</span> →</a>{% else %}<span class="bouton secondaire desactive">Suivant →</span>{% endif %}
   <span class="doux petit">Touches ← →</span>
 </nav>{% endif %}

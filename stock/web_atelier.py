@@ -8,7 +8,7 @@ import re
 from datetime import date, datetime
 from pathlib import Path
 
-from flask import (Response, abort, current_app, flash, jsonify, redirect, render_template, request, send_from_directory, url_for)
+from flask import (Response, abort, current_app, flash, jsonify, redirect, render_template, request, send_from_directory, session, url_for)
 from werkzeug.utils import secure_filename
 
 from . import (apple, atelier, bibliotheque, factures, impression, parcours, photos, produits, reception, services,
@@ -1328,11 +1328,48 @@ def gabarit_supprimer(gid):
 # Produits récupérés (groupes de pièces identiques)
 # --------------------------------------------------------------------------
 
+CLES_FILTRE_PRODUITS = ("q", "categorie", "reference", "grade", "annonce", "tout")
+
+
+def _filtre_produits() -> dict:
+    """Filtre de la page Pièces : celui de l'adresse, sinon le dernier utilisé (gardé pour revenir à la liste
+    et pour « Suivant » sur la fiche d'un produit)."""
+    if request.args.get("reset"):
+        session.pop("filtre_produits", None)
+        return {k: "" for k in CLES_FILTRE_PRODUITS}
+    if any(k in request.args for k in CLES_FILTRE_PRODUITS):
+        f = {k: request.args.get(k, "").strip() for k in CLES_FILTRE_PRODUITS}
+        session["filtre_produits"] = f
+        return f
+    return {k: "" for k in CLES_FILTRE_PRODUITS} | dict(session.get("filtre_produits") or {})
+
+
+def _lister_filtre(c, f: dict):
+    return produits.lister(c, f.get("q", ""), f.get("categorie", ""), f.get("reference", ""), f.get("grade", ""),
+                           f.get("tout") != "1", f.get("annonce", ""))
+
+
+def _voisins_filtre(c, pr):
+    """Précédent / Suivant dans la liste filtrée de la page Pièces (même ordre qu'à l'écran)."""
+    f = session.get("filtre_produits")
+    if f and any(f.get(k) for k in CLES_FILTRE_PRODUITS):
+        codes = [r["code"] for r in _lister_filtre(c, f)]
+        if pr["code"] in codes:
+            if len(codes) < 2:
+                return None
+            i = codes.index(pr["code"])
+            return {"precedente": codes[i - 1] if i > 0 else None,
+                    "suivante": codes[i + 1] if i + 1 < len(codes) else None, "rang": i + 1, "total": len(codes),
+                    "filtre": True}
+    return produits.voisins(c, pr)
+
+
 @bp.route("/produits", endpoint="produits")
 def produits_page():
     c = conn()
-    filtre = {k: request.args.get(k, "").strip() for k in ("q", "categorie", "reference", "grade", "annonce")}
-    tout = request.args.get("tout") == "1"
+    f = _filtre_produits()
+    filtre = {k: f.get(k, "") for k in ("q", "categorie", "reference", "grade", "annonce")}
+    tout = f.get("tout") == "1"
     p661 = apple.piece_661(filtre["q"])
     if p661 and p661["references"]:  # 661-… cherché : les écrans des références qu'il désigne
         filtre["categorie"] = p661["piece"]
@@ -1381,7 +1418,7 @@ def produit(code):
     params = services.parametres(c)
     photos_produit = photos.de_produit(c, pr["id"])
     return render_template(
-        "produit.html", pr=pr, voisines=produits.voisins(c, pr), sku_annonce=_sku_annonce(c, pr), douteuses=photos.captures([*photos_produit, *liste_photos], _dossier_photos()), pieces=produits.pieces_du_groupe(c, pr["groupe_id"], ("en_stock", "reservee", "interne")),
+        "produit.html", pr=pr, voisines=_voisins_filtre(c, pr), sku_annonce=_sku_annonce(c, pr), douteuses=photos.captures([*photos_produit, *liste_photos], _dossier_photos()), pieces=produits.pieces_du_groupe(c, pr["groupe_id"], ("en_stock", "reservee", "interne")),
         vendues=produits.pieces_du_groupe(c, pr["groupe_id"], ("vendue",)),
         caracteristiques=produits.caracteristiques(c, pr), photos_produit=photos_produit,
         photos_annonce=liste_photos, provenance=provenance,
