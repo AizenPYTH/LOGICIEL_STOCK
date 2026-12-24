@@ -276,3 +276,29 @@ def test_galerie_hors_du_formulaire_de_controle(client, conn):
     fin = page.index("</form>", debut)
     assert "<form" not in page[debut:fin]
     assert 'form="form-controle"' in page
+
+
+def test_bouton_tourner_sur_toutes_les_pages_de_l_ecran(client, conn):
+    from io import BytesIO
+    from PIL import Image
+    lot, codes = recevoir_ecrans(client, conn, 1)
+    buf = BytesIO(); Image.new("RGB", (40, 20), "red").save(buf, "JPEG")
+    client.post(f"/pieces/{codes[0]}/photos", data={"photos": (BytesIO(buf.getvalue()), "a.jpg")},
+                content_type="multipart/form-data")
+    client.post("/controle", data={"piece": codes[0], "etat_technique": "fonctionnel", "grade": "A", "carton": "R-01"})
+    pr = produits.produit_de_piece(conn, services.piece_par_code(conn, codes[0]))
+    for url in (f"/pieces/{codes[0]}", f"/pieces/{codes[0]}/ebay", f"/produits/{pr['code']}", f"/produits/{pr['code']}/ebay",
+                f"/controle?code={codes[0]}"):
+        page = client.get(url).get_data(as_text=True)
+        assert "data-tourner-photo" in page, url
+
+
+def test_fiche_ecran_precedent_suivant(client, conn):
+    lot, codes = recevoir_ecrans(client, conn, 3)
+    from stock import atelier
+    ordre = [p["code"] for p in atelier.a_controler(conn)]
+    page = client.get(f"/pieces/{ordre[1]}").get_data(as_text=True)
+    assert "<strong>2</strong> / 3" in page
+    assert f'href="/pieces/{ordre[2]}"' in page and f'href="/pieces/{ordre[0]}"' in page
+    page = client.get(f"/pieces/{ordre[2]}/ebay").get_data(as_text=True)
+    assert "<strong>3</strong> / 3" in page and f'/pieces/{ordre[1]}/ebay' in page

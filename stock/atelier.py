@@ -1352,3 +1352,24 @@ def numeroter_a_l_avance(conn, operateur, pieces, carton: str, nombre: int) -> l
     if not faites:
         raise ErreurMetier("Aucun écran à numéroter : ils ont déjà tous un numéro.")
     return faites
+
+
+def voisines(conn, piece) -> dict | None:
+    """Pièces du même type reçues ensemble (même palette ou même Mac), dans l'ordre de la page Contrôle
+    (modèle, couleur, arrivée) : pour passer de l'une à l'autre sans revenir en arrière."""
+    mac = conn.execute("SELECT id, lot_id, statut FROM macs WHERE id = ?", (piece["mac_id"],)).fetchone()
+    if mac is None:
+        return None
+    if mac["statut"] == "piece_seule":   # pièces reçues seules : toute la palette (un support par ligne reçue)
+        filtre, args = "m.lot_id = ? AND m.statut = 'piece_seule'", [mac["lot_id"]]
+    else:
+        filtre, args = "m.id = ?", [mac["id"]]
+    codes = [r["code"] for r in conn.execute(
+        "SELECT p.code FROM pieces p JOIN macs m ON m.id = p.mac_id WHERE " + filtre + " AND p.categorie_id = ?"
+        " ORDER BY COALESCE(json_extract(p.attributs, '$.reference'), ''), COALESCE(json_extract(p.attributs, '$.couleur'), ''), p.id",
+        (*args, piece["categorie_id"]))]
+    if len(codes) < 2 or piece["code"] not in codes:
+        return None
+    i = codes.index(piece["code"])
+    return {"precedente": codes[i - 1] if i > 0 else None, "suivante": codes[i + 1] if i + 1 < len(codes) else None,
+            "rang": i + 1, "total": len(codes)}

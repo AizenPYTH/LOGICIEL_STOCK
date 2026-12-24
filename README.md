@@ -769,7 +769,8 @@ numéroté garde son numéro si on le corrige ; un numéro n'est jamais réutili
 « R-01 1 », le QR et le modèle. Le contrôle garde ce numéro.
 
 **Photo à l'envers** : bouton ↻ en haut à gauche de la photo (page Contrôle, fiche de la pièce, produit…) :
-un quart de tour vers la droite à chaque clic, sans perdre ce qui est coché.
+un quart de tour vers la droite à chaque clic, sans perdre ce qui est coché. Fiche d'un écran : « ← Précédent »
+et « Suivant → » (ou les flèches du clavier) passent aux autres écrans de la palette, dans l'ordre de la page Contrôle.
 
 La liste « À contrôler » est rangée par modèle puis couleur : les A1932 gris à la suite, puis les A1932 argent…
 

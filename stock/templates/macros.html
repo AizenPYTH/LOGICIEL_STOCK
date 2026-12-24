@@ -87,6 +87,11 @@
   </nav>
 {%- endmacro %}
 
+{# ↻ : un quart de tour vers la droite (bouton simple, jamais un formulaire : utilisable dans un autre formulaire). #}
+{% macro bouton_tourner(ph) -%}
+  <button type="button" class="tourner-photo" data-tourner-photo="{{ url_for('stock.photo_tourner', photo_id=ph.id) }}" title="Tourner d'un quart de tour" aria-label="Tourner la photo">↻</button>
+{%- endmacro %}
+
 {% macro photos(liste, url_envoi, url_photo='stock.photo', texte="Ajouter", douteuses=()) -%}
   <div class="photos" data-photos data-url="{{ url_envoi }}">
     {% for ph in liste %}
@@ -94,9 +99,7 @@
         {% if ph.id in douteuses %}<span class="alerte-photo">{{ icone('alerte') }}Capture d'écran ?</span>{% endif %}
         <a href="{{ url_for(url_photo, photo_id=ph.id, v=ph.fichier) }}" target="_blank"><img src="{{ url_for(url_photo, photo_id=ph.id, v=ph.fichier) }}" alt="" loading="lazy"></a>
         {% if ph.legende %}<span class="legende">{{ ph.legende }}</span>{% endif %}
-        <form class="tourner" action="{{ url_for('stock.photo_tourner', photo_id=ph.id) }}" method="post">
-          <button type="submit" class="secondaire" title="Tourner d'un quart de tour">↻</button>
-        </form>
+        {{ bouton_tourner(ph) }}
         <form action="{{ url_for('stock.photo_supprimer', photo_id=ph.id) }}" method="post" data-confirmer="Supprimer cette photo ?" data-confirmer-bouton="Supprimer">
           <input type="hidden" name="retour" value="{{ request.full_path }}">
           <button type="submit" class="secondaire" title="Supprimer">{{ icone('corbeille') }}</button>
@@ -168,4 +171,15 @@
 {# Chiffres clés en haut d'une fiche : libellé discret, valeur bien lisible. #}
 {% macro cles(liste) -%}
   <div class="cles">{% for k, v in liste %}<div class="cle"><span>{{ k }}</span><strong>{{ v }}</strong></div>{% endfor %}</div>
+{%- endmacro %}
+
+
+{# ← Précédente · 3 / 40 · Suivante → (touches flèches gauche/droite) entre les pièces reçues ensemble. #}
+{% macro nav_voisines(v, route) -%}
+{% if v %}<nav class="nav-voisines" aria-label="Pièce précédente ou suivante">
+  {% if v.precedente %}<a class="bouton secondaire" data-nav-precedente href="{{ url_for(route, code=v.precedente) }}">← Précédent <span class="mono doux">{{ v.precedente }}</span></a>{% else %}<span class="bouton secondaire desactive">← Précédent</span>{% endif %}
+  <span class="nav-rang"><strong>{{ v.rang }}</strong> / {{ v.total }}</span>
+  {% if v.suivante %}<a class="bouton primaire" data-nav-suivante href="{{ url_for(route, code=v.suivante) }}">Suivant <span class="mono">{{ v.suivante }}</span> →</a>{% else %}<span class="bouton secondaire desactive">Suivant →</span>{% endif %}
+  <span class="doux petit">Touches ← →</span>
+</nav>{% endif %}
 {%- endmacro %}

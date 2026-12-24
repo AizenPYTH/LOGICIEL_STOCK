@@ -1119,19 +1119,27 @@ document.addEventListener('change', function (e) {
 });
 
 /* Photo à l'envers : ↻ tourne d'un quart de tour sans recharger la page (les choix en cours restent). */
-document.addEventListener('submit', function (e) {
-  var f = e.target;
-  if (!f.classList || !f.classList.contains('tourner')) return;
+document.addEventListener('click', function (e) {
+  var bouton = e.target.closest && e.target.closest('[data-tourner-photo]');
+  if (!bouton) return;
   e.preventDefault();
-  var bouton = f.querySelector('button');
-  if (bouton) bouton.disabled = true;
-  fetch(f.action, { method: 'POST', headers: { 'X-Requested-With': 'fetch' } }).then(function (r) {
+  e.stopPropagation();
+  bouton.disabled = true;
+  fetch(bouton.getAttribute('data-tourner-photo'), { method: 'POST', headers: { 'X-Requested-With': 'fetch' } }).then(function (r) {
     if (!r.ok) throw new Error();
     var t = '&t=' + Date.now();
-    var photo = f.closest('.photo');
+    var photo = bouton.closest('.photo') || bouton.parentNode;
     photo.querySelectorAll('img').forEach(function (img) { img.src = img.src.replace(/&t=\d+/, '') + t; });
-    photo.querySelectorAll('a').forEach(function (a) { a.href = a.href.replace(/&t=\d+/, '') + t; });
-  }).catch(function () { alert("Impossible de tourner cette photo."); }).finally(function () {
-    if (bouton) bouton.disabled = false;
-  });
+    photo.querySelectorAll('a[href*="/photos/"]').forEach(function (a) { a.href = a.href.replace(/&t=\d+/, '') + t; });
+  }).catch(function () { alert("Impossible de tourner cette photo."); }).finally(function () { bouton.disabled = false; });
+}, true);
+
+/* Fiche d'une pièce : flèches ← → pour passer à la précédente / suivante (hors champ de saisie). */
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  var t = e.target;
+  if (t && (t.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(t.tagName))) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  var lien = document.querySelector(e.key === 'ArrowLeft' ? '[data-nav-precedente]' : '[data-nav-suivante]');
+  if (lien) { e.preventDefault(); location.href = lien.href; }
 });

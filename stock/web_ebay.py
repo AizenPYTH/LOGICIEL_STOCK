@@ -11,6 +11,7 @@ from . import produits, services
 from .ebay import annonces, api, compte, ebay_manager, poste, produits_ebay, synchro
 from .ebay.client import ErreurEbay
 from .services import ErreurMetier
+from . import atelier as atelier_mod
 from .web import bp, conn, ecrire, operateur, retour_sur
 
 TAILLE_MAX_PHOTO = photos_mod.TAILLE_MAX
@@ -785,7 +786,7 @@ def piece_ebay(code):
     r = compte.reglages(c)
     a = annonces.brouillon(c, p)
     return render_template(
-        "piece_ebay.html", piece=p, a=a, r=r, etat_ebay=compte.etat(c), ETATS=compte.ETATS,
+        "piece_ebay.html", piece=p, voisines=atelier_mod.voisines(c, p), a=a, r=r, etat_ebay=compte.etat(c), ETATS=compte.ETATS,
         LIBELLE_ETAT=compte.LIBELLE_ETAT, photos=annonces.photos(c, p["id"]),
         prix_memoire=annonces.prix_deja_utilise(c, p),
         manque=annonces.reglages_manquants(r),

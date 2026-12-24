@@ -1137,6 +1137,14 @@ tr.ligne-cliquable:hover td { background: var(--survol, rgba(0,0,0,.03)); }
 .carton-numero { padding-bottom: 8px; }
 .carton-numero strong { font-size: 16px; }
 
-.photo form.tourner { right: auto; left: 6px; }
-.photo form.tourner button { font-size: 17px; line-height: 1; }
+.photo { position: relative; }
+.photo .tourner-photo { position: absolute; top: 6px; left: 6px; z-index: 2; width: 30px; height: 30px; padding: 0; border-radius: 7px;
+  border: 1px solid var(--bord); background: rgba(255,255,255,.95); color: #111827; font-size: 18px; line-height: 1; cursor: pointer;
+  opacity: 0; transition: opacity var(--transition); }
+.photo:hover .tourner-photo, .photo .tourner-photo:focus { opacity: 1; }
+@media (hover: none) { .photo .tourner-photo { opacity: 1; } }
 @media (hover: none) { .photo form { opacity: 1; } }
+
+.nav-voisines { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.nav-voisines .nav-rang { min-width: 70px; text-align: center; }
+.nav-voisines .desactive { opacity: .4; pointer-events: none; }

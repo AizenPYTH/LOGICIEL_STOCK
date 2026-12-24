@@ -1,8 +1,9 @@
 {% extends "base.html" %}
-{% from "macros.html" import badge, tete with context %}
+{% from "macros.html" import badge, tete, bouton_tourner, nav_voisines with context %}
 {% block titre %}eBay {{ piece.code }}{% endblock %}
 {% block fil %}<a class="muet" href="{{ url_for('stock.ebay_annonces') }}">Annonces eBay</a><span class="muet">/</span><strong class="code">{{ piece.code }}</strong>{% endblock %}
 {% block contenu %}
+{{ nav_voisines(voisines, "stock.piece_ebay") }}
 {% call tete("Annonce eBay", piece.categorie ~ (" · " ~ piece.description if piece.description else "") ~ " · " ~ (piece.modele or "modèle non renseigné") ~ " · " ~ piece.mac_code ~ " · " ~ piece.lot_code, surtitre="Vente", code=piece.code) %}
   {% if a.statut %}{{ badge(a.statut, STATUTS_ANNONCE) }}{% endif %}
   {% if url_ebay and a.statut == 'publiee' %}<a class="bouton secondaire" href="{{ url_ebay }}" target="_blank" rel="noopener">{{ icone('externe') }}Voir sur eBay</a>{% endif %}
@@ -104,7 +105,7 @@
       <div class="carte-corps">
         <div class="photos" data-photos data-url="{{ url_for('stock.piece_photos', code=piece.code) }}">
           {% for ph in photos %}
-            <div class="photo"><img src="{{ url_for('stock.photo', photo_id=ph.id) }}" alt="Photo {{ loop.index }}" loading="lazy"><span class="rang">{{ loop.index }}{% if ph.url_ebay %} · eBay{% endif %}</span></div>
+            <div class="photo"><img src="{{ url_for('stock.photo', photo_id=ph.id, v=ph.fichier) }}" alt="Photo {{ loop.index }}" loading="lazy">{{ bouton_tourner(ph) }}<span class="rang">{{ loop.index }}{% if ph.url_ebay %} · eBay{% endif %}</span></div>
           {% endfor %}
           <label class="photo ajouter">{{ icone('plus', 20) }}<span>Ajouter</span>
             <input type="file" accept="image/*" multiple data-envoi-photos aria-label="Ajouter des photos"></label>

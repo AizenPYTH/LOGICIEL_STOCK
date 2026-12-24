@@ -1541,6 +1541,7 @@ def piece(code):
     photos_piece = photos.de_piece(c, p["id"])
     return render_template(
         "piece.html", piece=p, trace=services.trace_piece(p), attrs=produits.lire_attributs(p),
+        voisines=atelier.voisines(c, p),
         photos_reference=(_biblio_a_jour(c), bibliotheque.pour_piece(c, p))[1], USAGES_BIBLIO=bibliotheque.USAGES,
         bilan_suppression=suppression.bilan_piece(c, p),
         historique=services.historique(c, p["code"], 50), photos_piece=photos_piece,
