@@ -87,10 +87,11 @@
       {% else %}<div class="carte-corps"><p class="doux">Aucun résultat de diagnostic pour cette pièce.</p></div>{% endif %}
     {% endcall %}
 
-    {% call repli("Photos de cette pièce", "photo", cle="piece-photos") %}
+    {% call repli("Photos de cette pièce", "photo", ouvert=True, cle="piece-photos") %}
       <div class="carte-corps">
         <p class="doux petit" style="margin-bottom:10px">Pour une pièce avec un défaut. Les photos communes se mettent sur le produit.</p>
         {{ galerie(photos_piece, url_for('stock.piece_photos', code=piece.code), douteuses=douteuses) }}
+        {% if voisines %}<div style="margin-top:14px">{{ nav_voisines(voisines, "stock.piece") }}</div>{% endif %}
         {% if photos_reference %}
         <div class="photos-reference" data-photos-reference>
           <p class="sous" style="margin:10px 0 6px"><strong>Photo de référence</strong> — pour reconnaître la pièce ; ce n'est pas la vôtre et elle n'est jamais mise dans une annonce.</p>

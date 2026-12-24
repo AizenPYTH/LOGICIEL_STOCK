@@ -110,6 +110,7 @@
           <label class="photo ajouter">{{ icone('plus', 20) }}<span>Ajouter</span>
             <input type="file" accept="image/*" multiple data-envoi-photos aria-label="Ajouter des photos"></label>
         </div>
+        {% if voisines %}<div style="margin-top:14px">{{ nav_voisines(voisines, "stock.piece_ebay") }}</div>{% endif %}
         <p class="aide">Ou depuis le Zebra : scannez la pièce → « Photos ». La 1<sup>re</sup> photo est la photo principale.</p>
       </div>
     </section>

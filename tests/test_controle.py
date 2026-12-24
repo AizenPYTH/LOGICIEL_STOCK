@@ -336,3 +336,10 @@ def test_annonces_ecrans_titre_description_prix_livraison(client, conn):
     pr = produits.produit_de_piece(conn, services.piece_par_code(conn, codes[0]))
     assert produits_ebay.reglages_pour(conn, pr)["ebay_politique_livraison"] == "369362422023"
     assert produits_ebay.reglages_pour(conn, pr)["ebay_tva"] == "20"
+
+
+def test_suivant_juste_sous_les_photos(client, conn):
+    lot, codes = recevoir_ecrans(client, conn, 2)
+    page = client.get(f"/pieces/{codes[0]}").get_data(as_text=True)
+    assert page.count("data-nav-suivante") == 2          # en haut de la fiche et juste sous les photos
+    assert page.index("piece-photos") < page.rindex("data-nav-suivante")
