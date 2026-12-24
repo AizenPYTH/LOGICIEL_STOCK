@@ -139,6 +139,13 @@
             {% for pol in liste %}<option value="{{ pol.id }}" {{ 'selected' if r['ebay_politique_' ~ cle] == pol.id }}>{{ pol.nom }}</option>{% endfor %}
           </select>
         {% endfor %}
+        {% set liste = politiques.get('livraison', []) %}
+        <label for="pol_ecrans">Livraison des écrans complets (colis)</label>
+        <select id="pol_ecrans" name="ebay_politique_livraison_ecrans" {{ 'disabled' if not liste }}>
+          <option value="">— la même que les autres pièces —</option>
+          {% for pol in liste %}<option value="{{ pol.id }}" {{ 'selected' if r.ebay_politique_livraison_ecrans == pol.id }}>{{ pol.nom }}{% if pol.id not in pol.nom %} ({{ pol.id }}){% endif %}</option>{% endfor %}
+        </select>
+        <p class="aide">Ex. : Colissimo 5 €, Chronopost 13 €, Colissimo international 15 €. Utilisée pour toutes les annonces d'écrans.</p>
         <label for="ebay_emplacement">Emplacement d'expédition</label>
         <select id="ebay_emplacement" name="ebay_emplacement" {{ 'disabled' if not emplacements }}>
           {% if not emplacements %}<option value="">— aucun : créez-le ci-dessous —</option>{% else %}<option value="">— choisir —</option>{% endif %}

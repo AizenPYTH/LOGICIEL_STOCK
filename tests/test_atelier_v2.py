@@ -149,7 +149,7 @@ def test_toutes_les_pieces_original_par_defaut(conn):
                                     imprimer=False)
     p = services.piece_par_code(conn, r["crees"][0])
     assert p["origine"] == "apple" and "démontée d'un MacBook Apple" in p["preuve_origine"]
-    assert produits.titre_ebay(conn, produits.produit_de_piece(conn, p)).startswith("ORIGINAL Apple")
+    assert produits.titre_ebay(conn, produits.produit_de_piece(conn, p)).startswith("Écran ORIGINAL Apple")
 
 
 def test_original_apple_exige_une_preuve(conn):
@@ -163,7 +163,7 @@ def test_original_apple_exige_une_preuve(conn):
     p = services.piece_par_code(conn, r["crees"][0])
     assert p["origine"] == "apple" and "jamais ouvert" in p["preuve_origine"] and "Ali" in p["preuve_origine"]
     pr = produits.produit_de_piece(conn, p)
-    assert produits.titre_ebay(conn, pr).startswith("ORIGINAL Apple MacBook Air A1466")
+    assert produits.titre_ebay(conn, pr).startswith("Écran ORIGINAL Apple MacBook Air 13\" A1466")
 
 
 def test_titre_sans_original_sans_preuve(conn):

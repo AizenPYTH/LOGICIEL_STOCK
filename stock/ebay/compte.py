@@ -33,6 +33,7 @@ REGLAGES_PAR_DEFAUT = {
     "ebay_refresh_expire": "0",
     "ebay_utilisateur": "",
     "ebay_politique_livraison": "",
+    "ebay_politique_livraison_ecrans": "",   # écrans (colis) : ex. Colissimo 5 €, Chronopost 13 €, international 15 €
     "ebay_politique_paiement": "",
     "ebay_politique_retour": "",
     "ebay_emplacement": "",

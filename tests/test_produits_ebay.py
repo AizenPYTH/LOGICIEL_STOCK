@@ -30,7 +30,7 @@ def test_preparation_en_masse_et_refus_original(conn):
     assert r["crees"] == [pr["code"]] and r["ignores"] == ["PR-99999 : produit introuvable"]
     assert produits_ebay.preparer(conn, "Ali", [pr["code"]])["existants"] == [pr["code"]]
     a = produits_ebay.brouillon(conn, pr)
-    assert a["titre"].startswith("Apple MacBook Air A1466") and "Grade A" in a["titre"]
+    assert a["titre"].startswith("Écran Apple MacBook Air 13\" A1466") and "Grade A" in a["titre"]
     assert "ORIGINAL" not in a["titre"].upper().split() and len(a["titre"]) <= 80
     assert a["categorie_id"] == "31569"
     # Le mot ORIGINAL n'est jamais accepté sans origine Apple prouvée.

@@ -309,8 +309,66 @@ def contenu_titre(conn, contenu: list[str]) -> str:
 ANNEES_DANS_TITRE = ("ECR", "TC")
 
 
+def _annees_courtes(annees: list[int]) -> str:
+    annees = sorted(set(annees))
+    if not annees:
+        return ""
+    return str(annees[0]) if len(annees) == 1 else f"{annees[0]}-{annees[-1]}"
+
+
+def titre_ecran(conn, produit) -> str:
+    """Titre d'un écran complet, pensé pour la recherche eBay en français :
+    « Écran ORIGINAL Apple MacBook Air 13" A1932 A2179 2018-2020 Gris Sidéral Grade A [défaut] ».
+    80 caractères max : on retire d'abord le défaut, puis les années, « Apple », le modèle jumeau ;
+    jamais ORIGINAL, la référence, la couleur ni le grade."""
+    attrs = json.loads(produit["attributs"] or "{}")
+    ref = produit["reference"] or ""
+    jumeaux = apple.references_meme_ecran(ref) if ref else []
+    annees = [] if attrs.get("annee") else [a for r in [ref, *jumeaux] if r for a in apple.annees_reference(conn, r)]
+    annee = str(attrs["annee"]) if attrs.get("annee") else _annees_courtes(annees)
+    famille = attrs.get("famille") or ""
+    if not famille and ref:
+        ms = apple.modeles(conn, reference=ref)
+        famille = ms[0]["famille"] if ms else ""
+    pouces = attrs.get("pouces")
+    if not pouces and ref:
+        ms = apple.modeles(conn, reference=ref)
+        pouces = ms[0]["pouces"] if ms else None
+    taille = f'{int(float(pouces))}"' if pouces else ""
+    couleur = " ".join(m[:1].upper() + m[1:] for m in (produit["couleur"] or "").split())
+    if produit["grade"] == "HS":
+        grade = "HS Pour Pièces"
+    else:
+        grade = f"Grade {produit['grade']}" if produit["grade"] else ""
+    defauts = []
+    if str(produit["cle"]).startswith("UNIQUE|") and produit["grade"] != "HS":
+        from .atelier import defauts_controle
+        ligne = conn.execute("SELECT defauts FROM pieces WHERE groupe_id = ? AND defauts IS NOT NULL ORDER BY id LIMIT 1",
+                             (produit["groupe_id"],)).fetchone()
+        liste = defauts_controle("ECR")
+        defauts = [liste[d][2] for d in ((ligne["defauts"] or "").split(",") if ligne else []) if d in liste]
+
+    def composer(avec_defauts=2, avec_annee=True, avec_apple=True, avec_jumeaux=True):
+        return " ".join(m for m in [
+            "Écran", "ORIGINAL" if produit["origine"] == "apple" else None, "Apple" if avec_apple else None,
+            famille or "MacBook", taille, ref, *(jumeaux if avec_jumeaux else []), annee if avec_annee else None,
+            couleur, grade, *defauts[:avec_defauts]] if m)
+
+    # Un défaut passe avant les années (l'acheteur le voit tout de suite, moins de retours).
+    for essai in (dict(), dict(avec_defauts=1), dict(avec_defauts=1, avec_annee=False),
+                  dict(avec_defauts=1, avec_annee=False, avec_apple=False), dict(avec_defauts=0),
+                  dict(avec_defauts=0, avec_annee=False), dict(avec_defauts=0, avec_annee=False, avec_apple=False),
+                  dict(avec_defauts=0, avec_annee=False, avec_apple=False, avec_jumeaux=False)):
+        titre = composer(**essai)
+        if len(titre) <= 80:
+            return titre
+    return titre[:80].rsplit(" ", 1)[0]
+
+
 def titre_ebay(conn, produit, langue_couleur: str = "en") -> str:
     """Titre construit uniquement à partir des caractéristiques enregistrées (80 caractères max)."""
+    if produit["categorie_code"] == "ECR" and produit["reference"]:
+        return titre_ecran(conn, produit)
     attrs = json.loads(produit["attributs"] or "{}")
     original = produit["origine"] == "apple"
     annees = None

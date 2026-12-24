@@ -1404,3 +1404,19 @@ Options de l'exe : `--port 8765`, `--navigateur`, `--serveur` (sans fenêtre),
 `--demo` (démonstration : dossier `donnees-DEMO`, port 8775, eBay coupé).
 Sans console, les messages vont dans `donnees\journal.txt`. Variable
 `STOCK_DONNEES` pour placer les données ailleurs.
+
+### Annonces d'écrans complets (titre, description, prix, livraison)
+
+- **Titre** (80 caractères max, en français pour la recherche eBay) :
+  `Écran ORIGINAL Apple MacBook Air 13" A1932 A2179 2018-2020 Gris Sidéral Grade A`. Il contient le modèle
+  jumeau qui prend le même écran, les années, la couleur et le grade, puis le défaut principal s'il y a la place.
+  S'il manque de la place, le défaut passe avant les années.
+- **Description** : « FONCTIONNE PARFAITEMENT » (écran testé), le grade ne concerne que l'aspect, les défauts
+  constatés, la compatibilité, la livraison en colis (Colissimo 5 €, Chronopost 13 €, international 15 €) et la
+  facture avec TVA.
+- **Prix conseillés** (TTC, à partir des ventes passées de la boutique), pré-remplis s'il n'y a pas déjà de prix :
+  A1932/A2179 219 / 189 / 149 €, A1989 189 / 165 / 129 €, A2159 199 / 175 / 135 €, A1706/A1708 169 / 149 / 109 €
+  (grades A / B / C). Dès qu'un prix est modifié, le suivant de même modèle et même grade reprend ce prix.
+- **Livraison** : Paramètres → eBay → « Livraison des écrans complets (colis) » : la politique utilisée pour
+  tous les écrans. Les autres pièces gardent la politique de livraison habituelle. TVA : 20 % par défaut.
+- Annonces déjà préparées avant cette version : Atelier d'annonces → cocher → « Régénérer depuis la fiche ».

@@ -266,7 +266,7 @@ def valeurs(conn, pr, titre: str | None = None, provenance_photos: str = "") -> 
             from .atelier import defauts_controle
             mots = [defauts_controle(code)[d][2] for d in (unique["defauts"] or "").split(",")
                     if d in defauts_controle(code)]
-            if mots and v["titre_auto"] and "HS" not in v["titre_auto"]:
+            if mots and v["titre_auto"] and "HS" not in v["titre_auto"] and code != "ECR":   # écran : déjà dans titre_ecran
                 # Le défaut principal dans le titre (80 caractères max) : « Apple » est retiré s'il faut de la place.
                 base = v["titre_auto"]
                 essais = [f"{base} {' '.join(mots[:2])}", f"{base} {mots[0]}"]
@@ -276,6 +276,25 @@ def valeurs(conn, pr, titre: str | None = None, provenance_photos: str = "") -> 
                 if titre_long:
                     v["titre_auto"] = titre_long
                     v["titre"] = titre or titre_long
+    if code == "ECR" and grade in ("A", "B", "C"):
+        # Écran testé : il fonctionne parfaitement ; le grade ne parle que de l'aspect.
+        v["phrase_origine"] = (("Écran complet d'origine Apple (dalle, capot, charnières et nappe), testé et contrôlé"
+                                " dans notre atelier." if pr["origine"] == "apple"
+                                else "Écran complet, testé et contrôlé dans notre atelier.")
+                               + " La solution idéale pour remplacer un écran cassé, fissuré, rayé ou qui n'affiche plus :"
+                               " l'écran se remplace en bloc, sans démonter la dalle.")
+        esthetique = {
+            "A": "Grade A : très bel état esthétique, traces d'usage très légères ou invisibles.",
+            "B": "Grade B : bon état esthétique, légères traces d'usage visibles (micro-rayures, petites marques).",
+            "C": "Grade C : marques d'usage visibles (rayures, chocs ou taches), visibles sur les photos."
+                 " Idéal pour réparer à petit prix.",
+        }[grade]
+        v["grade_texte"] = (
+            "✔ FONCTIONNE PARFAITEMENT : écran testé sur un MacBook avant la mise en vente. Il s'allume,"
+            " l'image s'affiche normalement, le rétroéclairage et la nappe fonctionnent."
+            f" Le grade ({grade}) concerne uniquement l'aspect esthétique, pas le fonctionnement. "
+            + esthetique + (" " + v["grade_texte"].split("Défaut constaté :", 1)[1].join(["Défaut constaté :", ""])
+                            if "Défaut constaté :" in v["grade_texte"] else ""))
     if provenance_photos == "piece" or (provenance_photos and str(pr["cle"]).startswith("UNIQUE|")):
         v["photos"] = "Les photos montrent la pièce exacte que vous recevrez."
     elif provenance_photos:
@@ -509,8 +528,14 @@ def rendre_boutique(conn, modele: str, v: dict, pr, r: dict) -> str:
         corps = "".join(f"<p {_P}>{e(t)}</p>" for t in (v.get("grade_texte"), ) if t)
         corps += f"<p {_NOTE}>{e(v['photos'])}</p>" if v.get("photos") else ""
         morceaux.append(_section("etat", "État" + (f" — {e(v['grade_titre'])}" if v.get("grade_titre") else ""), corps))
-    if r.get("ebay_texte_livraison"):
-        morceaux.append(_section("livraison", "Livraison", f"<p {_P}>{e(r['ebay_texte_livraison'])}</p>"))
+    livraison = [r.get("ebay_texte_livraison") or ""]
+    if pr["categorie_code"] == "ECR":
+        livraison.append("Écran envoyé en colis rigide, calé et protégé : Colissimo suivi 5 €, Chronopost express 13 €,"
+                         " Colissimo international 15 €.")
+    if (r.get("ebay_tva") or "").strip():
+        livraison.append(f"Vendeur professionnel : facture avec TVA ({r['ebay_tva'].strip()} %) fournie sur demande.")
+    if any(livraison):
+        morceaux.append(_section("livraison", "Livraison", "".join(f"<p {_P}>{e(t)}</p>" for t in livraison if t)))
     if r.get("ebay_texte_retours"):
         morceaux.append(_section("retours", "Retours — 30 jours" if "30 jours" in r["ebay_texte_retours"] else "Retours",
                                  f"<p {_P}>{e(r['ebay_texte_retours'])}</p>"))

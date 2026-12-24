@@ -127,7 +127,7 @@ def test_a_tester_bloque_l_annonce_puis_annees_et_compatibles(client, conn):
     produits_ebay.controle(conn, [verif])
     assert "1 pièce pas encore contrôlée (Atelier → Contrôle)" in verif["problemes"]
     texte = fiches.pour_produit(conn, pr)
-    assert "A1932 2018 2019" in texte["titre"] and "Grade A" in texte["titre"] and len(texte["titre"]) <= 80
+    assert "A1932 A2179 2018-2020" in texte["titre"] and "Grade A" in texte["titre"] and len(texte["titre"]) <= 80
     assert "A1932 (2018, 2019) et MacBook Air 13,3\" A2179 (2020)" in texte["description"]
 
 
@@ -302,3 +302,37 @@ def test_fiche_ecran_precedent_suivant(client, conn):
     assert f'href="/pieces/{ordre[2]}"' in page and f'href="/pieces/{ordre[0]}"' in page
     page = client.get(f"/pieces/{ordre[2]}/ebay").get_data(as_text=True)
     assert "<strong>3</strong> / 3" in page and f'/pieces/{ordre[1]}/ebay' in page
+
+
+def test_annonces_ecrans_titre_description_prix_livraison(client, conn):
+    from stock.ebay import produits_ebay, compte
+    client.post("/reception", data={"fournisseur": "G", "date_reception": "2026-12-22", "prix_achat": "900", "contenu": "pieces"})
+    lot = conn.execute("SELECT * FROM lots ORDER BY id DESC LIMIT 1").fetchone()
+    lignes = [("A1932", "Gris sidéral"), ("A1989", "Argent"), ("A1706", "Gris sidéral")]
+    data = {"nb_lignes": "3"}
+    for i, (r, c) in enumerate(lignes):
+        data.update({f"categorie_{i}": str(_cat(conn, "ECR")), f"reference_{i}": r, f"couleur_{i}": c, f"quantite_{i}": "1",
+                     f"etat_{i}": "non_teste", f"grade_{i}": "", f"origine_{i}": "apple"})
+    client.post(f"/lots/{lot['code']}/pieces", data=data)
+    codes = [r[0] for r in conn.execute("SELECT p.code FROM pieces p JOIN macs m ON m.id = p.mac_id WHERE m.lot_id = ?"
+                                        " ORDER BY p.id", (lot["id"],))]
+    attendus = [
+        ('Écran ORIGINAL Apple MacBook Air 13" A1932 A2179 2018-2020 Gris Sidéral Grade A', "219.00"),
+        ('Écran ORIGINAL Apple MacBook Pro 13" A1989 A2159 Argent Grade B Petite Tache', "165.00"),
+        ('Écran ORIGINAL MacBook Pro 13" A1706 A1708 Gris Sidéral Grade C Coque Marquée', "109.00"),
+    ]
+    for code, g, d, (titre, prix) in zip(codes, "ABC", ([], ["tache_petite"], ["coque", "rayure_dalle"]), attendus):
+        client.post("/controle", data={"piece": code, "etat_technique": "fonctionnel", "grade": g, "defaut": d, "carton": "R-01"})
+        pr = produits.produit_de_piece(conn, services.piece_par_code(conn, code))
+        a = produits_ebay.brouillon(conn, pr)
+        assert (a["titre"], a["prix"]) == (titre, prix) and len(a["titre"]) <= 80
+        assert "FONCTIONNE PARFAITEMENT" in a["description"] and f"Le grade ({g}) concerne uniquement" in a["description"]
+        assert "Colissimo suivi 5 €, Chronopost express 13 €, Colissimo international 15 €" in a["description"]
+        assert "TVA (20 %)" in a["description"]
+        if d:
+            assert "Défaut constaté" in a["description"]
+    # Livraison propre aux écrans
+    compte.enregistrer(conn, {"ebay_politique_livraison": "111", "ebay_politique_livraison_ecrans": "369362422023"})
+    pr = produits.produit_de_piece(conn, services.piece_par_code(conn, codes[0]))
+    assert produits_ebay.reglages_pour(conn, pr)["ebay_politique_livraison"] == "369362422023"
+    assert produits_ebay.reglages_pour(conn, pr)["ebay_tva"] == "20"

@@ -309,6 +309,33 @@ def _depuis_ligne(ligne) -> dict:
     }
 
 
+def reglages_pour(conn, pr) -> dict:
+    """Réglages eBay pour ce produit : les écrans complets partent avec leur propre politique de livraison (colis)."""
+    r = dict(compte.reglages(conn))
+    if pr["categorie_code"] == "ECR" and r.get("ebay_politique_livraison_ecrans"):
+        r["ebay_politique_livraison"] = r["ebay_politique_livraison_ecrans"]
+    return r
+
+
+# Prix conseillés (TTC) des écrans complets d'origine, d'après les ventes passées de la boutique
+# (déc. 2026) ; c'est un point de départ : le prix reste modifiable annonce par annonce.
+PRIX_CONSEILLES_ECRANS = {
+    ("A1932", "A"): 219, ("A1932", "B"): 189, ("A1932", "C"): 149,
+    ("A2179", "A"): 219, ("A2179", "B"): 189, ("A2179", "C"): 149,
+    ("A1989", "A"): 189, ("A1989", "B"): 165, ("A1989", "C"): 129,
+    ("A2159", "A"): 199, ("A2159", "B"): 175, ("A2159", "C"): 135,
+    ("A1706", "A"): 169, ("A1706", "B"): 149, ("A1706", "C"): 109,
+    ("A1708", "A"): 169, ("A1708", "B"): 149, ("A1708", "C"): 109,
+}
+
+
+def prix_conseille(pr) -> str:
+    if pr["categorie_code"] != "ECR" or pr["origine"] != "apple":
+        return ""
+    p = PRIX_CONSEILLES_ECRANS.get((pr["reference"] or "", pr["grade"] or ""))
+    return f"{p:.2f}" if p else ""
+
+
 def brouillon(conn, pr) -> dict:
     """L'annonce enregistrée du produit, sinon un brouillon entièrement pré-rempli."""
     existante = annonce_du_produit(conn, pr["id"])
@@ -321,7 +348,7 @@ def brouillon(conn, pr) -> dict:
     return {
         "titre": texte["titre"],
         "description": texte["description"],
-        "prix": pr["prix"] or prix_deja_utilise(conn, pr) or "",
+        "prix": pr["prix"] or prix_deja_utilise(conn, pr) or prix_conseille(pr) or "",
         "etat": produits.condition_ebay(conn, pr["grade"]),
         "categorie_id": memo.get("categorie_ebay_id") or defaut[0],
         "categorie_nom": memo.get("categorie_ebay_nom") or defaut[1],
@@ -613,7 +640,7 @@ def _photos_ebay(conn, env, jeton, liste, dossier_photos: Path) -> list[str]:
 
 def publier(conn, operateur, pr, dossier_photos: Path) -> dict:
     """Publie (ou met à jour) l'annonce du produit avec la quantité disponible."""
-    r = compte.reglages(conn)
+    r = reglages_pour(conn, pr)
     ligne = annonce_du_produit(conn, pr["id"])
     if not ligne:
         raise ErreurMetier(f"{pr['code']} : préparez d'abord l'annonce.")

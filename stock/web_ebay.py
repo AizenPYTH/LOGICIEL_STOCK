@@ -133,7 +133,7 @@ def parametres_ebay():
     if request.method == "POST":
         f = request.form
         valeurs = {k: f.get(k) for k in (
-            "ebay_client_id", "ebay_runame", "ebay_environnement", "ebay_politique_livraison",
+            "ebay_client_id", "ebay_runame", "ebay_environnement", "ebay_politique_livraison", "ebay_politique_livraison_ecrans",
             "ebay_politique_paiement", "ebay_politique_retour", "ebay_emplacement", "ebay_tva", "ebay_etat_ok",
             "ebay_etat_defectueux", "ebay_etat_non_teste", "ebay_pied_description",
             "ebay_gabarit", "ebay_boutique_nom", "ebay_boutique_slogan", "ebay_boutique_logo", "ebay_boutique_accroche", "ebay_texte_livraison", "ebay_texte_retours") if k in f}
