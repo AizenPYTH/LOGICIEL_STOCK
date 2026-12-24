@@ -479,8 +479,11 @@ def ebay_revue():
         action = f.get("action", "enregistrer")
         affiches = [x for x in f.getlist("lignes") if x]
         coches = [x for x in f.getlist("publier") if x]
+        auto = bool(request.headers.get("X-Requested-With")) and action == "enregistrer"
         _, erreur = ecrire(lambda cx: _enregistrer_revue(cx, _lire_revue(f, affiches)),
-                           "Modifications enregistrées." if action == "enregistrer" else None)
+                           "Modifications enregistrées." if action == "enregistrer" and not auto else None)
+        if auto:      # enregistrement automatique pendant la saisie (prix, titre, SKU)
+            return ("", 400) if erreur else ("", 204)
         retour = url_for("stock.ebay_revue", codes=request.args.get("codes", ""))
         if erreur:
             return redirect(retour)

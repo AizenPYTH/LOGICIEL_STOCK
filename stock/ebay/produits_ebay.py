@@ -167,7 +167,14 @@ def valeur_auto(nom: str, pr, obligatoire: bool = False) -> str:
     if n == "gamme de produits compatible":
         return f"Pour Apple {a['famille']}" if a.get("famille") else ""
     if n in ("modele compatible", "modele"):
-        return modele_compatible(pr)
+        base = modele_compatible(pr)
+        if base and code == "ECR" and pr["reference"]:
+            # Écran identique sur le modèle jumeau (A1706/A1708…) : les deux références, pour la recherche eBay.
+            from .. import apple as _apple
+            jumeaux = [j for j in _apple.references_meme_ecran(pr["reference"]) if j and j not in base]
+            if jumeaux:
+                base = base.replace(pr["reference"], " / ".join([pr["reference"], *jumeaux]), 1)
+        return base
     if n == "type":
         return TYPE_PAR_CATEGORIE.get(code) or pr["nom_titre"] or pr["categorie"]
     if (n.startswith("taille d'ecran") or n == "taille de l'ecran") and a.get("pouces"):
@@ -210,7 +217,8 @@ def aspects_initiaux(pr, memo_aspects: dict) -> dict:
             aspects[nom] = [auto]
         elif valeur:
             aspects[nom] = valeur if isinstance(valeur, list) else [valeur]
-    for nom in ASPECTS_DE_BASE + ["Couleur"]:
+    extra = ["Couleur"] + (["Taille d'écran"] if pr["categorie_code"] == "ECR" else [])
+    for nom in ASPECTS_DE_BASE + extra:
         if nom not in aspects:
             v = valeur_auto(nom, pr)
             if v:
@@ -319,13 +327,13 @@ def reglages_pour(conn, pr) -> dict:
 
 # Prix conseillés (TTC) des écrans complets d'origine, d'après les ventes passées de la boutique
 # (déc. 2026) ; c'est un point de départ : le prix reste modifiable annonce par annonce.
-PRIX_CONSEILLES_ECRANS = {
-    ("A1932", "A"): 219, ("A1932", "B"): 189, ("A1932", "C"): 149,
-    ("A2179", "A"): 219, ("A2179", "B"): 189, ("A2179", "C"): 149,
-    ("A1989", "A"): 189, ("A1989", "B"): 165, ("A1989", "C"): 129,
-    ("A2159", "A"): 199, ("A2159", "B"): 175, ("A2159", "C"): 135,
-    ("A1706", "A"): 169, ("A1706", "B"): 149, ("A1706", "C"): 109,
-    ("A1708", "A"): 169, ("A1708", "B"): 149, ("A1708", "C"): 109,
+PRIX_CONSEILLES_ECRANS = {      # juste sous les écrans d'origine d'occasion les moins chers vus sur eBay.fr (déc. 2026)
+    ("A1932", "A"): 189, ("A1932", "B"): 169, ("A1932", "C"): 139,
+    ("A2179", "A"): 189, ("A2179", "B"): 169, ("A2179", "C"): 139,
+    ("A1989", "A"): 179, ("A1989", "B"): 155, ("A1989", "C"): 125,
+    ("A2159", "A"): 179, ("A2159", "B"): 155, ("A2159", "C"): 125,
+    ("A1706", "A"): 155, ("A1706", "B"): 139, ("A1706", "C"): 115,
+    ("A1708", "A"): 155, ("A1708", "B"): 139, ("A1708", "C"): 115,
 }
 
 

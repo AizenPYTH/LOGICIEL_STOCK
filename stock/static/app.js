@@ -1143,3 +1143,35 @@ document.addEventListener('keydown', function (e) {
   var lien = document.querySelector(e.key === 'ArrowLeft' ? '[data-nav-precedente]' : '[data-nav-suivante]');
   if (lien) { e.preventDefault(); location.href = lien.href; }
 });
+
+// Atelier d'annonces : un prix, un titre ou un SKU tapé est enregistré tout seul (plus besoin de « Enregistrer »).
+(function () {
+  const form = document.getElementById("atelier-annonces");
+  if (!form) return;
+  let minuterie = null;
+  function enregistrer(champ) {
+    const donnees = new FormData(form);
+    donnees.set("action", "enregistrer");
+    const etat = champ.closest("label") || champ.parentNode;
+    fetch(form.action, { method: "POST", body: donnees, headers: { "X-Requested-With": "fetch" } })
+      .then((r) => { if (!r.ok) throw new Error(); marque(etat, "✔ enregistré", "ok"); })
+      .catch(() => marque(etat, "non enregistré : cliquez « Enregistrer »", "danger"));
+  }
+  function marque(lieu, texte, genre) {
+    let m = lieu.querySelector(".auto-enregistre");
+    if (!m) { m = document.createElement("span"); m.className = "auto-enregistre petit"; lieu.appendChild(m); }
+    m.textContent = " " + texte; m.style.color = genre === "ok" ? "var(--succes, #1a7f37)" : "var(--danger, #c62828)";
+  }
+  form.addEventListener("input", function (e) {
+    const c = e.target;
+    if (!c.name || !/^(prix|titre|sku)_/.test(c.name)) return;
+    const ligne = c.closest("tr");
+    if (ligne && c.name.startsWith("prix_")) {
+      const badge = ligne.querySelector('[data-probleme="prix"]');
+      if (badge) badge.style.display = c.value.trim() ? "none" : "";
+    }
+    clearTimeout(minuterie);
+    minuterie = setTimeout(() => enregistrer(c), 800);
+  });
+})();
+

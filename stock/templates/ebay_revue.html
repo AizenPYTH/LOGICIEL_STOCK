@@ -130,7 +130,7 @@
             {% if a.statut == 'erreur' and a.erreur %}<div style="color:var(--danger)">{{ a.erreur }}</div>{% endif %}</div>
         </td>
         <td class="droite"><strong class="nombre">{{ x.quantite_publiee }}</strong>{% if x.quantite_publiee != pr.disponibles %}<div class="sous">sur {{ pr.disponibles }}</div>{% else %}<div class="sous">disponible{{ 's' if pr.disponibles > 1 }}</div>{% endif %}</td>
-        <td>{% for pb in x.problemes %}<span class="badge danger">{{ ('sans ' ~ pb) if pb in ('titre', 'prix', 'catégorie', 'état', 'photo') else pb }}</span> {% endfor %}
+        <td>{% for pb in x.problemes %}<span class="badge danger" data-probleme="{{ pb }}">{{ ('sans ' ~ pb) if pb in ('titre', 'prix', 'catégorie', 'état', 'photo') else pb }}</span> {% endfor %}
             {% for av in x.avertissements %}<span class="badge attention">{{ av }}</span> {% endfor %}
             {% if not x.problemes %}<span class="badge ok">prête</span>{% endif %}</td>
         <td class="droite" style="white-space:nowrap">

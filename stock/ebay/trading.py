@@ -84,6 +84,9 @@ def _article(a: dict, r: dict, adresse: dict, item_id: str | None = None) -> str
         f"<StartPrice currencyID=\"EUR\">{float(a['prix']):.2f}</StartPrice>",
         f"<Quantity>{int(a.get('quantite') or 1)}</Quantity>",
         f"<ConditionID>{ID_ETAT.get(a.get('etat') or '', '3000')}</ConditionID>",
+        # Comme les anciennes annonces : « testé et fonctionnel » sous l'état Occasion (jamais pour « pour pièces »).
+        "<ConditionDescription>Pièce testée et fonctionnelle. Voir photos.</ConditionDescription>"
+        if ID_ETAT.get(a.get('etat') or '', '3000') == "3000" else "",
         f"<ItemSpecifics>{specs}</ItemSpecifics>" if specs else "",
         f"<PictureDetails>{photos}</PictureDetails>" if photos else "",
         f"<ProductListingDetails><EAN>{_x(a.get('ean') or EAN_NON_APPLICABLE)}</EAN></ProductListingDetails>",

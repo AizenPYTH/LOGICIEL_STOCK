@@ -537,8 +537,12 @@ def rendre_boutique(conn, modele: str, v: dict, pr, r: dict) -> str:
     if any(livraison):
         morceaux.append(_section("livraison", "Livraison", "".join(f"<p {_P}>{e(t)}</p>" for t in livraison if t)))
     if r.get("ebay_texte_retours"):
-        morceaux.append(_section("retours", "Retours — 30 jours" if "30 jours" in r["ebay_texte_retours"] else "Retours",
-                                 f"<p {_P}>{e(r['ebay_texte_retours'])}</p>"))
+        texte_ret = r["ebay_texte_retours"]
+        jours = _jours_retour(r)
+        if jours and jours != 30:      # le texte suit la vraie politique de retour choisie (14 jours…)
+            texte_ret = texte_ret.replace("30 jours", f"{jours} jours")
+        titre_ret = f"Retours — {jours} jours" if jours else ("Retours — 30 jours" if "30 jours" in texte_ret else "Retours")
+        morceaux.append(_section("retours", titre_ret, f"<p {_P}>{e(texte_ret)}</p>"))
     if v.get("pied"):
         morceaux.append(f"<p {_NOTE}>{e(v['pied'])}</p>")
     morceaux.append("</div>")
@@ -563,3 +567,20 @@ def _compatibilite(pr, v: dict, compat: list[str]) -> str:
     corps = "".join(f"<p {_P}>{e(t)}</p>" for t in textes)
     corps += f"<p {_NOTE}>Vérifiez la référence et le modèle exact de votre appareil avant commande.</p>"
     return _section("compatibilite", "Compatibilité", corps)
+
+
+def _jours_retour(r) -> int | None:
+    """Nombre de jours de la politique de retour choisie, lu dans son nom eBay (« 14 jours », « 30 days »)."""
+    import json
+    import re
+    try:
+        cache = json.loads(r.get("ebay_politiques_cache") or "{}")
+    except ValueError:
+        return None
+    choisie = str(r.get("ebay_politique_retour") or "")
+    for p in cache.get("retour") or []:
+        if str(p.get("id")) == choisie:
+            m = re.search(r"(\d+)\s*(?:jours|days)", p.get("nom") or "", re.I)
+            return int(m.group(1)) if m else None
+    return None
+

@@ -317,9 +317,9 @@ def test_annonces_ecrans_titre_description_prix_livraison(client, conn):
     codes = [r[0] for r in conn.execute("SELECT p.code FROM pieces p JOIN macs m ON m.id = p.mac_id WHERE m.lot_id = ?"
                                         " ORDER BY p.id", (lot["id"],))]
     attendus = [
-        ('Écran ORIGINAL Apple MacBook Air 13" A1932 A2179 2018-2020 Gris Sidéral Grade A', "219.00"),
-        ('Écran ORIGINAL Apple MacBook Pro 13" A1989 A2159 Argent Grade B Petite Tache', "165.00"),
-        ('Écran ORIGINAL MacBook Pro 13" A1706 A1708 Gris Sidéral Grade C Coque Marquée', "109.00"),
+        ('Écran ORIGINAL Apple MacBook Air 13" A1932 A2179 2018-2020 Gris Sidéral Grade A', "189.00"),
+        ('Écran ORIGINAL Apple MacBook Pro 13" A1989 A2159 Argent Grade B Petite Tache', "155.00"),
+        ('Écran ORIGINAL MacBook Pro 13" A1706 A1708 Gris Sidéral Grade C Coque Marquée', "115.00"),
     ]
     for code, g, d, (titre, prix) in zip(codes, "ABC", ([], ["tache_petite"], ["coque", "rayure_dalle"]), attendus):
         client.post("/controle", data={"piece": code, "etat_technique": "fonctionnel", "grade": g, "defaut": d, "carton": "R-01"})
@@ -420,3 +420,39 @@ def test_atelier_supprimer_un_essai_interrompu(client, conn):
     conn.execute("UPDATE annonces SET annonce_id = '1234', statut = 'publiee'"); conn.commit()  # vraie annonce : protégée
     client.post("/ebay/revue", data={"action": "supprimer", "publier": [pr["code"]]})
     assert conn.execute("SELECT COUNT(*) FROM annonces").fetchone()[0] == 1
+
+
+def test_atelier_prix_enregistre_tout_seul(client, conn):
+    from stock.ebay import produits_ebay
+    lot, codes = recevoir_ecrans(client, conn, 1)
+    client.post("/controle", data={"piece": codes[0], "etat_technique": "fonctionnel", "grade": "A"})
+    pr = produits.produit_de_piece(conn, services.piece_par_code(conn, codes[0]))
+    b = produits_ebay.brouillon(conn, pr)
+    produits_ebay.enregistrer(conn, "Test", pr, {**b, "prix": ""})
+    conn.execute("UPDATE annonces SET prix = NULL"); conn.commit()
+    page = client.get("/ebay/revue").get_data(as_text=True)
+    assert 'data-probleme="prix"' in page
+    r = client.post("/ebay/revue", headers={"X-Requested-With": "fetch"},
+                    data={"action": "enregistrer", "lignes": [pr["code"]], f"titre_{pr['code']}": b["titre"],
+                          f"prix_{pr['code']}": "189", f"etat_{pr['code']}": b.get("etat") or "",
+                          f"categorie_{pr['code']}": b["categorie_id"]})
+    assert r.status_code == 204
+    assert float(produits_ebay.annonce_du_produit(conn, pr["id"])["prix"]) == 189
+    assert 'data-probleme="prix"' not in client.get("/ebay/revue").get_data(as_text=True)
+
+
+def test_annonce_ecran_comme_les_anciennes(client, conn):
+    import json
+    from stock.ebay import produits_ebay, trading, compte
+    from stock import fiches
+    lot, codes = recevoir_ecrans(client, conn, 1)
+    client.post("/controle", data={"piece": codes[0], "etat_technique": "fonctionnel", "grade": "A"})
+    pr = produits.produit_de_piece(conn, services.piece_par_code(conn, codes[0]))
+    asp = produits_ebay.aspects_initiaux(pr, {})
+    assert "A1708" in asp["Modèle compatible"][0] or "A2179" in asp["Modèle compatible"][0]
+    assert asp.get("Taille d'écran")
+    xml = trading._article({"titre": "T", "description": "d", "sku": "R-01 1", "prix": "155", "etat": "USED_EXCELLENT",
+                            "aspects": asp, "photos": [], "categorie_id": "31569"}, {**compte.reglages(conn), "ebay_tva": "20"}, {})
+    assert "testée et fonctionnelle" in xml and "<VATPercent>20</VATPercent>" in xml
+    r = {"ebay_politique_retour": "1", "ebay_politiques_cache": json.dumps({"retour": [{"id": "1", "nom": "Retours acceptés,Acheteur,14 jours"}]})}
+    assert fiches._jours_retour(r) == 14
