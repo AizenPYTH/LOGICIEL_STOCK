@@ -117,6 +117,6 @@ def test_capacite_des_bacs(client, conn):
     assert "plein" in client.get("/bacs").get_data(as_text=True)
     # Création depuis la page Rangement, avec capacité
     page = client.get("/rangement").get_data(as_text=True)
-    assert "Créer des bacs" in page and 'name="capacite"' in page
+    assert "Créer un bac" in page and 'name="capacite"' in page
     client.post("/bacs", data={"categorie_id": str(ssd), "nombre": "1", "capacite": "10", "retour": "rangement"})
     assert conn.execute("SELECT capacite FROM bacs ORDER BY id DESC LIMIT 1").fetchone()[0] == 10
