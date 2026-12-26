@@ -186,7 +186,7 @@ def test_carton_numerote_une_annonce_par_ecran_et_tri_par_modele(client, conn):
     for code in codes[1:3]:                               # les deux A1932 gris, parfaits, même grade
         r = client.post("/controle", data={"piece": code, "etat_technique": "fonctionnel", "grade": "A", "carton": "R-01"},
                         follow_redirects=True).get_data(as_text=True)
-        places.append(re.search(r"sachet (R-01 \d+)", r).group(1))
+        places.append(re.search(r"→ (R-01 \d+)", r).group(1))
     assert places == ["R-01 1", "R-01 2"]
     assert "Cet écran sera le <strong>R-01 3</strong>" in client.get("/controle?carton=R-01").get_data(as_text=True)
     p1, p2 = (services.piece_par_code(conn, c) for c in codes[1:3])

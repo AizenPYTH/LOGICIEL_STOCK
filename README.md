@@ -767,14 +767,16 @@ Ce qui en sort, tout seul, dans **Annonces eBay** :
   MacBook qui prennent le même écran d'après les numéros 661 (« … et MacBook Air 13,3" A2179 (2020) »).
   Si le titre dépasse 80 caractères, les années sont retirées avant le grade.
 
-**Cartons numérotés (une annonce par écran)** : tapez le carton en haut de la page Contrôle (ex. « R-01 »).
+**Bacs numérotés (une annonce par écran)** : un bac et un carton, c'est la même chose, il n'y a que des bacs.
+Tapez le bac en haut de la page Contrôle (ex. « R-01 » ; un nouveau nom crée le bac). Un écran déjà rangé
+dans un bac (page Bacs → « Ranger les pièces cochées dans ») apparaît directement dans ce bac au Contrôle.
 Chaque écran contrôlé reçoit le numéro suivant (R-01 1, R-01 2…) : écrivez-le sur son sachet. Il a alors
 **sa propre annonce**, même s'il est parfait, avec le SKU « R-01 17 », le même titre que ses semblables et
 **ses propres photos**. À la vente, le logiciel indique « à prendre dans R-01, sachet n° 17 ». Un écran déjà
-numéroté garde son numéro si on le corrige ; un numéro n'est jamais réutilisé. Carton vide = pas de numéro
+numéroté garde son numéro si on le corrige ; un numéro n'est jamais réutilisé. Bac vide = pas de numéro
 (les écrans parfaits identiques sont alors regroupés en une annonce avec une quantité).
 
-**Numéroter et étiqueter avant le test** : sur la page Contrôle, « Numéroter les [21] premiers dans le carton
+**Numéroter et étiqueter avant le test** : sur la page Contrôle, « Numéroter les [21] premiers dans le bac
 [R-01] », puis le reste dans R-02 ; ensuite « Imprimer les N étiquettes » : chaque étiquette porte en gros
 « R-01 1 », le QR et le modèle. Le contrôle garde ce numéro.
 

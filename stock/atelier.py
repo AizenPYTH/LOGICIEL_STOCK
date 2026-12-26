@@ -1318,13 +1318,13 @@ def numeroter(conn, operateur, piece, carton: str) -> str:
     Une pièce déjà numérotée dans ce carton garde son numéro ; un numéro n'est jamais réutilisé."""
     code = (carton or "").strip().upper().replace(" ", "-")
     if not RE_CARTON.match(code):
-        raise ErreurMetier("Nom du carton : lettres, chiffres et tirets, 20 caractères au plus (ex. R-01).")
+        raise ErreurMetier("Nom du bac : lettres, chiffres et tirets, 20 caractères au plus (ex. R-01).")
     from .services import bac_par_code
     bac = bac_par_code(conn, code)
     if not bac:
         conn.execute("INSERT INTO bacs (code, notes, cree_le) VALUES (?, ?, ?)",
-                     (code, "Carton numéroté (une annonce par pièce)", maintenant()))
-        journaliser(conn, operateur, code, "Bac créé", "Carton numéroté, depuis la page Contrôle")
+                     (code, "Bac numéroté (une annonce par pièce)", maintenant()))
+        journaliser(conn, operateur, code, "Bac créé", "Bac numéroté, depuis la page Contrôle")
         bac = bac_par_code(conn, code)
     if piece["numero"] and piece["bac_id"] == bac["id"]:
         return f"{code} {piece['numero']}"

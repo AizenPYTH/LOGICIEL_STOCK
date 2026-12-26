@@ -312,3 +312,20 @@ def test_ranger_dans_un_bac_choisi_ou_cree(client, conn):
     from stock import etiquettes
     assert etiquettes.etiquette_pour(conn, codes[0]).titre == "R-05 1"
     assert conn.execute("SELECT COUNT(*) FROM impressions WHERE code = ? AND statut = 'en_attente'", (codes[0],)).fetchone()[0] == 1
+
+
+def test_controle_ecran_deja_dans_un_bac(client, conn):
+    """Bac = carton : l'écran rangé dans R-07 apparaît dans ce bac au Contrôle et y reçoit son numéro."""
+    ecr = categorie(conn, "ECR")["id"]
+    mac = macs_recus(conn, "A1466")[0]
+    codes = outils.demonter(conn, "Ali", mac, [{"categorie_id": ecr, "grade": "A"}])
+    conn.commit()
+    p = services.piece_par_code(conn, codes[0])
+    conn.execute("INSERT INTO bacs (code, cree_le) VALUES ('R-07', '2026-12-26')")
+    conn.execute("UPDATE pieces SET bac_id = (SELECT id FROM bacs WHERE code = 'R-07') WHERE id = ?", (p["id"],))
+    conn.commit()
+    page = client.get(f"/controle?code={codes[0]}").get_data(as_text=True)
+    assert "Déjà dans le bac <strong>R-07</strong>" in page and 'value="R-07"' in page and "Carton" not in page
+    client.post("/controle", data={"piece": codes[0], "type": "ECR", "etat_technique": "fonctionnel", "grade": "A"})
+    p = services.piece_par_code(conn, codes[0])
+    assert p["bac_code"] == "R-07" and p["numero"] == 1

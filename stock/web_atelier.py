@@ -1931,10 +1931,13 @@ def controle():
     filtre = {"type": type_code, "lot": lot_code or None, "carton": carton or None}
     if request.method == "POST":
         p = _ou_404(services.piece_par_code(c, (v.get("piece") or "").upper()))
+        # Bac et carton, c'est la même chose : un écran déjà rangé dans un bac y reçoit son numéro.
+        bac_piece = v.get("bac_piece") or (p["bac_code"] if p["bac_id"] and not p["numero"] else "")
+        bac_choisi = (v.get("bac_ecran") or "").strip().upper().replace(" ", "-") or bac_piece or carton
         _, erreur = ecrire(lambda cx: atelier.controler_piece(
             cx, operateur(), p, v.get("etat_technique") or "fonctionnel", v.get("grade"), v.getlist("defaut"),
-            v.get("autre"), carton=carton or None),
-            lambda place: f"{p['code']} contrôlée" + (f" → sachet {place} (SKU « {place} »)." if place else "."))
+            v.get("autre"), carton=bac_choisi or None),
+            lambda place: f"{p['code']} contrôlée" + (f" → {place} (écrit sur l'étiquette, SKU « {place} »)." if place else "."))
         if erreur:
             return redirect(url_for("stock.controle", code=p["code"], **filtre))
         return redirect(url_for("stock.controle", precedent=p["code"], **filtre))
@@ -1969,6 +1972,8 @@ def controle():
         defauts=atelier.defauts_controle(courant["categorie_code"] if courant else type_code),
         coches=set((courant["defauts"] or "").split(",")) if courant and courant["defauts"] else set(),
         carton=carton, prochain=atelier.prochain_numero_carton(c, carton),
+        bac_courant=(c.execute("SELECT code FROM bacs WHERE id = ?", (courant["bac_id"],)).fetchone()["code"]
+                     if courant and courant["bac_id"] and not courant["numero"] else None),
         place_actuelle=(c.execute("SELECT code FROM bacs WHERE id = ?", (courant["bac_id"],)).fetchone()["code"]
                         + f" {courant['numero']}") if courant and courant["numero"] and courant["bac_id"] else None,
         precedent=(v.get("precedent") or "").upper() or None,

@@ -20,11 +20,13 @@
       <input type="hidden" name="piece" value="{{ courant.code }}">
       <input type="hidden" name="type" value="{{ filtre.type }}">{% if filtre.lot %}<input type="hidden" name="lot" value="{{ filtre.lot }}">{% endif %}
       <div class="carton-ligne">
-        <label class="champ"><span>Carton (vide = pas de numéro)</span>
-          <input type="text" name="carton" value="{{ carton or '' }}" placeholder="R-01" maxlength="20" class="mono" style="width:120px" autocomplete="off"></label>
-        <span class="carton-numero">{% if place_actuelle %}Déjà numérotée : <strong>{{ place_actuelle }}</strong>
+        {% set bac_vise = carton or bac_courant %}
+        <label class="champ"><span>Bac (vide = pas de numéro)</span>
+          <input type="text" name="carton" value="{{ bac_vise or '' }}" placeholder="R-01" maxlength="20" class="mono" style="width:120px" autocomplete="off"></label>
+        <span class="carton-numero">{% if place_actuelle %}Déjà rangé et numéroté : <strong>{{ place_actuelle }}</strong>
+          {% elif bac_courant and not carton %}Déjà dans le bac <strong>{{ bac_courant }}</strong> : il y recevra son numéro à la validation
           {% elif carton %}Cet écran sera le <strong>{{ carton }} {{ prochain }}</strong> — écrivez « {{ prochain }} » sur son sachet
-          {% else %}<span class="doux">Tapez le carton (ex. R-01) : chaque écran reçoit le numéro suivant, son SKU devient « R-01 17 » et il a sa propre annonce.</span>{% endif %}</span>
+          {% else %}<span class="doux">Tapez le bac (ex. R-01) : chaque écran reçoit le numéro suivant, son SKU devient « R-01 17 » et il a sa propre annonce. Un nouveau nom crée le bac.</span>{% endif %}</span>
       </div>
       <div class="carte-tete">
         <h2><span class="code" style="font-size:18px">{{ courant.code }}</span>
@@ -93,7 +95,7 @@
       <input type="hidden" name="type" value="{{ filtre.type }}">{% if filtre.lot %}<input type="hidden" name="lot" value="{{ filtre.lot }}">{% endif %}
       <div class="ligne-champs" style="align-items:flex-end">
         <label class="champ"><span>Numéroter les</span><input type="number" name="nombre" min="1" max="{{ sans_numero|length }}" value="{{ sans_numero|length }}" style="width:80px"></label>
-        <label class="champ"><span>premiers dans le carton</span><input type="text" name="carton" value="{{ carton or '' }}" placeholder="R-01" required maxlength="20" class="mono" style="width:100px"></label>
+        <label class="champ"><span>premiers dans le bac</span><input type="text" name="carton" value="{{ carton or '' }}" placeholder="R-01" required maxlength="20" class="mono" style="width:100px"></label>
         <button type="submit" class="secondaire">Numéroter</button>
       </div>
       <p class="aide" style="margin:6px 0 0">Ex. : 21 dans R-01, puis le reste dans R-02. Chaque écran reçoit R-01 1, R-01 2… dans l'ordre de la liste. Imprimez ensuite les étiquettes.</p>
