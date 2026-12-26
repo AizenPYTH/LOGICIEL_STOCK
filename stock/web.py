@@ -383,7 +383,7 @@ def _codes_demandes() -> list[str]:
     return codes
 
 
-def _imprimer(codes: list[str], retour: str, origine: str = "manuel"):
+def _imprimer(codes: list[str], retour: str, origine: str = "manuel", meme_rouleau: bool = False):
     """Bouton « Imprimer » : mise en file (DYMO / Zebra), ou page d'impression en mode navigateur."""
     if not codes:
         flash("Aucune étiquette sélectionnée.", "erreur")
@@ -391,7 +391,9 @@ def _imprimer(codes: list[str], retour: str, origine: str = "manuel"):
     params = services.parametres(conn())
     if impression.mode_reel(params) == "navigateur":
         return redirect(url_for("stock.etiquettes_apercu", codes=",".join(codes), imprimer=1, retour=retour))
-    n, _ = ecrire(lambda c: impression.mettre_en_file(c, codes, origine=origine, operateur=operateur()))
+    # meme_rouleau : bac imprimé avec ses pièces (réception) → même rouleau que les pièces, jamais un rouleau vide
+    rouleau = impression.rouleau_pour(params, "P-") if meme_rouleau else None
+    n, _ = ecrire(lambda c: impression.mettre_en_file(c, codes, origine=origine, operateur=operateur(), rouleau=rouleau))
     if n:
         flash(f"{n} étiquette(s) envoyée(s) à l'imprimante." if n > 1 else f"Étiquette {codes[0]} envoyée à l'imprimante.", "ok")
     elif n == 0:

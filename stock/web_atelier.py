@@ -252,7 +252,7 @@ def lot_pieces(code):
             return render_template("lot_pieces.html", lot=lot_, lignes=lignes, **_contexte_lot_pieces(c))
         if f.get("imprimer") == "1" and crees:
             nouveaux_bacs = sorted({r[0] for r in c.execute("SELECT code FROM bacs")} - bacs_avant)
-            return _imprimer(nouveaux_bacs + crees, url_for("stock.lot", code=lot_["code"]))
+            return _imprimer(nouveaux_bacs + crees, url_for("stock.lot", code=lot_["code"]), meme_rouleau=True)
         return redirect(url_for("stock.lot", code=lot_["code"]))
     return render_template("lot_pieces.html", lot=lot_, lignes=[], **_contexte_lot_pieces(c))
 

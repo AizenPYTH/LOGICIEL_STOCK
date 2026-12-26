@@ -162,6 +162,9 @@ def params_pour(params: dict, nom: str | None) -> dict:
     """Réglages appliqués à l'imprimante utilisée : une MakeID (D50…) imprime une étiquette par page, au
     format de la cassette réglé dans son pilote (pas de rangée de deux, pas de rouleau, pas de format DYMO)."""
     from . import dymo
+    if nom and "dymo" in nom.lower() and "twin" not in nom.lower() and params.get("dymo_rouleaux") == "deux":
+        # DYMO à un seul rouleau (LabelWriter 550, 450…) : tout part sur ce rouleau, rien n'attend un rouleau absent
+        params = {**params, "dymo_rouleaux": "gauche"}
     if not nom or not dymo.etiqueteuse_simple(nom):
         return params
     return {**params, "dymo_rouleaux": "gauche", "dymo_gauche_par_rangee": "1", "dymo_droit_par_rangee": "1",

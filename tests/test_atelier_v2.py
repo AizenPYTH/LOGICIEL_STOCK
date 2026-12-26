@@ -378,3 +378,13 @@ def test_bacs_nom_suppression_couleur_unique_et_rangement_visible(client, conn):
         client.post(f"/lots/{lot['code']}/pieces", data={"nb_lignes": "1", "categorie_0": ecr, "reference_0": "A1502",
                     "quantite_0": "2", "etat_0": "non_teste", "grade_0": "", "origine_0": "inconnue", "bac_0": "R-13"})
         assert conn.execute("SELECT couleur FROM macs WHERE lot_id = ? AND statut = 'piece_seule'", (lot["id"],)).fetchone()[0] == couleurs[0]
+
+
+def test_bac_meme_rouleau_que_les_pieces(conn):
+    from stock import impression
+    p = {"dymo_rouleaux": "deux", "dymo_rouleau_pieces": "gauche"}
+    assert impression.params_pour(p, "DYMO LabelWriter 550")["dymo_rouleaux"] == "gauche"
+    assert impression.params_pour(p, "DYMO LabelWriter 450 Twin Turbo")["dymo_rouleaux"] == "deux"
+    services.enregistrer_parametres(conn, p) if hasattr(services, "enregistrer_parametres") else None
+    impression.mettre_en_file(conn, ["BAC-ZZ"], rouleau=impression.rouleau_pour(p, "P-"))
+    assert conn.execute("SELECT rouleau FROM impressions WHERE code = 'BAC-ZZ'").fetchone()[0] == "gauche"
