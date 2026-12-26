@@ -38,3 +38,16 @@ def test_reception_bac_nouveau_imprime_avec_les_pieces(client, conn):
     finally:
         impression.ENVOYEUR = None
     print(envoyes, [tuple(x) for x in conn.execute("SELECT code, statut, erreur FROM impressions")])
+
+
+def test_etiquette_bac_longue_pieces_petites(conn):
+    code = services.creer_bac(conn, "t", None, nom="R-05"); conn.commit()
+    e = etiquettes.etiquette_pour(conn, code)
+    assert e.bac
+    im = etiquettes.image_bac_bande(e, 60, 300)
+    assert im.size == (round(60 * 300 / 25.4), round(26 * 300 / 25.4))
+    page = etiquettes.image_makeid_page(e, 576, round(60 * 300 / 25.4), 300, "26x20", 60)
+    assert page.size[0] == 576
+    # Une pièce garde sa petite étiquette 26 × 20 mm
+    assert etiquettes.longueur_bande_mm(etiquettes.etiquette_test("TEST"), "26x20") == 20
+    assert etiquettes.longueur_bac_mm("80") == 80 and etiquettes.longueur_bac_mm("") == 60

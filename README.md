@@ -1446,3 +1446,5 @@ Sans console, les messages vont dans `donnees\journal.txt`. Variable
 - **Plus de rechargement surprise** : après une synchronisation eBay, un bouton « Actualiser » apparaît en bas à droite.
 - **Sauvegarde à la fermeture** du logiciel, en plus de celle au démarrage et des sauvegardes régulières (seulement s'il y a eu du travail).
 - **Grand écran** (21,5 pouces et plus) : la page utilise toute la largeur, texte un peu plus grand.
+
+- **Étiquette des bacs sur la MakeID D50** : plus longue (26 × 60 mm par défaut, au choix 40 / 60 / 80 mm dans Paramètres), nom du bac en très gros et QR. Les pièces et écrans restent en 26 × 20 mm.

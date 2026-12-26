@@ -61,6 +61,8 @@
           <p><strong>{{ nom_dymo }}</strong> : bande continue, une étiquette par pièce, longueur coupée au plus juste.</p>
           <label class="champ"><span>Cartouche</span>
             <select name="makeid_bande">{% for cle, b in bandes.items() %}<option value="{{ cle }}" {{ 'selected' if (p.makeid_bande or '26') == cle }}>{{ b.nom }}</option>{% endfor %}</select></label>
+          <label class="champ"><span>Étiquette des bacs (plus longue, nom en gros)</span>
+            <select name="makeid_bac_longueur">{% for l in (40, 60, 80) %}<option value="{{ l }}" {{ 'selected' if (p.makeid_bac_longueur or '60')|string == l|string }}>26 × {{ l }} mm</option>{% endfor %}</select></label>
           <p><small>Aperçu (taille réelle à l'impression : {{ bandes[p.makeid_bande or '26'].largeur|int }} mm × {{ longueur_makeid }} mm) :</small><br>
             <img src="{{ url_for('stock.etiquette_bande_image', code='TEST', format=p.makeid_bande or '26') }}" alt="Aperçu de l'étiquette MakeID" style="max-width:100%;height:auto;border:1px solid var(--bord, #ccc);background:#fff"></p>
           <button type="submit" class="secondaire" formaction="{{ url_for('stock.test_impression') }}" name="rouleau" value="gauche">{{ icone('imprimante') }}Enregistrer et imprimer un test sur la {{ nom_dymo }}</button><br>

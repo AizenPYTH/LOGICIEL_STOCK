@@ -538,7 +538,7 @@ CLES_IMPRESSION = [
     "dymo_gauche_format", "dymo_gauche_largeur_mm", "dymo_gauche_hauteur_mm", "dymo_gauche_code",
     "dymo_droit_format", "dymo_droit_largeur_mm", "dymo_droit_hauteur_mm", "dymo_droit_code",
     "dymo_rouleaux", "dymo_gauche_par_rangee", "dymo_gauche_espace_mm", "dymo_gauche_decalage_x_mm",
-    "dymo_gauche_decalage_y_mm", "dymo_gauche_disposition", "makeid_bande",
+    "dymo_gauche_decalage_y_mm", "dymo_gauche_disposition", "makeid_bande", "makeid_bac_longueur",
 ]
 REGLAGES_11353 = {"dymo_rouleaux": "gauche", "dymo_gauche_par_rangee": "2", "dymo_gauche_largeur_mm": "13",
                   "dymo_gauche_hauteur_mm": "25", "dymo_gauche_espace_mm": "0", "dymo_gauche_disposition": "auto"}

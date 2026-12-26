@@ -27,6 +27,7 @@ class Etiquette:
     code: str                      # contenu du QR / code-barres
     titre: str                     # ex. « Écran »
     lignes: list[str] = field(default_factory=list)
+    bac: bool = False              # étiquette d'un bac : plus longue sur la MakeID (nom en gros)
 
 
 @dataclass
@@ -138,7 +139,7 @@ def _etiquette_pour(conn, code: str) -> Etiquette | None:
         lignes = ["Bac de rangement"]
         if b["emplacement"]:
             lignes.append(_court(b["emplacement"]) + (f" · zone {b['zone']}" if b["zone"] else ""))
-        return Etiquette(code, b["categorie"] or "Toutes pièces", lignes)
+        return Etiquette(code, b["categorie"] or "Toutes pièces", lignes, bac=True)
     if trouve["type"] == "mac":
         m = services.mac_par_code(conn, code)
         lignes = [_court(m["modele"] or m["reference"] or "Modèle à préciser", 44)]
@@ -811,11 +812,50 @@ def image_bande_page(e: Etiquette, largeur_px: int, hauteur_px: int, dpi: int = 
     return page
 
 
-def image_makeid_page(e: Etiquette, largeur_px: int, hauteur_px: int, dpi: int = 300, format_bande: str | None = None):
+BAC_LONGUEURS_MM = (40, 60, 80)
+
+
+def longueur_bac_mm(valeur) -> int:
+    try:
+        v = int(float(str(valeur or "").replace(",", ".")))
+    except ValueError:
+        v = 60
+    return v if v in BAC_LONGUEURS_MM else 60
+
+
+def image_bac_bande(e: Etiquette, longueur_mm: float, dpi: int = 300):
+    """Étiquette de bac sur bande 26 mm : QR à gauche, nom du bac en très gros, type de pièce dessous."""
+    from PIL import Image, ImageDraw
+    mm = dpi / 25.4
+    L, H = round(longueur_mm * mm), round(BANDE_LARGEUR_MM * mm)
+    img = Image.new("1", (L, H), 1)
+    d = ImageDraw.Draw(img)
+    marge = round(2 * mm)
+    cote = H - 2 * marge
+    _dessiner_qr(d, e.code, marge, marge, cote)
+    x = marge * 2 + cote
+    largeur = L - x - marge
+    gros = _ajuster(d, e.code, "JetBrainsMono-ExtraBold.ttf", round(H * 0.62), largeur, 10)
+    boite = d.textbbox((0, 0), e.code, font=gros)
+    haut_code = boite[3] - boite[1]
+    petit = _ajuster(d, e.titre or "", "DejaVuSans-Bold.ttf", round(H * 0.17), largeur, 8)
+    haut_titre = round(H * 0.2) if e.titre else 0
+    y = max(0, (H - haut_code - haut_titre) // 2)
+    d.text((x, y - boite[1]), e.code, font=gros, fill=0)
+    if e.titre:
+        d.text((x, y + haut_code + round(H * 0.05)), _couper_px(d, e.titre, petit, largeur), font=petit, fill=0)
+    return img
+
+
+def image_makeid_page(e: Etiquette, largeur_px: int, hauteur_px: int, dpi: int = 300, format_bande: str | None = None,
+                      longueur_bac: float | None = None):
     """Page d'un format du pilote MakeID (largeur de la tête 48 mm × longueur) : l'étiquette (largeur de
     bande en travers, longueur dans le sens de sortie) centrée en travers, au début de la page."""
     from PIL import Image
-    etiq = image_bande(e, dpi, format_bande=format_bande).rotate(90, expand=True)
+    if e.bac and longueur_bac:
+        etiq = image_bac_bande(e, longueur_bac, dpi).rotate(90, expand=True)
+    else:
+        etiq = image_bande(e, dpi, format_bande=format_bande).rotate(90, expand=True)
     if etiq.width > largeur_px or etiq.height > hauteur_px + round(dpi / 25.4):
         return image_bande_page(e, largeur_px, hauteur_px, dpi, format_bande)
     page = Image.new("1", (largeur_px, hauteur_px), 1)
