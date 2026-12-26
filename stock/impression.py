@@ -431,7 +431,11 @@ def traiter_file(conn) -> dict:
     mode = mode_reel(params)
     bilan = {"imprimees": 0, "envoyees": 0, "erreurs": 0, "message": None}
     if mode == "dymo":
-        _suivre_travaux(conn, params)
+        try:
+            _suivre_travaux(conn, params)
+        except Exception as exc:  # noqa: BLE001 — un suivi impossible (imprimante supprimée…) ne bloque pas les envois
+            journal.warning("Suivi des travaux Windows impossible : %s", exc)
+            conn.rollback()
     attente = conn.execute("SELECT * FROM impressions WHERE statut = 'en_attente' ORDER BY id LIMIT 200").fetchall()
     if not attente:
         return bilan
@@ -567,8 +571,9 @@ def demarrer(chemin_db) -> threading.Thread:
                         time.sleep(2)  # imprimante absente : on réessaie sans saturer
                 finally:
                     conn.close()
-            except Exception:  # noqa: BLE001 - la boucle ne doit jamais s'arrêter
+            except Exception as exc:  # noqa: BLE001 - la boucle ne doit jamais s'arrêter
                 journal.exception("File d'impression")
+                _noter_etat(pret=False, message=f"File d'impression : {exc}")
 
     _fil = threading.Thread(target=boucle, daemon=True, name="impression-etiquettes")
     _fil.start()

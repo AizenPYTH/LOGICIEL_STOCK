@@ -497,8 +497,12 @@ def impressions():
         elif action == "relancer_erreurs":
             ecrire(lambda c: impression.relancer_erreurs(c), lambda n: f"{n} étiquette(s) remise(s) dans la file.")
         elif action == "traiter":
-            bilan = impression.traiter_file(c)
-            c.commit()
+            try:
+                bilan = impression.traiter_file(c)
+                c.commit()
+            except Exception as exc:  # noqa: BLE001 — la cause s'affiche au lieu d'une page d'erreur
+                c.rollback()
+                bilan = {"imprimees": 0, "envoyees": 0, "message": f"Envoi impossible : {exc}"}
             if bilan["imprimees"] or bilan["envoyees"]:
                 flash(f"{bilan['imprimees'] + bilan['envoyees']} étiquette(s) envoyée(s).", "ok")
             elif bilan.get("message"):

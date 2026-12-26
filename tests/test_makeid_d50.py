@@ -161,3 +161,17 @@ def test_page_d50_etiquette_centree_en_travers():
     assert page.size == (576, 236)
     noir = [x for x in range(576) if any(page.getpixel((x, y)) == 0 for y in range(236))]
     assert noir and min(noir) >= (576 - 307) // 2 - 2 and max(noir) <= (576 + 307) // 2 + 2   # 26 mm au milieu
+
+
+def test_suivi_impossible_ne_bloque_pas_les_envois(conn, pilote_d50, monkeypatch):
+    """Un ancien travail envoyé à une imprimante en erreur ou supprimée : les nouvelles étiquettes partent quand même."""
+    codes = _pieces(conn, 1)
+    conn.execute("INSERT INTO impressions (code, statut, imprimante, travail_windows, origine, cree_le) VALUES (?, 'envoyee', 'Ancienne', 32, 'test', '2026-12-26')",
+                 (codes[0],))
+    impression.mettre_en_file(conn, codes, origine="manuel")
+    conn.commit()
+    def panne(nom, travaux):
+        raise RuntimeError("EnumJobs impossible")
+    monkeypatch.setattr(dymo, "suivre", panne)
+    impression.traiter_file(conn)
+    assert len(pilote_d50.envois) == 1
