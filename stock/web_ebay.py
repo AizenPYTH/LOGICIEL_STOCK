@@ -72,7 +72,33 @@ def photo(photo_id):
     ph = conn().execute("SELECT * FROM photos WHERE id = ?", (photo_id,)).fetchone()
     if not ph:
         abort(404)
+    if request.args.get("mini"):
+        mini = miniature(dossier_photos(), ph["fichier"])
+        if mini:
+            return send_from_directory(mini.parent, mini.name, mimetype="image/jpeg", max_age=86400)
     return send_from_directory(dossier_photos(), ph["fichier"], mimetype="image/jpeg", max_age=3600)
+
+
+def miniature(dossier: Path, fichier: str, cote: int = 480) -> Path | None:
+    """Petite version de la photo pour les listes (gardée sur le PC) : les pages s'affichent tout de suite."""
+    source = Path(dossier) / fichier
+    try:
+        etat = source.stat()
+    except OSError:
+        return None
+    cible = Path(dossier) / "_mini" / f"{source.stem}_{int(etat.st_mtime)}_{cote}.jpg"
+    if cible.is_file():
+        return cible
+    try:
+        from PIL import Image, ImageOps
+        with Image.open(source) as img:
+            img = ImageOps.exif_transpose(img)
+            img.thumbnail((cote, cote))
+            cible.parent.mkdir(parents=True, exist_ok=True)
+            img.convert("RGB").save(cible, "JPEG", quality=82, optimize=True)
+        return cible
+    except Exception:  # noqa: BLE001 — photo illisible : l'originale est servie
+        return None
 
 
 @bp.route("/photos/<int:photo_id>/tourner", methods=["POST"])

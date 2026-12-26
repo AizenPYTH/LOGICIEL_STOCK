@@ -61,7 +61,7 @@
         {% if not photos_produit %}
           {% if photos_annonce %}
           <div class="encart info" style="margin-top:12px">{{ icone('info') }}<div>L'annonce utilisera {{ photos_annonce|length }} photo(s) de la <strong>{{ provenance }}</strong>.</div></div>
-          <div class="photos" style="margin-top:10px">{% for ph in photos_annonce %}<div class="photo{{ ' douteuse' if ph.id in douteuses }}">{% if ph.id in douteuses %}<span class="alerte-photo">{{ icone('alerte') }}Capture d'écran ?</span>{% endif %}<img src="{{ url_for('stock.photo', photo_id=ph.id, v=ph.fichier) }}" alt="" loading="lazy">{{ bouton_tourner(ph) }}</div>{% endfor %}</div>
+          <div class="photos" style="margin-top:10px">{% for ph in photos_annonce %}<div class="photo{{ ' douteuse' if ph.id in douteuses }}">{% if ph.id in douteuses %}<span class="alerte-photo">{{ icone('alerte') }}Capture d'écran ?</span>{% endif %}<img src="{{ url_for('stock.photo', photo_id=ph.id, v=ph.fichier, mini=1) }}" alt="" loading="lazy">{{ bouton_tourner(ph) }}</div>{% endfor %}</div>
           {% else %}
           <div class="encart attention" style="margin-top:12px">{{ icone('alerte') }}<div>Aucune photo : eBay exige au moins une photo pour publier.
             {% if pr.cle.startswith('UNIQUE|') %}Cette pièce a un défaut particulier : photographiez-la, défaut bien visible.{% endif %}</div></div>
@@ -73,7 +73,7 @@
           <h3>Photos qu'on peut reprendre <span class="doux petit">— rien n'est repris sans votre clic</span></h3>
           {% for x in propositions %}
           <div class="proposition {{ x.verdict }}">
-            <div class="vignettes">{% for ph in x.photos[:4] %}<img src="{{ url_for('stock.photo', photo_id=ph.id) }}" alt="" loading="lazy">{% endfor %}
+            <div class="vignettes">{% for ph in x.photos[:4] %}<img src="{{ url_for('stock.photo', photo_id=ph.id, mini=1) }}" alt="" loading="lazy">{% endfor %}
               {% if x.photos|length > 4 %}<span class="plus">+{{ x.photos|length - 4 }}</span>{% endif %}</div>
             <div class="proposition-texte">
               <strong>{{ x.nom }}</strong>

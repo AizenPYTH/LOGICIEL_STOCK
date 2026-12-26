@@ -10,7 +10,7 @@ import uuid
 from collections import deque
 from pathlib import Path
 
-from flask import abort, current_app, flash, redirect, render_template, request, send_file, url_for
+from flask import abort, current_app, flash, g, redirect, render_template, request, send_file, url_for
 from werkzeug.exceptions import HTTPException
 
 from . import sauvegardes, services
@@ -21,6 +21,59 @@ journal = logging.getLogger("stock.web")
 
 def _donnees() -> Path:
     return Path(current_app.config["DOSSIER_DONNEES"])
+
+
+# --------------------------------------------------------------------------
+# Journal de lenteur : chaque page qui met plus d'une demi-seconde est notée (pour corriger les vraies lenteurs)
+# --------------------------------------------------------------------------
+
+SEUIL_LENTEUR = 0.5
+_lenteurs: deque = deque(maxlen=300)
+
+
+@bp.before_app_request
+def _chrono_debut():
+    g.chrono = time.perf_counter()
+
+
+@bp.after_app_request
+def _chrono_fin(reponse):
+    debut = getattr(g, "chrono", None)
+    if debut is None or request.path.startswith(("/static/", "/photos/", "/bibliotheque/")):
+        return reponse
+    duree = time.perf_counter() - debut
+    if duree >= SEUIL_LENTEUR:
+        ligne = f"{time.strftime('%Y-%m-%d %H:%M:%S')}  {duree:5.2f} s  {request.method} {request.path}"
+        _lenteurs.appendleft(ligne)
+        try:
+            fichier = _donnees() / "lenteurs.log"
+            with open(fichier, "a", encoding="utf-8") as f:
+                f.write(ligne + "\n")
+            if fichier.stat().st_size > 400_000:   # garde la fin seulement
+                fichier.write_text("\n".join(fichier.read_text(encoding="utf-8").splitlines()[-1500:]) + "\n", encoding="utf-8")
+        except OSError:
+            pass
+    return reponse
+
+
+def lire_lenteurs(donnees: Path, n: int = 200) -> list[str]:
+    try:
+        return list(reversed((donnees / "lenteurs.log").read_text(encoding="utf-8").splitlines()[-n:]))
+    except OSError:
+        return list(_lenteurs)[:n]
+
+
+def resume_lenteurs(lignes: list[str]) -> list[dict]:
+    """Pages les plus lentes : nombre de fois, temps moyen et maximum."""
+    import re
+    par_page: dict[str, list[float]] = {}
+    for l in lignes:
+        m = re.search(r"([\d.]+) s  \w+ (\S+)", l)
+        if m:
+            chemin = re.sub(r"/[A-Z]{1,4}-\d+|/\d+", "/…", m.group(2))
+            par_page.setdefault(chemin, []).append(float(m.group(1)))
+    return sorted(({"page": k, "fois": len(v), "moyenne": sum(v) / len(v), "max": max(v)} for k, v in par_page.items()),
+                  key=lambda x: (-x["fois"] * x["moyenne"]))[:15]
 
 
 # --------------------------------------------------------------------------
@@ -218,7 +271,8 @@ def parametres_sauvegardes():
     return render_template(
         "parametres_sauvegardes.html", sauvegardes=liste, p=services.parametres(c), dossier=donnees,
         derniere=liste[0] if liste else None, derniere_auto=sauvegardes.derniere_auto(donnees),
-        controles=controles, journal_erreurs=lire_journal(donnees), erreurs_recentes=list(_dernieres_erreurs),
+        controles=controles, journal_erreurs=lire_journal(donnees),
+        lenteurs=lire_lenteurs(donnees), resume_lenteurs=resume_lenteurs(lire_lenteurs(donnees, 1500)), erreurs_recentes=list(_dernieres_erreurs),
         evenements=c.execute("SELECT * FROM historique WHERE objet = 'BASE' ORDER BY id DESC LIMIT 15").fetchall(),
         types=sauvegardes.TYPES, transfert=sauvegardes.transfert_ouvert(), onedrive=sauvegardes.dossier_onedrive(),
         adresses_pc=[f"{ip}" + ("" if current_app.config["PORT"] == _port_defaut() else f":{current_app.config['PORT']}")

@@ -37,7 +37,7 @@
   <tbody>
   {% for v in lignes %}{% set resa = reservations.get((v.commande_id, v.ligne_id), []) %}
     <tr>
-      <td>{% if v.photo_id %}<img class="vignette" src="{{ url_for('stock.photo', photo_id=v.photo_id) }}" alt="" loading="lazy">
+      <td>{% if v.photo_id %}<img class="vignette" src="{{ url_for('stock.photo', photo_id=v.photo_id, mini=1) }}" alt="" loading="lazy">
           {% elif v.photo %}<img class="vignette" src="{{ v.photo }}" alt="" loading="lazy" referrerpolicy="no-referrer">
           {% else %}<div class="vignette vide">{{ icone('image') }}</div>{% endif %}</td>
       <td class="nowrap">{{ v.vendue_le|date_fr }}</td>

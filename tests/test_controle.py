@@ -568,3 +568,19 @@ def test_bibliotheque_prechargee_en_arriere_plan(conn, tmp_path):
         raise OSError("hors ligne")
     r = bibliotheque.precharger(conn, tmp_path / "vide", telecharger=panne)
     assert r["telechargees"] == 0 and r["echecs"] < 30
+
+
+def test_rapidite_index_lenteurs_miniatures(client, conn, tmp_path):
+    from stock import migrations
+    noms = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
+    assert "idx_r_pieces_statut" in noms and "idx_r_ebay_ventes_piece_id" in noms
+    from stock import web_fiabilite
+    r = web_fiabilite.resume_lenteurs(["2026-12-26 10:00:00   0.80 s  GET /pieces/P-000123", "2026-12-26 10:01:00   1.20 s  GET /pieces/P-000124"])
+    assert r[0]["page"] == "/pieces/…" and r[0]["fois"] == 2
+    page = client.get("/parametres/sauvegardes").get_data(as_text=True)
+    assert "Pages lentes" in page
+    from PIL import Image
+    from stock.web_ebay import miniature
+    Image.new("RGB", (2000, 1500), "white").save(tmp_path / "a.jpg")
+    m = miniature(tmp_path, "a.jpg")
+    assert m and max(Image.open(m).size) == 480

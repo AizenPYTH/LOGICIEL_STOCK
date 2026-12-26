@@ -85,7 +85,7 @@
       <div class="carte-tete"><h2>{{ icone('ebay') }}Aperçu</h2>{% if a.annonce_id %}<span class="code doux petit">n° {{ a.annonce_id }}</span>{% endif %}</div>
       <div class="carte-corps">
         <div class="apercu-annonce">
-          <div class="img">{% if photos %}<img src="{{ url_for('stock.photo', photo_id=photos[0].id) }}" alt="">{% else %}{{ icone('image', 36) }}{% endif %}</div>
+          <div class="img">{% if photos %}<img loading="lazy" decoding="async" src="{{ url_for('stock.photo', photo_id=photos[0].id, mini=1) }}" alt="">{% else %}{{ icone('image', 36) }}{% endif %}</div>
           <div class="corps">
             <div class="titre" id="apercu-titre">{{ a.titre }}</div>
             <div class="doux petit" id="apercu-etat" style="margin-top:4px"></div>
@@ -111,7 +111,7 @@
       <div class="carte-tete"><h2>{{ icone('photo') }}Photos</h2><span class="label">{{ photos|length }} / 24</span></div>
       <div class="carte-corps" data-photos-produit="{{ url_for('stock.produit_photos', code=produit.code) }}">
         {% if photos %}
-        <div class="photos">{% for ph in photos %}<div class="photo{{ ' douteuse' if ph.id in captures }}">{% if ph.id in captures %}<span class="alerte-photo">{{ icone('alerte') }}Capture d'écran ?</span>{% endif %}<img src="{{ url_for('stock.photo', photo_id=ph.id, v=ph.fichier) }}" alt="Photo {{ loop.index }}" loading="lazy">{{ bouton_tourner(ph) }}<span class="rang">{{ loop.index }}{% if ph.url_ebay %} · eBay{% endif %}</span>{% if provenance == 'produit' %}<button type="button" class="retirer-photo" data-retirer-photo="{{ url_for('stock.photo_supprimer', photo_id=ph.id) }}" title="Retirer cette photo" aria-label="Retirer la photo">×</button>{% endif %}</div>{% endfor %}</div>
+        <div class="photos">{% for ph in photos %}<div class="photo{{ ' douteuse' if ph.id in captures }}">{% if ph.id in captures %}<span class="alerte-photo">{{ icone('alerte') }}Capture d'écran ?</span>{% endif %}<img src="{{ url_for('stock.photo', photo_id=ph.id, v=ph.fichier, mini=1) }}" alt="Photo {{ loop.index }}" loading="lazy">{{ bouton_tourner(ph) }}<span class="rang">{{ loop.index }}{% if ph.url_ebay %} · eBay{% endif %}</span>{% if provenance == 'produit' %}<button type="button" class="retirer-photo" data-retirer-photo="{{ url_for('stock.photo_supprimer', photo_id=ph.id) }}" title="Retirer cette photo" aria-label="Retirer la photo">×</button>{% endif %}</div>{% endfor %}</div>
         {% if voisines %}<div style="margin-top:14px">{{ nav_voisines(voisines, "stock.produit_ebay") }}</div>{% endif %}
         {% if captures %}<div class="encart attention" style="margin-top:10px">{{ icone('alerte') }}<div>Ce sont <strong>exactement les photos envoyées à eBay</strong>. {{ captures|length }} ressemble{{ 'nt' if captures|length > 1 }} à une capture d'écran de téléphone : si ce n'est pas la bonne, supprimez-la sur la fiche produit, ajoutez la vraie photo, puis « Mettre à jour sur eBay ».</div></div>{% endif %}
         <p class="aide">Provenance : <strong>{{ provenance }}</strong>{% if provenance != 'produit' %} — des photos ajoutées ci-dessous les remplacent{% endif %}. Pour changer une photo : × pour la retirer, puis « Ajouter des photos ».</p>

@@ -1436,3 +1436,13 @@ Sans console, les messages vont dans `donnees\journal.txt`. Variable
 - **Livraison** : Paramètres → eBay → « Livraison des écrans complets (colis) » : la politique utilisée pour
   tous les écrans. Les autres pièces gardent la politique de livraison habituelle. TVA : 20 % par défaut.
 - Annonces déjà préparées avant cette version : Atelier d'annonces → cocher → « Régénérer depuis la fiche ».
+
+
+## Rapidité et fiabilité du poste de travail
+
+- **Pages lentes** (Paramètres → Sauvegardes & fiabilité) : chaque page qui met plus d'une demi-seconde est notée. Copiez le relevé et envoyez-le pour corriger.
+- **Miniatures** : les listes affichent des petites photos (gardées sur le PC), les grandes ne s'ouvrent qu'au besoin.
+- **Index** de la base pour les listes et recherches (pièces, annonces, ventes) : créés tout seuls, sans toucher aux données.
+- **Plus de rechargement surprise** : après une synchronisation eBay, un bouton « Actualiser » apparaît en bas à droite.
+- **Sauvegarde à la fermeture** du logiciel, en plus de celle au démarrage et des sauvegardes régulières (seulement s'il y a eu du travail).
+- **Grand écran** (21,5 pouces et plus) : la page utilise toute la largeur, texte un peu plus grand.

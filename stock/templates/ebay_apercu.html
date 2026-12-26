@@ -18,8 +18,8 @@
   <div class="apercu-haut">
     <div class="apercu-galerie">
       {% if photos %}
-        <img class="apercu-principale" src="{{ url_for('stock.photo', photo_id=photos[0].id) }}" alt="Photo principale">
-        <div class="apercu-miniatures">{% for ph in photos[:12] %}<img src="{{ url_for('stock.photo', photo_id=ph.id) }}" alt="" loading="lazy">{% endfor %}</div>
+        <img loading="lazy" decoding="async" class="apercu-principale" src="{{ url_for('stock.photo', photo_id=photos[0].id, mini=1) }}" alt="Photo principale">
+        <div class="apercu-miniatures">{% for ph in photos[:12] %}<img src="{{ url_for('stock.photo', photo_id=ph.id, mini=1) }}" alt="" loading="lazy">{% endfor %}</div>
         <p class="petit doux">{{ photos|length }} photo{{ 's' if photos|length > 1 }} — {{ provenance }}</p>
       {% else %}
         <div class="apercu-sans-photo">{{ icone('image') }}<span>Aucune photo : la publication est bloquée</span></div>

@@ -81,7 +81,7 @@
       <div class="carte-tete"><h2>{{ icone('ebay') }}Aperçu</h2>{% if a.annonce_id %}<span class="code doux petit">n° {{ a.annonce_id }}</span>{% endif %}</div>
       <div class="carte-corps">
         <div class="apercu-annonce">
-          <div class="img">{% if photos %}<img src="{{ url_for('stock.photo', photo_id=photos[0].id) }}" alt="">{% else %}{{ icone('image', 36) }}{% endif %}</div>
+          <div class="img">{% if photos %}<img loading="lazy" decoding="async" src="{{ url_for('stock.photo', photo_id=photos[0].id, mini=1) }}" alt="">{% else %}{{ icone('image', 36) }}{% endif %}</div>
           <div class="corps">
             <div class="titre" id="apercu-titre">{{ a.titre }}</div>
             <div class="doux petit" id="apercu-etat" style="margin-top:4px"></div>
@@ -105,7 +105,7 @@
       <div class="carte-corps">
         <div class="photos" data-photos data-url="{{ url_for('stock.piece_photos', code=piece.code) }}">
           {% for ph in photos %}
-            <div class="photo"><img src="{{ url_for('stock.photo', photo_id=ph.id, v=ph.fichier) }}" alt="Photo {{ loop.index }}" loading="lazy">{{ bouton_tourner(ph) }}<span class="rang">{{ loop.index }}{% if ph.url_ebay %} · eBay{% endif %}</span></div>
+            <div class="photo"><img src="{{ url_for('stock.photo', photo_id=ph.id, v=ph.fichier, mini=1) }}" alt="Photo {{ loop.index }}" loading="lazy">{{ bouton_tourner(ph) }}<span class="rang">{{ loop.index }}{% if ph.url_ebay %} · eBay{% endif %}</span></div>
           {% endfor %}
           <label class="photo ajouter">{{ icone('plus', 20) }}<span>Ajouter</span>
             <input type="file" accept="image/*" multiple data-envoi-photos aria-label="Ajouter des photos"></label>

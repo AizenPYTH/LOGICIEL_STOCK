@@ -161,6 +161,19 @@
     </form>
     {% endcall %}
 
+    {% call repli("Pages lentes", "historique", cle="sauv-lenteurs", resume=(lenteurs|length ~ " relevé(s)")) %}
+      <div class="carte-corps">
+        {% if resume_lenteurs %}
+        <table class="tableau compact"><thead><tr><th>Page</th><th class="droite">Fois</th><th class="droite">Moyenne</th><th class="droite">Max</th></tr></thead><tbody>
+        {% for r in resume_lenteurs %}<tr><td class="mono">{{ r.page }}</td><td class="droite">{{ r.fois }}</td><td class="droite">{{ '%.2f'|format(r.moyenne) }} s</td><td class="droite">{{ '%.2f'|format(r.max) }} s</td></tr>{% endfor %}
+        </tbody></table>
+        <p class="aide">Copiez ce relevé et envoyez-le pour corriger les pages lentes :</p>
+        <textarea readonly rows="6" class="mono" style="width:100%" onclick="this.select()">{% for r in resume_lenteurs %}{{ r.page }} : {{ r.fois }} fois, moyenne {{ '%.2f'|format(r.moyenne) }} s, max {{ '%.2f'|format(r.max) }} s
+{% endfor %}</textarea>
+        {% else %}<p class="doux">Aucune page lente notée (toutes s'ouvrent en moins d'une demi-seconde).</p>{% endif %}
+      </div>
+    {% endcall %}
+
     {% call repli("Journal des erreurs", "alerte", cle="sauv-erreurs") %}
       <div class="repli-actions"><span class="doux petit">{{ journal_erreurs|length }} ligne(s)</span></div>
       {% if erreurs_recentes %}

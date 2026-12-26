@@ -108,7 +108,7 @@
     <tbody>
     {% for l in lignes %}
       <tr>
-        <td>{% if l.photo_id %}<img class="vignette" src="{{ url_for('stock.photo', photo_id=l.photo_id) }}" alt="" loading="lazy">{% else %}<div class="vignette vide">{{ icone('image') }}</div>{% endif %}</td>
+        <td>{% if l.photo_id %}<img class="vignette" src="{{ url_for('stock.photo', photo_id=l.photo_id, mini=1) }}" alt="" loading="lazy">{% else %}<div class="vignette vide">{{ icone('image') }}</div>{% endif %}</td>
         <td><a class="code" href="{{ url_for('stock.piece', code=l.code) }}">{{ l.code }}</a><div class="sous">{{ l.categorie }}</div></td>
         <td>{{ l.titre or '—' }}{% if l.annonce_statut == 'erreur' and l.erreur %}<div class="sous" style="color:var(--danger)">{{ l.erreur }}</div>{% endif %}</td>
         <td class="droite nombre">{{ l.prix|euros if l.prix else '—' }}</td>
@@ -143,7 +143,7 @@
       {% for p in lignes %}
         <tr>
           {% if onglet in ('a_vendre', 'brouillons') %}<td class="case"><input type="checkbox" name="produits" value="{{ p.code }}" aria-label="{{ p.code }}"></td>{% endif %}
-          <td>{% if vignettes[p.code] %}<img class="vignette" src="{{ url_for('stock.photo', photo_id=vignettes[p.code]) }}" alt="" loading="lazy">{% else %}<div class="vignette vide" title="Aucune photo">{{ icone('image') }}</div>{% endif %}</td>
+          <td>{% if vignettes[p.code] %}<img class="vignette" src="{{ url_for('stock.photo', photo_id=vignettes[p.code], mini=1) }}" alt="" loading="lazy">{% else %}<div class="vignette vide" title="Aucune photo">{{ icone('image') }}</div>{% endif %}</td>
           <td><a class="titre-ligne" href="{{ url_for('stock.produit', code=p.code) }}">{{ p.libelle }}</a><div class="sous"><span class="code">{{ p.code }}</span> · {{ origine(p.origine, court=True) }}</div></td>
           <td>{{ grade(p.grade) }}</td>
           <td class="droite nombre"><strong>{{ p.disponibles }}</strong>{% if p.reservees %}<div class="sous">+{{ p.reservees }} réserv.</div>{% endif %}</td>

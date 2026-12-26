@@ -883,7 +883,17 @@
           document.querySelectorAll('[data-point="' + k + '"]').forEach(function (p) { p.className = 'point ' + classes[k]; });
           document.querySelectorAll('[data-texte="' + k + '"]').forEach(function (s) { s.textContent = d[k].texte; });
         });
-        if (synchroEnCours && d.synchro && !d.synchro.en_cours) { window.location.reload(); }
+        if (synchroEnCours && d.synchro && !d.synchro.en_cours) {
+          synchroEnCours = false;
+          // Synchro eBay finie : jamais de rechargement surprise pendant le travail, un bouton discret à la place.
+          if (!document.querySelector('[data-synchro-finie]')) {
+            var b = document.createElement('button');
+            b.type = 'button'; b.className = 'toast-actualiser'; b.setAttribute('data-synchro-finie', '');
+            b.textContent = 'Synchronisation eBay terminée — Actualiser';
+            b.addEventListener('click', function () { window.location.reload(); });
+            document.body.appendChild(b);
+          }
+        }
       }).catch(function () { /* logiciel arrêté : on garde l'affichage */ });
     };
     setInterval(maj, synchroEnCours ? 2500 : 10000);

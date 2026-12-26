@@ -161,6 +161,7 @@ def appliquer(conn: sqlite3.Connection) -> int:
         _ajouter(conn, "pieces", "numero", "INTEGER")
         conn.execute("PRAGMA user_version = 18")
         conn.commit()
+    _index_rapidite(conn)
     from . import apple
     apple.charger_reference(conn)  # base Apple : ajoute les nouveautés sans toucher aux modifications
     conn.commit()
@@ -718,3 +719,24 @@ def _v14(conn) -> None:
     # Annonces déjà publiées avec un SKU personnalisé : il a été envoyé tel quel.
     conn.execute("UPDATE annonces SET sku_ebay = sku WHERE sku IS NOT NULL AND TRIM(sku) <> ''"
                  " AND annonce_id IS NOT NULL AND sku_ebay IS NULL")
+
+
+INDEX_RAPIDITE = [
+    "pieces(statut)", "pieces(bac_id)", "pieces(mac_id)", "pieces(categorie_id)", "pieces(code)",
+    "macs(lot_id)", "macs(statut)", "annonces(piece_id)", "annonces(produit_id)", "annonces(statut)",
+    "ebay_annonces(piece_id)", "ebay_annonces(produit_id)", "ebay_annonces(statut)",
+    "ebay_ventes(piece_id)", "ebay_ventes(produit_id)", "ebay_ventes(statut_envoi)", "ebay_ventes(vendue_le)",
+    "impressions(code)", "historique(objet)", "historique(action)", "produits(groupe_id)",
+]
+
+
+def _index_rapidite(conn) -> None:
+    """Index des listes et recherches les plus utilisées (créés une fois ; sans effet sur les données)."""
+    import re
+    for cible in INDEX_RAPIDITE:
+        table, colonne = re.match(r"(\w+)\((\w+)\)", cible).groups()
+        try:
+            conn.execute(f"CREATE INDEX IF NOT EXISTS idx_r_{table}_{colonne} ON {table}({colonne})")
+        except Exception:  # noqa: BLE001 — table ou colonne absente sur une ancienne base : ignoré
+            pass
+    conn.commit()

@@ -1148,3 +1148,18 @@ tr.ligne-cliquable:hover td { background: var(--survol, rgba(0,0,0,.03)); }
 .nav-voisines { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
 .nav-voisines .nav-rang { min-width: 70px; text-align: center; }
 .nav-voisines .desactive { opacity: .4; pointer-events: none; }
+
+/* Synchro eBay terminée : proposition d'actualiser, sans recharger la page d'office */
+.toast-actualiser { position: fixed; right: 22px; bottom: 22px; z-index: 60; padding: 11px 16px; border-radius: 10px;
+  border: 1px solid var(--bord, #d0d5dd); background: var(--carte, #fff); color: var(--texte, #101828); font: inherit; font-weight: 600;
+  box-shadow: 0 8px 24px rgba(16, 24, 40, .14); cursor: pointer; animation: apparaitre .2s ease-out; }
+.toast-actualiser:hover { border-color: var(--accent, #2563eb); }
+
+/* Écran 21,5 pouces (1920 × 1080) et plus : toute la largeur utile, texte un peu plus grand, tableaux aérés */
+@media (min-width: 1700px) {
+  body { font-size: 15px; }
+  .contenu { max-width: 1720px; padding: 28px 36px 80px; }
+  .tableau td, .tableau th { padding-top: 9px; padding-bottom: 9px; }
+}
+/* Pas de saut de mise en page quand une page s'allonge (barre de défilement toujours réservée) */
+html { scrollbar-gutter: stable; }

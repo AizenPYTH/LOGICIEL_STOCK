@@ -129,6 +129,12 @@ def main() -> int:
         return 0
     try:
         bureau.ouvrir_fenetre(adresse, app.config["DOSSIER_DONNEES"], args.verifier_fenetre, titre)
+        if not en_demo and not args.verifier_fenetre:
+            try:  # fenêtre fermée : sauvegarde du travail du jour (si quelque chose a changé)
+                from stock import sauvegardes
+                sauvegardes.a_la_fermeture(app.config["CHEMIN_DB"], app.config["DOSSIER_DONNEES"])
+            except Exception:  # noqa: BLE001
+                logging.getLogger("stock").exception("Sauvegarde à la fermeture")
     except bureau.FenetreImpossible as exc:
         if args.verifier_fenetre:
             Path(args.verifier_fenetre).write_text(json.dumps({"ok": False, "erreur": str(exc)}), encoding="utf-8")

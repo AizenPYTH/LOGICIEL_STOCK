@@ -14,7 +14,7 @@
   <div class="carte-tete"><h2>{{ g.nom }}</h2><span class="doux petit">{{ g.perso|length + g.ref|length }} photo{{ 's' if (g.perso|length + g.ref|length) > 1 }}</span></div>
   <div class="carte-corps"><div class="grille-biblio">
     {% for ph in g.perso %}
-    <figure class="ref-photo perso"><a href="{{ url_for('stock.photo', photo_id=ph.id) }}" target="_blank"><img src="{{ url_for('stock.photo', photo_id=ph.id) }}" alt="" loading="lazy"></a>
+    <figure class="ref-photo perso"><a href="{{ url_for('stock.photo', photo_id=ph.id) }}" target="_blank"><img src="{{ url_for('stock.photo', photo_id=ph.id, mini=1) }}" alt="" loading="lazy"></a>
       <figcaption><span class="badge ok">Votre photo</span></figcaption></figure>
     {% endfor %}
     {% for r in g.ref %}

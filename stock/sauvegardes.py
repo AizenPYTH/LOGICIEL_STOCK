@@ -455,6 +455,24 @@ def auto_si_besoin(conn, donnees: Path, force: bool = False) -> dict | None:
     return info
 
 
+def a_la_fermeture(chemin_db: Path, donnees: Path) -> dict | None:
+    """Fenêtre fermée : une sauvegarde s'il y a eu du travail depuis la dernière (rien si rien n'a changé)."""
+    from . import db
+    conn = db.connecter(chemin_db)
+    try:
+        r = _reglages(conn)
+        if not r["actif"]:
+            return None
+        derniere = derniere_auto(donnees)
+        if derniere and lire_manifeste(derniere["chemin"]).get("dernier_evenement") == _dernier_evenement(conn):
+            return None
+        info = creer(conn, donnees, "auto", "Sauvegarde à la fermeture du logiciel")
+        nettoyer(donnees, r["conserver"])
+        return info
+    finally:
+        conn.close()
+
+
 def nettoyer(donnees: Path, conserver: int) -> list[str]:
     """Ne garde que les `conserver` dernières sauvegardes automatiques (les autres types sont gardés)."""
     autos = [s for s in lister(donnees) if s["type"] == "auto"]
