@@ -167,7 +167,10 @@ def test_quota_trading_atteint(conn, ebay):
 # Ventes (Fulfillment)
 # --------------------------------------------------------------------------
 
-def commande(order_id, lignes, statut="NOT_STARTED", annulee=False, quand="2026-12-16T08:30:00.000Z"):
+def commande(order_id, lignes, statut="NOT_STARTED", annulee=False, quand=None):
+    if quand is None:   # commande récente (les vieilles commandes ne sont pas annoncées comme nouvelles)
+        from datetime import datetime, timedelta, timezone
+        quand = (datetime.now(timezone.utc) - timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
     return {
         "orderId": order_id, "creationDate": quand, "orderFulfillmentStatus": statut, "orderPaymentStatus": "PAID",
         "buyer": {"username": "acheteur_59"},
@@ -324,3 +327,36 @@ def test_plus_de_100_annonces_sur_ebay(client, conn):
     page2 = client.get("/ebay?onglet=sur_ebay&page=2").get_data(as_text=True)
     assert "Page 2 / 2" in page2 and "Précédente" in page2
     assert 'class="rail-lien actif"' in page2  # le menu reconnaît toujours la page ouverte
+
+
+def test_ventes_vieilles_remboursees_et_lignes_envoyees(conn, ebay, boutique, client):
+    """Vieille commande relue : pas « nouvelle » ni « à expédier ». Remboursée : rien à envoyer.
+    Ligne déjà envoyée dans une commande à plusieurs objets : expédiée."""
+    vieille = commande("12-0100", [("999", "X-1", "Vieux clavier", "10.00")], quand="2026-11-01T08:00:00.000Z")
+    rembourse = commande("12-0101", [("998", "X-2", "Trackpad", "20.00")])
+    rembourse["orderPaymentStatus"] = "FULLY_REFUNDED"
+    deux = commande("12-0102", [("997", "X-3", "Nappe", "5.00"), ("996", "X-4", "Batterie", "30.00")],
+                    statut="IN_PROGRESS")
+    deux["lineItems"][0]["lineItemFulfillmentStatus"] = "FULFILLED"
+    deux["lineItems"][1]["lineItemFulfillmentStatus"] = "NOT_STARTED"
+    for c in (vieille, rembourse, deux):
+        synchro.traiter_commande(conn, c)
+    conn.commit()
+    nouvelles = {v["titre"] for v in synchro.nouvelles_ventes(conn, 10)}
+    assert "Vieux clavier" not in nouvelles and "Batterie" in nouvelles
+    page = client.get("/ventes?onglet=a_expedier").get_data(as_text=True)
+    assert "Batterie" in page
+    assert "Vieux clavier" not in page and "Trackpad" not in page and "Nappe" not in page
+    assert "Vieux clavier" in client.get("/ventes?onglet=toutes").get_data(as_text=True)
+
+
+def test_relire_les_ventes_relit_tout(conn, ebay, boutique, client):
+    """« Relire les ventes » repart de 90 jours, pour remettre à jour les statuts de toutes les commandes."""
+    from stock.ebay import compte
+    compte.enregistrer(conn, {"ebay_synchro_ventes_depuis": "2026-12-25T00:00:00.000Z"})
+    conn.commit()
+    ebay.reponses.clear() if hasattr(ebay, "reponses") else None
+    client.post("/ebay/synchroniser", data={"annonces": "0", "complet": "1"})
+    filtres = [a["params"]["filter"] for a in ebay.appels if a.get("params", {}).get("filter", "").startswith("lastmodified")] \
+        if hasattr(ebay, "appels") else []
+    assert filtres and "2026-12-25" not in filtres[-1]

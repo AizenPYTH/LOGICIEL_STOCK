@@ -6,7 +6,7 @@
 {% call tete("Ventes eBay", "Chaque vente eBay arrive ici toute seule. Le logiciel réserve la pièce et indique dans quel bac la prendre ; au Zebra, mode « Commande », scannez-la pour confirmer le colis.", surtitre="Vente") %}
   {% if etat_ebay.connecte %}
   <form action="{{ url_for('stock.ebay_synchroniser') }}" method="post" class="en-ligne">
-    <input type="hidden" name="annonces" value="0"><input type="hidden" name="retour" value="{{ request.full_path }}">
+    <input type="hidden" name="annonces" value="0"><input type="hidden" name="complet" value="1"><input type="hidden" name="retour" value="{{ request.full_path }}">
     <button type="submit" class="secondaire" {{ 'disabled' if synchro.en_cours }}>{{ icone('actualiser') }}{{ 'Synchronisation…' if synchro.en_cours else 'Relire les ventes' }}</button>
   </form>
   {% elif poste_ebay %}

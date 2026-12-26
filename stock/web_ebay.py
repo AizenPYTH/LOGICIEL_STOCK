@@ -168,11 +168,11 @@ def ebay_connexion():
         return redirect(url_for("stock.parametres_ebay"))
 
 
-def lancer_synchro(annonces_aussi: bool = True) -> bool:
+def lancer_synchro(annonces_aussi: bool = True, complet: bool = False) -> bool:
     """Synchronisation eBay en arrière-plan (pas pendant les tests automatiques)."""
     if current_app.config.get("TESTING"):
         return False
-    return synchro.lancer_en_arriere_plan(current_app.config["CHEMIN_DB"], annonces=annonces_aussi)
+    return synchro.lancer_en_arriere_plan(current_app.config["CHEMIN_DB"], annonces=annonces_aussi, complet=complet)
 
 
 @bp.route("/ebay/code", methods=["POST"])
@@ -229,10 +229,10 @@ def ebay_synchroniser():
     if not compte.connecte(compte.reglages(conn())):
         flash("Connectez d'abord le compte eBay (Paramètres → eBay).", "erreur")
     elif current_app.config.get("TESTING"):
-        resultat = synchro.synchroniser(current_app.config["CHEMIN_DB"])
+        resultat = synchro.synchroniser(current_app.config["CHEMIN_DB"], complet=request.form.get("complet") == "1")
         flash("Synchronisation terminée." if resultat["ok"] else resultat["message"],
               "ok" if resultat["ok"] else "erreur")
-    elif lancer_synchro(annonces_aussi=request.form.get("annonces", "1") == "1"):
+    elif lancer_synchro(annonces_aussi=request.form.get("annonces", "1") == "1", complet=request.form.get("complet") == "1"):
         flash("Synchronisation avec eBay lancée : la page se mettra à jour toute seule.", "info")
     else:
         flash("Une synchronisation est déjà en cours.", "info")
@@ -706,8 +706,12 @@ def ebay_annonce_relier(item_id):
 # --------------------------------------------------------------------------
 
 ONGLETS_VENTES = {
-    "a_expedier": ("À expédier", "v.statut_envoi = 'a_expedier' AND v.annulee = 0"),
-    "a_verifier": ("À vérifier", "(v.piece_id IS NULL AND v.annulee = 0 AND v.statut_envoi = 'a_expedier')"
+    # À expédier : payée, pas envoyée, pas annulée ni remboursée, et récente (eBay impose l'envoi sous quelques jours).
+    "a_expedier": ("À expédier", "v.statut_envoi = 'a_expedier' AND v.annulee = 0"
+                                 " AND COALESCE(v.statut_paiement, 'PAID') IN ('PAID', 'PARTIALLY_REFUNDED')"
+                                 " AND v.vendue_le >= datetime('now', 'localtime', '-21 days')"),
+    "a_verifier": ("À vérifier", "(v.piece_id IS NULL AND v.produit_id IS NULL AND v.annulee = 0 AND v.statut_envoi = 'a_expedier'"
+                                 " AND v.vendue_le >= datetime('now', 'localtime', '-21 days'))"
                                  " OR (v.annulee = 1 AND v.sortie_auto = 1 AND p.statut = 'vendue')"),
     "toutes": ("Toutes", "1 = 1"),
 }

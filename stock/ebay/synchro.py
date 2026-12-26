@@ -321,13 +321,19 @@ def traiter_commande(conn, commande: dict) -> dict:
     commande_id = commande.get("orderId")
     if not commande_id:
         return resultat
-    annulee = 1 if (commande.get("cancelStatus") or {}).get("cancelState") == "CANCELED" else 0
-    envoi = "expediee" if commande.get("orderFulfillmentStatus") == "FULFILLED" else "a_expedier"
+    annulee = 1 if ((commande.get("cancelStatus") or {}).get("cancelState") == "CANCELED"
+                    or commande.get("orderPaymentStatus") == "FULLY_REFUNDED") else 0   # remboursée = rien à envoyer
+    envoi_commande = "expediee" if commande.get("orderFulfillmentStatus") == "FULFILLED" else "a_expedier"
     acheteur = (commande.get("buyer") or {}).get("username")
+    creee = _date_locale(commande.get("creationDate", ""))
+    ancienne = creee < (datetime.now() - timedelta(days=3)).strftime("%Y-%m-%d %H:%M:%S")
     for li in commande.get("lineItems") or []:
         ligne_id = li.get("lineItemId")
         if not ligne_id:
             continue
+        # Statut d'envoi de la ligne elle-même (commande à plusieurs objets envoyés séparément).
+        statut_ligne = li.get("lineItemFulfillmentStatus")
+        envoi = ("expediee" if statut_ligne == "FULFILLED" else "a_expedier") if statut_ligne else envoi_commande
         item_id, sku = li.get("legacyItemId") or li.get("itemId"), li.get("sku")
         if poste.etranger(conn, sku, item_id):
             continue  # vente d'un produit d'un autre poste Stock Mac : c'est lui qui la traite
@@ -338,11 +344,12 @@ def traiter_commande(conn, commande: dict) -> dict:
         if avant is None:
             conn.execute(
                 "INSERT INTO ebay_ventes (commande_id, ligne_id, item_id, sku, titre, quantite, montant, devise, acheteur,"
-                " ville, vendue_le, statut_paiement, statut_envoi, annulee, cree_le, maj_le)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " ville, vendue_le, statut_paiement, statut_envoi, annulee, cree_le, maj_le, vue)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (commande_id, ligne_id, item_id, sku, li.get("title"), li.get("quantity") or 1, montant, devise,
-                 acheteur, _ville(commande), _date_locale(commande.get("creationDate", "")),
-                 commande.get("orderPaymentStatus"), envoi, annulee, maintenant(), maintenant()),
+                 acheteur, _ville(commande), creee,
+                 commande.get("orderPaymentStatus"), envoi, annulee, maintenant(), maintenant(),
+                 1 if ancienne else 0),   # une vieille commande relue n'est pas annoncée comme « nouvelle vente »
             )
             resultat["nouvelles"] += 1
             if item_id:
@@ -419,12 +426,12 @@ def enregistrer_frais(conn, commande: dict) -> None:
                      " AND ligne_id = ?", (montant, source, maintenant(), commande["orderId"], ligne_id))
 
 
-def synchroniser_ventes(conn, max_pages: int = 50) -> dict:
-    """Relit les commandes modifiées depuis la dernière fois (90 jours la première fois)."""
+def synchroniser_ventes(conn, max_pages: int = 50, complet: bool = False) -> dict:
+    """Relit les commandes modifiées depuis la dernière fois (90 jours la première fois, ou si `complet`)."""
     r = compte.reglages(conn)
     jeton = compte.jeton_utilisateur(conn)
     debut = datetime.now(timezone.utc)
-    depuis = r.get("ebay_synchro_ventes_depuis") or _iso_ebay(debut - timedelta(days=JOURS_HISTORIQUE))
+    depuis = (None if complet else r.get("ebay_synchro_ventes_depuis")) or _iso_ebay(debut - timedelta(days=JOURS_HISTORIQUE))
     total = {"nouvelles": 0, "sorties": 0, "annulees": 0, "commandes": 0}
     offset, limite = 0, 100
     for _ in range(max_pages):
@@ -558,7 +565,7 @@ def marquer_vues(conn, cles: list[tuple[str, str]] | None = None) -> None:
         conn.executemany("UPDATE ebay_ventes SET vue = 1 WHERE commande_id = ? AND ligne_id = ?", cles)
 
 
-def synchroniser(chemin_db, annonces: bool = True, ventes: bool = True) -> dict:
+def synchroniser(chemin_db, annonces: bool = True, ventes: bool = True, complet: bool = False) -> dict:
     """Un passage complet (ventes puis annonces) avec sa propre connexion. Ne lève pas d'erreur."""
     if not _verrou.acquire(blocking=False):
         return {"ok": False, "message": "Synchronisation déjà en cours."}
@@ -569,7 +576,7 @@ def synchroniser(chemin_db, annonces: bool = True, ventes: bool = True) -> dict:
         if not compte.connecte(compte.reglages(conn)):
             return {"ok": False, "message": "Compte eBay non connecté."}
         if ventes:
-            resultat["ventes"] = synchroniser_ventes(conn)
+            resultat["ventes"] = synchroniser_ventes(conn, complet=complet)
             # Le stock fait foi : quantités des annonces de produits recalées sur les pièces disponibles.
             _en_cours["quoi"] = "quantités"
             resultat["quantites"] = produits_ebay.corriger_quantites(conn)
@@ -593,10 +600,10 @@ def synchroniser(chemin_db, annonces: bool = True, ventes: bool = True) -> dict:
     return resultat
 
 
-def lancer_en_arriere_plan(chemin_db, annonces: bool = True, ventes: bool = True) -> bool:
+def lancer_en_arriere_plan(chemin_db, annonces: bool = True, ventes: bool = True, complet: bool = False) -> bool:
     if en_cours():
         return False
-    threading.Thread(target=synchroniser, args=(chemin_db, annonces, ventes), daemon=True,
+    threading.Thread(target=synchroniser, args=(chemin_db, annonces, ventes, complet), daemon=True,
                      name="synchro-ebay").start()
     return True
 
