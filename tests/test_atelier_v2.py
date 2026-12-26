@@ -307,5 +307,8 @@ def test_ranger_dans_un_bac_choisi_ou_cree(client, conn):
     r = client.post("/bacs", data={"action": "ranger_choisi", "bac": "r-05", "pieces": codes})
     assert r.status_code == 302
     p = services.piece_par_code(conn, codes[0])
-    assert p["bac_code"] == "R-05"
+    assert p["bac_code"] == "R-05" and p["numero"] == 1            # numéro automatique : « R-05 1 »
     assert "R-05" in client.get("/bacs").get_data(as_text=True)
+    from stock import etiquettes
+    assert etiquettes.etiquette_pour(conn, codes[0]).titre == "R-05 1"
+    assert conn.execute("SELECT COUNT(*) FROM impressions WHERE code = ? AND statut = 'en_attente'", (codes[0],)).fetchone()[0] == 1

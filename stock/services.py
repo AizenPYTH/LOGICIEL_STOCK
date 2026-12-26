@@ -579,8 +579,27 @@ def ranger_dans_bac_choisi(conn, operateur, codes_pieces: list[str], code_bac: s
                      (saisie, cats.pop() if len(cats) == 1 else None, maintenant()))
         journaliser(conn, operateur, saisie, "Bac créé", "Depuis la liste « À ranger »")
         bac, cree = bac_par_code(conn, saisie), True
-    resultats = [ranger(conn, operateur, c, bac["code"]) for c in codes]
-    return {"bac": bac["code"], "cree": cree, "rangees": [r["piece"] for r in resultats if not r["deja"]]}
+    from .atelier import numeroter
+    rangees, numerotees = [], []
+    for c in codes:
+        p = conn.execute("SELECT p.*, ca.code AS categorie_code FROM pieces p JOIN categories ca ON ca.id = p.categorie_id"
+                         " WHERE p.code = ?", (c,)).fetchone()
+        if p and p["categorie_code"] in SANS_RANGEMENT_AUTO and p["statut"] in ("en_stock", "interne", "reservee"):
+            # Écran, top case : numéro suivant dans le bac (« R-05 17 »), écrit sur l'étiquette et SKU de l'annonce.
+            avant = (p["bac_id"], p["numero"])
+            numeroter(conn, operateur, p, bac["code"])
+            apres = conn.execute("SELECT bac_id, numero FROM pieces WHERE id = ?", (p["id"],)).fetchone()
+            if tuple(apres) != avant:
+                rangees.append(c)
+                numerotees.append(c)
+        else:
+            r = ranger(conn, operateur, c, bac["code"])
+            if not r["deja"]:
+                rangees.append(c)
+    if numerotees:
+        from . import impression
+        impression.mettre_en_file(conn, numerotees, origine="reimpression", operateur=operateur)
+    return {"bac": bac["code"], "cree": cree, "rangees": rangees, "numerotees": numerotees}
 
 
 def deplacer_bac(conn, operateur, code_bac: str, emplacement: str, zone=None) -> int:
