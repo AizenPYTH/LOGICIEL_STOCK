@@ -273,17 +273,26 @@ def test_passer_toutes_les_pieces_en_original(client, conn):
 
 
 def test_piece_demontee_rangee_dans_le_seul_bac_de_sa_categorie(client, conn):
-    ecr = categorie(conn, "ECR")["id"]
-    bac = services.creer_bac(conn, "Ali", ecr, "Étagère A2")
+    bat = categorie(conn, "BAT")["id"]
+    bac = services.creer_bac(conn, "Ali", bat, "Étagère A2")
     mac = macs_recus(conn, "A1466")[0]
-    r = outils.demonter(conn, "Ali", mac, [{"categorie_id": ecr, "grade": "A"}])
+    r = outils.demonter(conn, "Ali", mac, [{"categorie_id": bat, "grade": "A"}])
     conn.commit()
     p = services.piece_par_code(conn, r[0])
     assert p["bac_code"] == bac and p["emplacement"] == "Étagère A2"
     carte = client.get(f"/recherche-produit?code={r[0]}").get_data(as_text=True)
     assert f"Bac {bac} — Étagère A2" in carte and "Libellé" in carte
     # Deux bacs pour la même catégorie : pas de choix au hasard, l'emplacement se choisit au rangement.
-    services.creer_bac(conn, "Ali", ecr, "Étagère B1")
+    services.creer_bac(conn, "Ali", bat, "Étagère B1")
     mac2 = macs_recus(conn, "A1466")[0]
-    r2 = outils.demonter(conn, "Ali", mac2, [{"categorie_id": ecr, "grade": "C"}])
+    r2 = outils.demonter(conn, "Ali", mac2, [{"categorie_id": bat, "grade": "C"}])
     assert services.piece_par_code(conn, r2[0])["bac_code"] is None
+
+
+def test_ecran_jamais_range_d_office(conn):
+    """Écrans et top cases : le carton se choisit (ou se crée) sur la page Contrôle, même s'il existe un bac vide."""
+    ecr = categorie(conn, "ECR")["id"]
+    services.creer_bac(conn, "Ali", ecr, "Étagère A2")
+    mac = macs_recus(conn, "A1466")[0]
+    r = outils.demonter(conn, "Ali", mac, [{"categorie_id": ecr, "grade": "A"}])
+    assert services.piece_par_code(conn, r[0])["bac_code"] is None

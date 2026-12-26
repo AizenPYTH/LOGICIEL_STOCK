@@ -447,14 +447,20 @@ def conseils_rangement_produit(conn, pr) -> list[str]:
     return messages
 
 
+SANS_RANGEMENT_AUTO = ("ECR", "TC")
+
+
 def ranger_automatiquement(conn, operateur, piece_ids) -> list[str]:
     """Pièces neuves (en stock ou gardées) sans bac : rangées dans le bac proposé quand il n'y a pas de doute.
     Le QR de la pièce donne alors son emplacement dès l'impression de l'étiquette."""
     rangees = []
     for pid in piece_ids:
-        p = conn.execute("SELECT * FROM pieces WHERE id = ?", (pid,)).fetchone()
+        p = conn.execute("SELECT p.*, c.code AS categorie_code FROM pieces p JOIN categories c ON c.id = p.categorie_id"
+                         " WHERE p.id = ?", (pid,)).fetchone()
         if not p or p["bac_id"] or p["statut"] not in ("en_stock", "interne"):
             continue
+        if p["categorie_code"] in SANS_RANGEMENT_AUTO:
+            continue  # écrans, top cases : carton choisi (ou créé) sur la page Contrôle, jamais imposé
         bac = bac_propose(conn, p)
         if bac:
             conn.execute("UPDATE pieces SET bac_id = ? WHERE id = ?", (bac["id"], pid))
