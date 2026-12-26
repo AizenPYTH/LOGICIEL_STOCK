@@ -296,3 +296,16 @@ def test_ecran_jamais_range_d_office(conn):
     mac = macs_recus(conn, "A1466")[0]
     r = outils.demonter(conn, "Ali", mac, [{"categorie_id": ecr, "grade": "A"}])
     assert services.piece_par_code(conn, r[0])["bac_code"] is None
+
+
+def test_ranger_dans_un_bac_choisi_ou_cree(client, conn):
+    """Liste « À ranger » : je coche mes écrans et je tape le bac ; un nouveau nom crée le bac."""
+    ecr = categorie(conn, "ECR")["id"]
+    mac = macs_recus(conn, "A1466")[0]
+    codes = outils.demonter(conn, "Ali", mac, [{"categorie_id": ecr, "grade": "A"}])
+    conn.commit()
+    r = client.post("/bacs", data={"action": "ranger_choisi", "bac": "r-05", "pieces": codes})
+    assert r.status_code == 302
+    p = services.piece_par_code(conn, codes[0])
+    assert p["bac_code"] == "R-05"
+    assert "R-05" in client.get("/bacs").get_data(as_text=True)

@@ -552,6 +552,37 @@ def ranger_article(conn, operateur, code_article: str, code_bac: str) -> dict:
             "deja": [r["piece"] for r in resultats if r["deja"]]}
 
 
+def ranger_dans_bac_choisi(conn, operateur, codes_pieces: list[str], code_bac: str) -> dict:
+    """Pièces cochées → le bac tapé ou choisi. Un nom de bac qui n'existe pas encore crée le bac (pour la
+    catégorie des pièces si elles sont toutes du même type)."""
+    import re
+    codes = [c for c in (codes_pieces or []) if c]
+    if not codes:
+        raise ErreurMetier("Cochez les pièces à ranger.")
+    saisie = (code_bac or "").strip().upper().replace(" ", "-")
+    if not saisie:
+        raise ErreurMetier("Choisissez le bac, ou tapez le nom d'un nouveau bac (ex. R-05).")
+    bac = bac_par_code(conn, saisie)
+    cree = False
+    if not bac:
+        trouve = resoudre(conn, saisie)
+        if trouve and trouve["type"] == "bac":
+            bac = bac_par_code(conn, trouve["code"])
+        elif trouve:
+            raise ErreurMetier(f"{trouve['code']} n'est pas un bac.")
+    if not bac:
+        if not re.fullmatch(r"[A-Z0-9][A-Z0-9._-]{0,19}", saisie):
+            raise ErreurMetier("Nom du bac : lettres, chiffres et tirets, 20 caractères au plus (ex. R-05).")
+        pieces = [piece_par_code(conn, c) for c in codes]
+        cats = {p["categorie_id"] for p in pieces if p}
+        conn.execute("INSERT INTO bacs (code, categorie_id, cree_le) VALUES (?, ?, ?)",
+                     (saisie, cats.pop() if len(cats) == 1 else None, maintenant()))
+        journaliser(conn, operateur, saisie, "Bac créé", "Depuis la liste « À ranger »")
+        bac, cree = bac_par_code(conn, saisie), True
+    resultats = [ranger(conn, operateur, c, bac["code"]) for c in codes]
+    return {"bac": bac["code"], "cree": cree, "rangees": [r["piece"] for r in resultats if not r["deja"]]}
+
+
 def deplacer_bac(conn, operateur, code_bac: str, emplacement: str, zone=None) -> int:
     """Change l'emplacement du bac ; les pièces liées suivent. Renvoie le nombre de pièces."""
     bac = bac_par_code(conn, code_bac)

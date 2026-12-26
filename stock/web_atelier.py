@@ -1628,6 +1628,11 @@ def piece_remettre(code):
 @bp.route("/bacs", methods=["GET", "POST"])
 def bacs():
     c = conn()
+    if request.method == "POST" and request.form.get("action") == "ranger_choisi":
+        ecrire(lambda cx: services.ranger_dans_bac_choisi(cx, operateur(), request.form.getlist("pieces"),
+                                                          request.form.get("bac", "")),
+               lambda r: f"{len(r['rangees'])} pièce(s) rangée(s) dans {r['bac']}" + (" (bac créé)." if r["cree"] else "."))
+        return redirect(url_for("stock.bacs"))
     if request.method == "POST":
         cat = request.form.get("categorie_id", "")
         nombre = request.form.get("nombre", "1")
