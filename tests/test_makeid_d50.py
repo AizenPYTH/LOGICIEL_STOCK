@@ -142,5 +142,5 @@ def test_d50_reconnue_meme_sans_le_mot_makeid():
     from stock import dymo
     for nom in ("D50", "D50 Printer", "D5025K00408V01", "Label Printer", "ZD50"):
         assert dymo.est_makeid(nom) == (nom != "Label Printer"), nom
-    assert dymo.est_makeid("Étiquettes", "D50 Label Printer Driver")
+    assert dymo.est_makeid("Étiquettes", "D50 Label Printer Driver") and dymo.est_makeid("wewin D50", "wewin D50")
     assert not dymo.est_makeid("HP LaserJet M501") and not dymo.est_makeid("Canon MD500")
