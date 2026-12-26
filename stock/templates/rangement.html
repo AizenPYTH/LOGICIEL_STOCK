@@ -3,13 +3,16 @@
 {% block titre %}Rangement{% endblock %}
 {% block contenu %}
 {% call tete("Rangement", "1. Scannez la pièce ou le produit. 2. Scannez le bac où vous le posez. 3. Enregistrez.") %}
-  <a class="bouton primaire" href="{{ url_for('stock.bacs') }}">{{ icone('bac') }}Bacs et pièces à ranger</a>
 {% endcall %}
 
-{% call repli("Créer des bacs", "plus", ouvert=not nb_bacs, cle="rangement-creer-bacs", resume=(nb_bacs ~ " bac(s)")) %}
+{% set retour_rangement = True %}
+{% include "_a_ranger.html" %}
+
+{% call repli("Créer un bac", "plus", ouvert=True, cle="rangement-creer-bac", resume=(nb_bacs ~ " bac(s)")) %}
 <form method="post" action="{{ url_for('stock.bacs') }}"><input type="hidden" name="retour" value="rangement">
   <div class="carte-corps formulaire">
     <div class="ligne-champs">
+      <label class="champ"><span>Nom du bac <small class="doux">(ex. R-05 ; vide = automatique)</small></span><input type="text" name="nom" maxlength="20" class="mono" placeholder="R-05" autocomplete="off"></label>
       <label class="champ"><span>Type de pièce</span><select name="categorie_id"><option value="">Toutes pièces (bac mixte)</option>
         {% for c in categories %}<option value="{{ c.id }}">{{ c.nom }}</option>{% endfor %}</select></label>
       <label class="champ"><span>Emplacement</span><input type="text" name="emplacement" list="liste-empl-rangement" placeholder="Étagère A3"></label>
@@ -52,6 +55,15 @@
     <button type="submit" class="primaire" data-enregistrer disabled title="Les deux scans doivent être valides">{{ icone('valider') }}Enregistrer l'emplacement</button>
   </div>
 </form>
+
+<section class="carte" style="margin-top:14px">
+  <div class="carte-tete"><h2>{{ icone('bac') }}Mes bacs</h2><span class="doux petit">{{ bacs|length }}</span></div>
+  {% if bacs %}<div class="tableau-conteneur"><table class="tableau compact">
+    <thead><tr><th>Bac</th><th>Type</th><th>Emplacement</th><th class="droite">Pièces</th></tr></thead><tbody>
+    {% for b in bacs %}<tr class="ligne-cliquable" data-lien="{{ url_for('stock.bac', code=b.code) }}"><td><a class="code" href="{{ url_for('stock.bac', code=b.code) }}">{{ b.code }}</a></td>
+      <td>{{ b.categorie or 'Toutes pièces' }}</td><td>{{ b.emplacement or '—' }}</td><td class="droite nombre">{{ b.nb_pieces }}</td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<div class="carte-corps doux">Aucun bac : créez-en un ci-dessus.</div>{% endif %}
+</section>
 
 {% if derniers %}
 <section class="carte" style="margin-top:14px">

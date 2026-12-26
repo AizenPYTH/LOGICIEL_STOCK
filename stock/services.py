@@ -329,10 +329,19 @@ def composants(conn, piece_id) -> list[sqlite3.Row]:
 # Étape 5 — Bacs et stock
 # --------------------------------------------------------------------------
 
-def creer_bac(conn, operateur, categorie_id, emplacement=None, notes=None, zone=None, capacite=None) -> str:
+def creer_bac(conn, operateur, categorie_id, emplacement=None, notes=None, zone=None, capacite=None, nom=None) -> str:
+    import re
     categorie = conn.execute("SELECT * FROM categories WHERE id = ?", (categorie_id,)).fetchone() if categorie_id else None
-    prefixe = f"BAC-{categorie['code']}" if categorie else "BAC-MIX"
-    code = f"{prefixe}-{prochain_numero(conn, prefixe):02d}"
+    nom = (nom or "").strip().upper().replace(" ", "-")
+    if nom:
+        if not re.fullmatch(r"[A-Z0-9][A-Z0-9._-]{0,19}", nom):
+            raise ErreurMetier("Nom du bac : lettres, chiffres et tirets, 20 caractères au plus (ex. R-05).")
+        if bac_par_code(conn, nom):
+            raise ErreurMetier(f"Le bac {nom} existe déjà.")
+        code = nom
+    else:
+        prefixe = f"BAC-{categorie['code']}" if categorie else "BAC-MIX"
+        code = f"{prefixe}-{prochain_numero(conn, prefixe):02d}"
     conn.execute(
         "INSERT INTO bacs (code, categorie_id, emplacement, notes, zone, cree_le, capacite) VALUES (?, ?, ?, ?, ?, ?, ?)",
         (code, categorie["id"] if categorie else None, _texte(emplacement), _texte(notes), _texte(zone), maintenant(),
@@ -550,6 +559,19 @@ def ranger_article(conn, operateur, code_article: str, code_bac: str) -> dict:
     return {"article": article, "bac": bac["code"], "emplacement": bac["emplacement"],
             "rangees": [r["piece"] for r in resultats if not r["deja"]],
             "deja": [r["piece"] for r in resultats if r["deja"]]}
+
+
+def supprimer_bac(conn, operateur, code_bac: str) -> None:
+    """Supprime un bac vide. Un bac qui contient encore des pièces est refusé (rien ne se perd)."""
+    bac = bac_par_code(conn, code_bac)
+    if not bac:
+        raise ErreurMetier(f"Bac {code_bac} introuvable.")
+    n = conn.execute(f"SELECT COUNT(*) FROM pieces WHERE bac_id = ? AND statut IN {STATUTS_DANS_BAC}", (bac["id"],)).fetchone()[0]
+    if n:
+        raise ErreurMetier(f"Le bac {bac['code']} contient encore {n} pièce(s) : rangez-les ailleurs avant de le supprimer.")
+    conn.execute("UPDATE pieces SET bac_id = NULL WHERE bac_id = ?", (bac["id"],))   # pièces vendues : l'historique reste
+    conn.execute("DELETE FROM bacs WHERE id = ?", (bac["id"],))
+    journaliser(conn, operateur, bac["code"], "Bac supprimé", "Bac vide supprimé")
 
 
 def ranger_dans_bac_choisi(conn, operateur, codes_pieces: list[str], code_bac: str) -> dict:

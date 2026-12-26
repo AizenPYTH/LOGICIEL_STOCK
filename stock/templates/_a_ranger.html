@@ -1,0 +1,27 @@
+{% from "macros.html" import grade with context %}
+    {% if a_ranger %}
+    <section class="carte">
+      <div class="carte-tete"><h2>{{ icone('alerte') }}À ranger</h2><span class="badge attention">{{ a_ranger|length }}{{ '+' if a_ranger|length >= 200 }}</span></div>
+      <form method="post" action="{{ url_for('stock.bacs') }}"><input type="hidden" name="action" value="ranger_choisi">{% if retour_rangement %}<input type="hidden" name="retour" value="rangement">{% endif %}
+      <div class="carte-corps ligne-champs">
+        <label class="champ"><span>Ranger les pièces cochées dans</span>
+          <input type="text" name="bac" list="liste-bacs" placeholder="choisir un bac, ou taper un nouveau nom (ex. R-05)" autocomplete="off" class="mono" required></label>
+        <datalist id="liste-bacs">{% for b in bacs %}<option value="{{ b.code }}">{{ b.categorie or 'tous types' }}{{ ' · ' ~ b.emplacement if b.emplacement }} · {{ b.nb_pieces }} pièce(s)</option>{% endfor %}</datalist>
+        <div><button type="submit" class="primaire">{{ icone('bac') }}Ranger ici</button><br><small class="doux">Un nom qui n'existe pas crée le bac.</small></div>
+      </div>
+      <div class="tableau-conteneur"><table class="tableau compact">
+        <thead><tr><th><input type="checkbox" aria-label="Tout cocher" onclick="this.closest('table').querySelectorAll('tbody input[type=checkbox]').forEach(c => c.checked = this.checked)"></th><th>Pièce</th><th>Produit</th><th>Grade</th><th>Mac</th><th>Bac conseillé</th></tr></thead>
+        <tbody>
+        {% for p in a_ranger[:40] %}
+          {% set conseil = conseils.get(p.code) %}
+          <tr><td><input type="checkbox" name="pieces" value="{{ p.code }}" aria-label="Ranger {{ p.code }}"></td><td><a class="code" href="{{ url_for('stock.piece', code=p.code) }}">{{ p.code }}</a></td>
+            <td class="sous">{{ p.groupe_libelle or p.categorie }}</td><td>{{ grade(p.grade) }}</td>
+            <td class="code">{{ p.mac_code }}</td>
+            <td>{% if conseil %}<a class="code" href="{{ url_for('stock.bac', code=conseil.code) }}">{{ conseil.code }}</a> <span class="doux">{{ conseil.emplacement or '' }}{% if conseil.reste is not none %} · {{ conseil.reste }} place{{ 's' if conseil.reste > 1 }}{% endif %}</span>{% else %}<span class="tres-doux">créer un bac {{ p.categorie }} (ou bacs pleins)</span>{% endif %}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      </form>
+      {% if a_ranger|length > 40 %}<div class="carte-pied"><a href="{{ url_for('stock.pieces', etat='a_ranger') }}">Voir les {{ a_ranger|length }} pièces à ranger {{ icone('fleche') }}</a></div>{% endif %}
+    </section>
+    {% endif %}

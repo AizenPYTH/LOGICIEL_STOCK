@@ -349,3 +349,32 @@ def test_reception_ecrans_directement_dans_un_bac(client, conn):
     assert etiquettes.etiquette_pour(conn, rows[2]["code"]).titre == "R-09 3"
     page = client.get(f"/controle?code={rows[0]['code']}").get_data(as_text=True)
     assert "R-09 1" in page
+
+
+def test_bacs_nom_suppression_couleur_unique_et_rangement_visible(client, conn):
+    # Nom choisi à la création
+    client.post("/bacs", data={"nom": "r-11", "categorie_id": "", "nombre": "1"})
+    assert services.bac_par_code(conn, "R-11")
+    # Rangement : bacs et pièces à ranger visibles sans cliquer
+    ecr = categorie(conn, "ECR")["id"]
+    mac = macs_recus(conn, "A1466")[0]
+    codes = outils.demonter(conn, "Ali", mac, [{"categorie_id": ecr, "grade": "A"}])
+    conn.commit()
+    page = client.get("/rangement").get_data(as_text=True)
+    assert "R-11" in page and codes[0] in page and "Ranger les pièces cochées dans" in page and 'name="nom"' in page
+    # Suppression : refusée s'il y a des pièces, faite si vide
+    client.post("/bacs", data={"action": "ranger_choisi", "bac": "R-11", "pieces": codes})
+    client.post("/bacs/R-11/supprimer")
+    assert services.bac_par_code(conn, "R-11")
+    client.post("/bacs", data={"nom": "R-12", "nombre": "1"})
+    client.post("/bacs/R-12/supprimer")
+    assert services.bac_par_code(conn, "R-12") is None
+    # A1502 n'existe qu'en argent : couleur remplie d'office à la réception
+    from stock import apple
+    couleurs = apple.couleurs_de(conn, "A1502")
+    if len(couleurs) == 1:
+        client.post("/reception", data={"fournisseur": "F", "date_reception": "2026-12-26", "contenu": "pieces"})
+        lot = conn.execute("SELECT * FROM lots ORDER BY id DESC LIMIT 1").fetchone()
+        client.post(f"/lots/{lot['code']}/pieces", data={"nb_lignes": "1", "categorie_0": ecr, "reference_0": "A1502",
+                    "quantite_0": "2", "etat_0": "non_teste", "grade_0": "", "origine_0": "inconnue", "bac_0": "R-13"})
+        assert conn.execute("SELECT couleur FROM macs WHERE lot_id = ? AND statut = 'piece_seule'", (lot["id"],)).fetchone()[0] == couleurs[0]

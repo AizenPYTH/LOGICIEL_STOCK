@@ -1126,6 +1126,10 @@ def _valider_ligne_pieces(conn, categorie_id, reference, quantite, etat_techniqu
     couleur = apple.trouver_couleur(conn, couleur) or _texte(couleur) if _texte(couleur) else None
     if not couleur and p661 and p661.get("couleur"):
         couleur = p661["couleur"]
+    if not couleur and reference and re.fullmatch(r"A\d{4}", reference):
+        seules = apple.couleurs_de(conn, reference)
+        if len(seules) == 1:   # une seule couleur existe pour ce modèle (A1502 : Argent) : remplie d'office
+            couleur = seules[0]
     return {"categorie": categorie, "reference": reference, "p661": p661, "quantite": quantite, "couleur": couleur,
             "origine": origine}
 

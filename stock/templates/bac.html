@@ -51,4 +51,8 @@
     {% endcall %}
   </div>
 </div>
+<form method="post" action="{{ url_for('stock.bac_supprimer', code=bac.code) }}" style="margin-top:14px">
+  <button type="submit" class="secondaire" data-confirmer="Supprimer le bac {{ bac.code }} ?" data-confirmer-bouton="Supprimer" data-confirmer-danger>{{ icone('corbeille') }}Supprimer ce bac</button>
+  <small class="doux">{% if pieces %}Videz-le d'abord ({{ pieces|length }} pièce(s) dedans).{% else %}Le bac est vide.{% endif %}</small>
+</form>
 {% endblock %}
