@@ -76,7 +76,8 @@ def actif() -> bool:
 def _get(url: str, timeout: float = 10):
     req = urllib.request.Request(url, headers={"User-Agent": "StockMac-mise-a-jour",
                                                "Accept": "application/vnd.github+json"})
-    return urllib.request.urlopen(req, timeout=timeout)  # noqa: S310 - adresse https fixe
+    from .tls import contexte
+    return urllib.request.urlopen(req, timeout=timeout, context=contexte())  # noqa: S310 - adresse https fixe
 
 
 def _numero(tag: str, canal: str) -> int | None:
@@ -366,7 +367,8 @@ def installer(conn_fabrique, donnees: Path, operateur: str | None = None, quitte
         quitter()
     except Exception as exc:  # noqa: BLE001 - l'erreur s'affiche sur la page
         journal.exception("Mise à jour impossible")
-        _avancer(etape=None, erreur=str(exc))
+        from .tls import message
+        _avancer(etape=None, erreur=message(exc))
 
 
 def lancer_installation(conn_fabrique, donnees: Path, operateur: str | None = None) -> bool:

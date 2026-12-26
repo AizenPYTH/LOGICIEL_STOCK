@@ -534,3 +534,13 @@ def test_sauvegarde_onedrive_copie_archives_et_photos(app, client, conn, tmp_pat
     import zipfile
     with zipfile.ZipFile(next(cible.glob("*.zip"))) as z:
         assert "photos/p.jpg" in z.namelist()
+
+
+def test_https_utilise_aussi_les_certificats_du_logiciel():
+    import ssl
+    from stock import tls
+    ctx = tls.contexte()
+    assert isinstance(ctx, ssl.SSLContext) and ctx.verify_mode == ssl.CERT_REQUIRED
+    assert ctx.cert_store_stats()["x509_ca"] > 50
+    m = tls.message(Exception("<urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed>"))
+    assert "date et l'heure" in m

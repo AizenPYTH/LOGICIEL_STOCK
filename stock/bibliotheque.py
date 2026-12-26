@@ -154,7 +154,8 @@ def _noter_echec(url: str) -> None:
 
 def telecharger_defaut(url: str) -> bytes:
     requete = urllib.request.Request(url, headers={"User-Agent": "StockMac/1.1 (bibliotheque de reference)"})
-    with urllib.request.urlopen(requete, timeout=12) as r:  # noqa: S310 - adresses du catalogue (https)
+    from .tls import contexte
+    with urllib.request.urlopen(requete, timeout=12, context=contexte()) as r:  # noqa: S310 - adresses du catalogue (https)
         return r.read(16 * 1024 * 1024)
 
 

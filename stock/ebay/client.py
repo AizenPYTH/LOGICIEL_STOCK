@@ -59,7 +59,8 @@ def hote_auth(environnement: str) -> str:
 def _transport_urllib(methode: str, url: str, entetes: dict, corps: bytes | None, delai: float):
     """Renvoie (statut, corps, en-têtes de la réponse)."""
     requete = urllib.request.Request(url, data=corps, method=methode, headers=entetes)
-    contexte = ssl.create_default_context()
+    from ..tls import contexte as _ctx
+    contexte = _ctx()
     try:
         with urllib.request.urlopen(requete, timeout=delai, context=contexte) as r:
             return r.status, r.read(), dict(r.headers.items())

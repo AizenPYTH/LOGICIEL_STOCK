@@ -59,6 +59,7 @@ jobs:
           --hidden-import zxingcpp
           --collect-submodules pdfminer
           --collect-data pdfminer
+          --collect-data certifi
           --hidden-import win32crypt
           --hidden-import clr
           --collect-all pythonnet
