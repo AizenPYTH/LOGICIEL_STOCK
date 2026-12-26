@@ -408,3 +408,70 @@ def pour_modele(conn, reference: str) -> list[dict]:
                                                          "perso": [], "ref": []})
         g["ref"].append(ligne)
     return sorted(groupes.values(), key=lambda g: ordre.get(g["code"], 999))
+
+
+# --------------------------------------------------------------------------
+# Téléchargement en arrière-plan : les photos sont déjà sur le PC quand on ouvre la Bibliothèque
+# --------------------------------------------------------------------------
+
+def precharger(conn, dossier_photos: Path, telecharger=None, paralleles: int = 4, echecs_max: int = 8) -> dict:
+    """Télécharge les images du catalogue pas encore sur le PC (4 à la fois). S'arrête après plusieurs
+    échecs d'affilée (hors ligne) : les images restantes se téléchargeront au prochain démarrage."""
+    from concurrent.futures import ThreadPoolExecutor
+    dossier = Path(dossier_photos) / SOUS_DOSSIER
+    lignes = [l for l in conn.execute("SELECT * FROM bibliotheque_photos WHERE image_url LIKE 'https://%' ORDER BY id")
+              if not (l["fichier"] and (dossier / l["fichier"]).is_file())]
+    bilan = {"telechargees": 0, "echecs": 0, "restantes": len(lignes)}
+    if not lignes:
+        return bilan
+    charger = telecharger or telecharger_defaut
+
+    def un(ligne):
+        try:
+            contenu = charger(ligne["image_url"])
+            return ligne, contenu if image_valide(contenu) else None
+        except Exception:  # noqa: BLE001 — hors ligne, site lent : réessayé plus tard
+            return ligne, None
+
+    suite = 0
+    with ThreadPoolExecutor(max_workers=paralleles) as pool:
+        for debut in range(0, len(lignes), paralleles * 4):
+            for ligne, contenu in pool.map(un, lignes[debut:debut + paralleles * 4]):
+                if contenu is None:
+                    bilan["echecs"] += 1
+                    suite += 1
+                    continue
+                suite = 0
+                dossier.mkdir(parents=True, exist_ok=True)
+                nom = _nom_fichier({"categorie_code": ligne["categorie_code"]}, contenu)
+                (dossier / nom).write_bytes(contenu)
+                conn.execute("UPDATE bibliotheque_photos SET fichier = ?, sha256 = ? WHERE id = ?",
+                             (nom, hashlib.sha256(contenu).hexdigest(), ligne["id"]))
+                bilan["telechargees"] += 1
+            conn.commit()
+            if suite >= echecs_max:
+                break
+    bilan["restantes"] = len(lignes) - bilan["telechargees"]
+    return bilan
+
+
+def precharger_en_arriere_plan(chemin_db, dossier_photos: Path):
+    import threading
+
+    def tache():
+        from . import db
+        try:
+            conn = db.connecter(chemin_db)
+            try:
+                if synchroniser(conn):
+                    conn.commit()
+                precharger(conn, dossier_photos)
+            finally:
+                conn.close()
+        except Exception:  # noqa: BLE001 — jamais bloquant
+            import logging
+            logging.getLogger(__name__).exception("Téléchargement des photos de la bibliothèque")
+
+    t = threading.Thread(target=tache, daemon=True, name="bibliotheque-photos")
+    t.start()
+    return t

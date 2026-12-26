@@ -544,3 +544,27 @@ def test_https_utilise_aussi_les_certificats_du_logiciel():
     assert ctx.cert_store_stats()["x509_ca"] > 50
     m = tls.message(Exception("<urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed>"))
     assert "date et l'heure" in m
+
+
+def test_bibliotheque_prechargee_en_arriere_plan(conn, tmp_path):
+    """Les photos de la bibliothèque se téléchargent à l'avance (4 à la fois) : la page s'affiche sans attendre."""
+    from stock import bibliotheque
+    bibliotheque.synchroniser(conn)
+    conn.commit()
+    lignes = conn.execute("SELECT id FROM bibliotheque_photos WHERE image_url LIKE 'https://%' LIMIT 1000").fetchall()
+    assert lignes
+    jpeg = b"\xff\xd8\xff" + b"0" * 100
+    vus = []
+    def faux(url):
+        vus.append(url)
+        return jpeg + url.encode()
+    conn.execute("DELETE FROM bibliotheque_photos WHERE id NOT IN (SELECT id FROM bibliotheque_photos ORDER BY id LIMIT 30)")
+    r = bibliotheque.precharger(conn, tmp_path / "photos", telecharger=faux)
+    assert r["telechargees"] == 30 and r["restantes"] == 0
+    assert bibliotheque.precharger(conn, tmp_path / "photos", telecharger=faux)["telechargees"] == 0   # déjà sur le PC
+    # Hors ligne : arrêt après quelques échecs, sans tout essayer
+    conn.execute("UPDATE bibliotheque_photos SET fichier = NULL")
+    def panne(url):
+        raise OSError("hors ligne")
+    r = bibliotheque.precharger(conn, tmp_path / "vide", telecharger=panne)
+    assert r["telechargees"] == 0 and r["echecs"] < 30

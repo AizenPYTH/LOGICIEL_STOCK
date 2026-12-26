@@ -129,6 +129,8 @@ def demarrer_services(chemin_db, demo: bool = False) -> threading.Thread | None:
     if demo:
         return None
     sauvegardes.demarrer(Path(chemin_db), Path(chemin_db).parent)
+    from . import bibliotheque
+    bibliotheque.precharger_en_arriere_plan(chemin_db, Path(chemin_db).parent / "photos")
     from .ebay import ebay_manager, synchro
     from .ebay.client import ErreurEbay
 
