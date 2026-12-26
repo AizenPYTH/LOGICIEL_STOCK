@@ -14,6 +14,7 @@ d'étiquettes, en pause) : dans ce cas rien n'est envoyé et la file attend.
 
 from __future__ import annotations
 
+import re
 import sys
 import time
 
@@ -241,9 +242,21 @@ def choisir_format(noms: list[str], voulu: str | None, indice: str | None = None
     return None
 
 
+def papier_makeid(noms: list[str], longueur_mm: float) -> str | None:
+    """Format du pilote MakeID (« D50:  20 mm »…) : le plus court qui contient l'étiquette."""
+    tailles = []
+    for n in noms:
+        m = re.search(r"(\d+(?:[.,]\d+)?)\s*mm", n or "")
+        if m and re.search(r"(?i)d50|makeid|wewin", n):
+            tailles.append((float(m.group(1).replace(",", ".")), n))
+    assez = sorted(t for t in tailles if t[0] >= longueur_mm - 0.5)
+    return assez[0][1] if assez else None
+
+
 def imprimer(nom: str, pages: list, rouleau: str | None = None, format_papier: str | None = None,
              titre: str = "Etiquettes Stock Mac", fichier_sortie: str | None = None, strict: bool = False,
-             format_auto: str | None = None, taille_mm: tuple[float, float] | None = None) -> dict:
+             format_auto: str | None = None, taille_mm: tuple[float, float] | None = None,
+             longueur_makeid: float | None = None) -> dict:
     """Envoie des étiquettes (une page = une étiquette, ou une rangée de deux) dans un seul travail Windows.
 
     pages : fonctions dessiner(largeur_px, hauteur_px, dpi) -> image PIL, appelées une fois la taille
@@ -291,7 +304,20 @@ def imprimer(nom: str, pages: list, rouleau: str | None = None, format_papier: s
                 format_utilise = choisi
             elif format_papier:
                 raise ErreurDymo(f"Format « {format_papier} » inconnu du pilote {nom} : choisissez-le à nouveau dans Paramètres.")
-        if taille_mm:
+        if longueur_makeid:
+            # MakeID D50 : un format du pilote lui-même (« D50:  20 mm »), comme la page de test de Windows.
+            # La taille sur mesure laissait les travaux bloqués dans la file.
+            try:
+                noms_papiers = list(win32print.DeviceCapabilities(nom, port, _DC_PAPERNAMES, devmode))
+                codes_papiers = list(win32print.DeviceCapabilities(nom, port, _DC_PAPERS, devmode))
+            except Exception:
+                noms_papiers, codes_papiers = [], []
+            choisi = papier_makeid(noms_papiers, longueur_makeid)
+            if choisi:
+                devmode.PaperSize = codes_papiers[noms_papiers.index(choisi)]
+                devmode.Fields |= _DM_PAPERSIZE
+                format_utilise = choisi
+        elif taille_mm:
             try:
                 devmode.PaperSize = _DMPAPER_USER
                 devmode.PaperWidth = round(taille_mm[0] * 10)     # dixièmes de millimètre
@@ -312,6 +338,9 @@ def imprimer(nom: str, pages: list, rouleau: str | None = None, format_papier: s
             raise ErreurDymo("Le pilote annonce une étiquette trop petite : vérifiez le format choisi.")
         # Titre unique : permet de retrouver le travail dans la file Windows si besoin.
         titre = f"{titre} · {int(time.time() * 1000) % 100_000_000}"
+        if longueur_makeid:  # le service MakeID n'aime pas les accents ni les tirets longs dans le nom du travail
+            import unicodedata
+            titre = unicodedata.normalize("NFKD", titre).encode("ascii", "ignore").decode() or "Stock Mac"
         # win32print.StartDoc renvoie le numéro du travail Windows (suivi, reprise si la DYMO
         # est débranchée) ; win32ui.StartDoc ne le renvoie pas : seulement en dernier recours.
         try:

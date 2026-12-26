@@ -63,7 +63,8 @@
             <select name="makeid_bande">{% for cle, b in bandes.items() %}<option value="{{ cle }}" {{ 'selected' if (p.makeid_bande or '26') == cle }}>{{ b.nom }}</option>{% endfor %}</select></label>
           <p><small>Aperçu (taille réelle à l'impression : {{ bandes[p.makeid_bande or '26'].largeur|int }} mm × {{ longueur_makeid }} mm) :</small><br>
             <img src="{{ url_for('stock.etiquette_bande_image', code='TEST', format=p.makeid_bande or '26') }}" alt="Aperçu de l'étiquette MakeID" style="max-width:100%;height:auto;border:1px solid var(--bord, #ccc);background:#fff"></p>
-          <small>Enregistrez après avoir changé de cartouche, puis « Imprimer une étiquette de test » et scannez-la.
+          <button type="submit" class="secondaire" formaction="{{ url_for('stock.test_impression') }}" name="rouleau" value="gauche">{{ icone('imprimante') }}Enregistrer et imprimer un test sur la {{ nom_dymo }}</button><br>
+          <small>Enregistrez après avoir changé de cartouche, puis imprimez le test et scannez-le.
             Coupe : la D50 coupe à la fin de chaque impression (Stock Mac envoie une impression par étiquette) ;
             si les étiquettes sortent collées, activez la coupe automatique dans les Options d'impression du pilote
             MakeID (Windows → Imprimantes).</small>

@@ -811,6 +811,18 @@ def image_bande_page(e: Etiquette, largeur_px: int, hauteur_px: int, dpi: int = 
     return page
 
 
+def image_makeid_page(e: Etiquette, largeur_px: int, hauteur_px: int, dpi: int = 300, format_bande: str | None = None):
+    """Page d'un format du pilote MakeID (largeur de la tête 48 mm × longueur) : l'étiquette (largeur de
+    bande en travers, longueur dans le sens de sortie) centrée en travers, au début de la page."""
+    from PIL import Image
+    etiq = image_bande(e, dpi, format_bande=format_bande).rotate(90, expand=True)
+    if etiq.width > largeur_px or etiq.height > hauteur_px + round(dpi / 25.4):
+        return image_bande_page(e, largeur_px, hauteur_px, dpi, format_bande)
+    page = Image.new("1", (largeur_px, hauteur_px), 1)
+    page.paste(etiq.crop((0, 0, etiq.width, min(etiq.height, hauteur_px))), ((largeur_px - etiq.width) // 2, 0))
+    return page
+
+
 def png_bande(e: Etiquette, format_bande: str | None = None, dpi: int = 300) -> bytes:
     """Aperçu à la taille réelle (aussi utilisable dans MakeID Connect : image PNG à 300 dpi)."""
     sortie = io.BytesIO()

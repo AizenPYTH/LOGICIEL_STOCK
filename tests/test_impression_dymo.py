@@ -21,12 +21,12 @@ class FauxPilote:
         self.sortie_auto = False
 
     def imprimer(self, nom, pages, rouleau=None, format_papier=None, titre="", fichier_sortie=None, strict=False,
-                 format_auto=None, taille_mm=None):
+                 format_auto=None, taille_mm=None, longueur_makeid=None):
         images = [dessiner(*self.taille, 300) for dessiner in pages]  # le dessin réel des étiquettes
         assert all(img.size == self.taille for img in images)
         travail = 100 + len(self.envois)
         self.envois.append({"nom": nom, "rouleau": rouleau, "pages": len(pages), "travail": travail, "images": images,
-                            "strict": strict, "format_auto": format_auto, "taille_mm": taille_mm})
+                            "strict": strict, "format_auto": format_auto, "taille_mm": taille_mm, "longueur_makeid": longueur_makeid})
         self.file[travail] = {"etat": "en_cours", "pages": 0}
         return {"travail": travail, "rouleau": rouleau, "format": format_papier, "methode": "faux"}
 

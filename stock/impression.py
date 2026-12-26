@@ -394,7 +394,7 @@ def pages_dymo(params, rouleau, etiqs: list) -> list:
                 for page in pages_en_rangees(etiqs, 2)]
     if params.get("_makeid"):  # MakeID D50 : bande continue 26 mm, une étiquette par page (et par travail)
         fb = params.get("makeid_bande")
-        return [lambda L, H, dpi, e=e: etiquettes.image_bande_page(e, L, H, dpi, fb) for e in etiqs]
+        return [lambda L, H, dpi, e=e: etiquettes.image_makeid_page(e, L, H, dpi, fb) for e in etiqs]
     return [lambda L, H, dpi, e=e: etiquettes.image(e, L, H, dpi, reglages["code"], reglages["nom"]) for e in etiqs]
 
 
@@ -406,10 +406,10 @@ def _envoyer_dymo(conn, params, nom, rouleau, lot):
     format_auto = FORMAT_11353 if reglages["par_rangee"] == 2 else None
     if params.get("_makeid"):
         # Une étiquette par travail : longueur de découpe sur mesure, et la D50 coupe à la fin de chaque travail.
-        from .etiquettes import bande, longueur_bande_mm
+        from .etiquettes import longueur_bande_mm
         fb = params.get("makeid_bande")
-        taille = (bande(fb)["largeur"], max(longueur_bande_mm(e, fb) for _, e in lot))
-        return dymo.imprimer(nom, pages, rouleau=None, titre=titre, taille_mm=taille)
+        longueur = max(longueur_bande_mm(e, fb) for _, e in lot)
+        return dymo.imprimer(nom, pages, rouleau=None, titre=titre, longueur_makeid=longueur)
     return dymo.imprimer(nom, pages, rouleau=rouleau, format_papier=reglages["format"] or None, titre=titre,
                          strict=gauche_seul(params), format_auto=format_auto)
 

@@ -64,8 +64,8 @@ def test_contenu_26_compact_et_50_complet():
 
 @pytest.fixture
 def pilote_d50(monkeypatch, conn):
-    # Page sur mesure acceptée par le pilote : 26 mm de large, debout (la bande défile dans la hauteur).
-    faux = FauxPilote(taille=(round(26 * MM), round(60 * MM)))
+    # Format du pilote D50 (« D50:  60 mm ») : toute la tête (576 points = 48,8 mm) × longueur.
+    faux = FauxPilote(taille=(576, round(60 * MM)))
     monkeypatch.setattr(dymo, "disponible", lambda: True)
     monkeypatch.setattr(dymo, "trouver", lambda nom=None: NOM)
     monkeypatch.setattr(dymo, "etat", lambda nom: {"pret": True, "message": "prête", "travaux": 0})
@@ -85,7 +85,7 @@ def test_une_impression_par_piece_longueur_sur_mesure(conn, pilote_d50):
     envois = pilote_d50.envois
     assert len(envois) == 3 and all(x["pages"] == 1 for x in envois)    # une coupe par étiquette
     assert all(x["rouleau"] is None and not x["strict"] and x["format_auto"] is None for x in envois)
-    assert all(x["taille_mm"][0] == 26 and 30 < x["taille_mm"][1] < 70 for x in envois)
+    assert all(x["taille_mm"] is None and 30 < x["longueur_makeid"] < 70 for x in envois)   # format du pilote, pas sur mesure
     assert [_decoder(x["images"][0]) for x in envois] == [[c] for c in codes]
 
 
@@ -96,7 +96,7 @@ def test_cartouche_50_et_test_d_impression(conn, pilote_d50):
     conn.commit()
     impression.traiter_file(conn)
     envoi = pilote_d50.envois[0]
-    assert envoi["taille_mm"][0] == 50 and _decoder(envoi["images"][0]) == ["P-000245"]
+    assert envoi["longueur_makeid"] and _decoder(envoi["images"][0]) == ["P-000245"]
 
 
 def test_page_trop_petite_mise_en_page_de_secours():
@@ -144,3 +144,20 @@ def test_d50_reconnue_meme_sans_le_mot_makeid():
         assert dymo.est_makeid(nom) == (nom != "Label Printer"), nom
     assert dymo.est_makeid("Étiquettes", "D50 Label Printer Driver") and dymo.est_makeid("wewin D50", "wewin D50")
     assert not dymo.est_makeid("HP LaserJet M501") and not dymo.est_makeid("Canon MD500")
+
+
+def test_papier_du_pilote_d50():
+    from stock import dymo
+    noms = ["D50:    5 mm", "D50:  15 mm", "D50:  20 mm", "D50:  25 mm", "Letter"]
+    assert dymo.papier_makeid(noms, 20) == "D50:  20 mm"
+    assert dymo.papier_makeid(noms, 21.2) == "D50:  25 mm"
+    assert dymo.papier_makeid(["A4", "Letter"], 20) is None
+
+
+def test_page_d50_etiquette_centree_en_travers():
+    from stock import etiquettes
+    e = etiquettes.etiquette_test()
+    page = etiquettes.image_makeid_page(e, 576, 236, 300, "26x20")   # « D50:  20 mm » : 48,8 × 20 mm
+    assert page.size == (576, 236)
+    noir = [x for x in range(576) if any(page.getpixel((x, y)) == 0 for y in range(236))]
+    assert noir and min(noir) >= (576 - 307) // 2 - 2 and max(noir) <= (576 + 307) // 2 + 2   # 26 mm au milieu
