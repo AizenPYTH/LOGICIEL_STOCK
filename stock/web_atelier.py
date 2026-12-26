@@ -250,10 +250,13 @@ def lot_pieces(code):
                                lambda crees: f"{len(crees)} pièce(s) ajoutée(s) à la palette {lot_['code']}.")
         if erreur:
             return render_template("lot_pieces.html", lot=lot_, lignes=lignes, **_contexte_lot_pieces(c))
+        nouveaux_bacs = sorted({r[0] for r in c.execute("SELECT code FROM bacs")} - bacs_avant)
+        suite = url_for("stock.lot", code=lot_["code"])
+        if nouveaux_bacs:   # nouveau bac : on demande tout de suite son emplacement, son contenu et sa capacité
+            suite = url_for("stock.bacs_nouveaux", codes=",".join(nouveaux_bacs), retour=suite)
         if f.get("imprimer") == "1" and crees:
-            nouveaux_bacs = sorted({r[0] for r in c.execute("SELECT code FROM bacs")} - bacs_avant)
-            return _imprimer(nouveaux_bacs + crees, url_for("stock.lot", code=lot_["code"]), meme_rouleau=True)
-        return redirect(url_for("stock.lot", code=lot_["code"]))
+            return _imprimer(nouveaux_bacs + crees, suite, meme_rouleau=True)
+        return redirect(suite)
     return render_template("lot_pieces.html", lot=lot_, lignes=[], **_contexte_lot_pieces(c))
 
 
@@ -1727,6 +1730,36 @@ def bac(code):
         "bac.html", bac=b, pieces=pieces_, emplacements=services.emplacements_connus(c), reste=services.places_libres(c, b),
         historique=services.historique(c, b["code"], 50),
     )
+
+
+@bp.route("/bacs/nouveaux", methods=["GET", "POST"])
+def bacs_nouveaux():
+    """Bacs créés pendant une réception : emplacement, type de pièce et nombre maximum de pièces."""
+    c = conn()
+    codes = [x for x in (request.values.get("codes") or "").upper().split(",") if x]
+    retour = request.values.get("retour") or url_for("stock.bacs")
+    if not retour.startswith("/"):
+        retour = url_for("stock.bacs")
+    bacs_ = [b for b in (services.bac_par_code(c, x) for x in codes) if b]
+    if request.method == "POST":
+        def enregistrer(cx):
+            for b in bacs_:
+                k = b["code"]
+                cat = request.form.get(f"categorie_{k}") or ""
+                cap = (request.form.get(f"capacite_{k}") or "").strip()
+                cx.execute("UPDATE bacs SET emplacement = ?, zone = ?, categorie_id = ?, capacite = ? WHERE id = ?",
+                           ((request.form.get(f"emplacement_{k}") or "").strip() or None,
+                            (request.form.get(f"zone_{k}") or "").strip() or None,
+                            int(cat) if cat.isdigit() else None, int(cap) if cap.isdigit() and int(cap) > 0 else None,
+                            b["id"]))
+                services.journaliser(cx, operateur(), k, "Bac complété", "Emplacement, contenu et capacité")
+        ecrire(enregistrer, "Bacs enregistrés.")
+        return redirect(retour)
+    if not bacs_:
+        return redirect(retour)
+    return render_template("bacs_nouveaux.html", bacs=bacs_, retour=retour, codes=",".join(b["code"] for b in bacs_),
+                           categories=c.execute("SELECT * FROM categories WHERE actif = 1 ORDER BY ordre").fetchall(),
+                           emplacements=services.emplacements_connus(c))
 
 
 @bp.route("/bacs/<code>/supprimer", methods=["POST"])

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block titre %}Nouveaux bacs{% endblock %}
+{% block contenu %}
+<div class="entete-page"><div><h1>{{ icone('bac') }}Nouveau{{ 'x' if bacs|length > 1 }} bac{{ 's' if bacs|length > 1 }}</h1>
+  <p class="sous-titre">Complétez : où est le bac, ce qu'on y met, et combien de pièces au maximum.</p></div></div>
+<form method="post" class="carte">
+  <input type="hidden" name="codes" value="{{ codes }}"><input type="hidden" name="retour" value="{{ retour }}">
+  <div class="carte-corps">
+  {% for b in bacs %}
+    <div class="ligne-champs" style="align-items:flex-end;margin-bottom:12px">
+      <div class="champ" style="min-width:110px"><span>Bac</span><strong class="code" style="font-size:1.4em">{{ b.code }}</strong></div>
+      <label class="champ"><span>Emplacement</span><input type="text" name="emplacement_{{ b.code }}" value="{{ b.emplacement or '' }}" list="liste-emplacements" placeholder="ex. Étagère 2" autocomplete="off" {{ 'autofocus' if loop.first }}></label>
+      <label class="champ"><span>Zone <small class="doux">(facultatif)</small></span><input type="text" name="zone_{{ b.code }}" value="{{ b.zone or '' }}"></label>
+      <label class="champ"><span>Ce qu'on met dedans</span><select name="categorie_{{ b.code }}"><option value="">Toutes pièces (bac mixte)</option>
+        {% for cat in categories %}<option value="{{ cat.id }}" {{ 'selected' if b.categorie_id == cat.id }}>{{ cat.nom }}</option>{% endfor %}</select></label>
+      <label class="champ"><span>Pièces au maximum <small class="doux">(vide = sans limite)</small></span><input type="number" min="1" name="capacite_{{ b.code }}" value="{{ b.capacite or '' }}" style="max-width:120px"></label>
+    </div>
+  {% endfor %}
+  <datalist id="liste-emplacements">{% for e in emplacements %}<option value="{{ e }}">{% endfor %}</datalist>
+  </div>
+  <div class="carte-pied"><button type="submit" class="primaire">{{ icone('coche') }}Enregistrer</button>
+    <a class="bouton secondaire" href="{{ retour }}">Plus tard</a></div>
+</form>
+{% endblock %}

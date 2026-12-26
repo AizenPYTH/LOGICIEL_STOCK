@@ -1448,3 +1448,5 @@ Sans console, les messages vont dans `donnees\journal.txt`. Variable
 - **Grand écran** (21,5 pouces et plus) : la page utilise toute la largeur, texte un peu plus grand.
 
 - **Étiquette des bacs sur la MakeID D50** : plus longue (26 × 60 mm par défaut, au choix 40 / 60 / 80 mm dans Paramètres), nom du bac en très gros et QR. Les pièces et écrans restent en 26 × 20 mm.
+- **Scan d'un bac** (Zebra ou téléphone) : toutes les pièces du bac s'affichent (numéro, code, modèle, couleur, grade), y compris les réservées.
+- **Nouveau bac à la réception** : juste après, une page demande son emplacement, ce qu'on y met et le nombre maximum de pièces (« Plus tard » possible).

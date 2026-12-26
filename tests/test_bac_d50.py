@@ -51,3 +51,38 @@ def test_etiquette_bac_longue_pieces_petites(conn):
     # Une pièce garde sa petite étiquette 26 × 20 mm
     assert etiquettes.longueur_bande_mm(etiquettes.etiquette_test("TEST"), "26x20") == 20
     assert etiquettes.longueur_bac_mm("80") == 80 and etiquettes.longueur_bac_mm("") == 60
+
+
+def test_scan_bac_liste_toutes_les_pieces(client, conn):
+    from tests.test_atelier_v2 import categorie
+    client.post("/reception", data={"fournisseur": "F", "date_reception": "2026-12-26", "contenu": "pieces"})
+    lot = conn.execute("SELECT * FROM lots ORDER BY id DESC LIMIT 1").fetchone()
+    ecr = categorie(conn, "ECR")["id"]
+    client.post(f"/lots/{lot['code']}/pieces", data={"nb_lignes": "1", "categorie_0": ecr, "reference_0": "A1707",
+                "couleur_0": "Gris sidéral", "quantite_0": "3", "etat_0": "non_teste", "grade_0": "",
+                "origine_0": "inconnue", "bac_0": "R-08"})
+    codes = [r[0] for r in conn.execute("SELECT p.code FROM pieces p JOIN bacs b ON b.id = p.bac_id WHERE b.code = 'R-08'")]
+    conn.execute("UPDATE pieces SET statut = 'reservee' WHERE code = ?", (codes[0],)); conn.commit()
+    from stock.web import _carte
+    with client.application.test_request_context():
+        from flask import g
+        carte = _carte({"type": "bac", "code": "R-08"})
+    texte = " ".join(carte["lignes"])
+    assert all(c in texte for c in codes) and "3 pièce(s)" in texte and "R-08 1" in texte
+
+
+def test_nouveau_bac_a_la_reception_demande_emplacement_contenu_capacite(client, conn):
+    from tests.test_atelier_v2 import categorie
+    client.post("/reception", data={"fournisseur": "F", "date_reception": "2026-12-26", "contenu": "pieces"})
+    lot = conn.execute("SELECT * FROM lots ORDER BY id DESC LIMIT 1").fetchone()
+    ecr = categorie(conn, "ECR")["id"]
+    r = client.post(f"/lots/{lot['code']}/pieces", data={"nb_lignes": "1", "categorie_0": ecr, "reference_0": "A1707",
+                    "couleur_0": "Gris sidéral", "quantite_0": "2", "etat_0": "non_teste", "grade_0": "",
+                    "origine_0": "inconnue", "bac_0": "R-21"})
+    assert "/bacs/nouveaux" in r.headers["Location"]
+    page = client.get(r.headers["Location"]).get_data(as_text=True)
+    assert "R-21" in page and "emplacement_R-21" in page and "capacite_R-21" in page
+    client.post("/bacs/nouveaux", data={"codes": "R-21", "retour": "/", "emplacement_R-21": "Étagère 3",
+                                         "categorie_R-21": str(ecr), "capacite_R-21": "20"})
+    b = services.bac_par_code(conn, "R-21")
+    assert b["emplacement"] == "Étagère 3" and b["capacite"] == 20 and b["categorie_id"] == ecr

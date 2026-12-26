@@ -832,8 +832,15 @@ def _carte(trouve: dict) -> dict:
         b = services.bac_par_code(c, code)
         carte["titre"] = f"Bac {b['categorie'] or 'toutes pièces'}"
         carte["emplacement"] = b["emplacement"]
+        dedans = c.execute(services.SQL_PIECE + f" WHERE p.bac_id = ? AND p.statut IN {services.STATUTS_DANS_BAC}"
+                           " ORDER BY p.numero IS NULL, p.numero, p.id", (b["id"],)).fetchall()
         carte["lignes"] = [f"Emplacement : {b['emplacement'] or 'non défini'}" + (f" — zone {b['zone']}" if b["zone"] else ""),
-                           f"{b['nb_pieces']} pièce(s) en stock"]
+                           f"{len(dedans)} pièce(s) dans le bac"]
+        for p in dedans:   # toutes les pièces du bac (en stock, réservées, usage interne)
+            morceaux = [f"{b['code']} {p['numero']}" if p["numero"] else None, p["code"], p["categorie"],
+                        p["mac_reference"] or p["modele"], p["mac_couleur"], f"Grade {p['grade']}" if p["grade"] else None,
+                        None if p["statut"] == "en_stock" else services.STATUTS_PIECE.get(p["statut"], p["statut"])]
+            carte["lignes"].append(" · ".join(x for x in morceaux if x))
     elif trouve["type"] == "mac":
         m = services.mac_par_code(c, code)
         nb = c.execute("SELECT COUNT(*) FROM pieces WHERE mac_id = ? AND statut != 'rebut'", (m["id"],)).fetchone()[0]

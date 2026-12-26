@@ -386,7 +386,7 @@ def changer_capacite(conn, operateur, code, capacite) -> int | None:
 def bac_par_code(conn, code):
     return conn.execute(
         "SELECT b.*, c.nom AS categorie, c.code AS categorie_code,"
-        " (SELECT COUNT(*) FROM pieces p WHERE p.bac_id = b.id AND p.statut = 'en_stock') AS nb_pieces"
+        " (SELECT COUNT(*) FROM pieces p WHERE p.bac_id = b.id AND p.statut IN ('en_stock', 'interne', 'reservee')) AS nb_pieces"
         " FROM bacs b LEFT JOIN categories c ON c.id = b.categorie_id WHERE b.code = ?",
         (code,),
     ).fetchone()
