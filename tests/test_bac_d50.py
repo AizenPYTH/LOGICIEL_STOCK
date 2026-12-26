@@ -19,3 +19,22 @@ def test_etiquette_bac_sur_d50(conn):
         impression.ENVOYEUR = None
 
 
+
+
+def test_reception_bac_nouveau_imprime_avec_les_pieces(client, conn):
+    from tests.test_atelier_v2 import categorie
+    client.post("/reception", data={"fournisseur": "F", "date_reception": "2026-12-26", "contenu": "pieces"})
+    lot = conn.execute("SELECT * FROM lots ORDER BY id DESC LIMIT 1").fetchone()
+    ecr = categorie(conn, "ECR")["id"]
+    client.post(f"/lots/{lot['code']}/pieces", data={"nb_lignes": "1", "categorie_0": ecr, "reference_0": "A1707",
+                "couleur_0": "Gris sidéral", "quantite_0": "2", "etat_0": "non_teste", "grade_0": "",
+                "origine_0": "inconnue", "bac_0": "BAC-07", "imprimer": "1"})
+    file = conn.execute("SELECT code, statut, rouleau FROM impressions ORDER BY id").fetchall()
+    print([tuple(x) for x in file])
+    envoyes = []
+    impression.ENVOYEUR = lambda c, p, imp, r, lot: envoyes.append([l["code"] for l, _ in lot]) or {}
+    try:
+        impression.traiter_file(conn)
+    finally:
+        impression.ENVOYEUR = None
+    print(envoyes, [tuple(x) for x in conn.execute("SELECT code, statut, erreur FROM impressions")])

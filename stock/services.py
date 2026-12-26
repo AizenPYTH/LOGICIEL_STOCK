@@ -699,19 +699,28 @@ _QWERTY_VERS_AZERTY = str.maketrans({
 def _chercher_code(conn, code: str) -> dict | None:
     if code.startswith("P-"):
         ligne = conn.execute("SELECT code FROM pieces WHERE code = ?", (code,)).fetchone()
-        return {"type": "piece", "code": ligne["code"]} if ligne else None
+        if ligne:
+            return {"type": "piece", "code": ligne["code"]}
     if code.startswith("PR-"):
         ligne = conn.execute("SELECT code FROM produits WHERE code = ?", (code,)).fetchone()
-        return {"type": "produit", "code": ligne["code"]} if ligne else None
+        if ligne:
+            return {"type": "produit", "code": ligne["code"]}
     if code.startswith("BAC-"):
         ligne = conn.execute("SELECT code FROM bacs WHERE code = ?", (code,)).fetchone()
-        return {"type": "bac", "code": ligne["code"]} if ligne else None
+        if ligne:
+            return {"type": "bac", "code": ligne["code"]}
     if code.startswith("MAC-"):
         ligne = conn.execute("SELECT code FROM macs WHERE code = ?", (code,)).fetchone()
-        return {"type": "mac", "code": ligne["code"]} if ligne else None
+        if ligne:
+            return {"type": "mac", "code": ligne["code"]}
     if code.startswith("LOT-"):
         ligne = conn.execute("SELECT code FROM lots WHERE code = ?", (code,)).fetchone()
-        return {"type": "lot", "code": ligne["code"]} if ligne else None
+        if ligne:
+            return {"type": "lot", "code": ligne["code"]}
+    # Bac au nom choisi (R-05, ECRANS…) : son nom est son code
+    ligne = conn.execute("SELECT code FROM bacs WHERE code = ?", (code,)).fetchone()
+    if ligne:
+        return {"type": "bac", "code": ligne["code"]}
     # Numéro de série Apple (sur l'étiquette du boîtier il est parfois précédé d'un « S »)
     for serie in (code, code[1:] if code.startswith("S") and len(code) >= 11 else None):
         if serie:
