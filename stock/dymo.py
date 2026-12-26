@@ -68,8 +68,11 @@ def _win32():
 
 def est_makeid(nom: str, pilote: str = "") -> bool:
     """Étiqueteuse MakeID (D50…) : une étiquette par page, au format de la cassette réglé dans son pilote."""
-    texte = f"{nom} {pilote}".lower().replace(" ", "").replace("-", "")
-    return "makeid" in texte
+    import re
+    brut = f"{nom} {pilote}".lower()
+    texte = brut.replace(" ", "").replace("-", "")
+    # Le pilote de la D50 peut s'appeler « D50 », « D50 Printer » ou porter le numéro de série (« D5025K… »).
+    return "makeid" in texte or bool(re.search(r"(?<![a-z0-9])z?d50", brut))
 
 
 def est_dymo(nom: str, pilote: str = "") -> bool:

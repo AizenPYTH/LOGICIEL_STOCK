@@ -700,6 +700,9 @@ BANDES = {
            "id": (4.2, 3.2), "nom_piece": (3.2, 2.8), "lignes_nom": 1, "infos": False},
     "50": {"nom": "ZD50-8 — bande 50 mm", "largeur": 50.0, "marge": 3.0, "qr": 34.0, "texte_maxi": 46.0,
            "id": (6.5, 4.5), "nom_piece": (5.0, 4.0), "lignes_nom": 2, "infos": True},
+    # Cassette d'étiquettes prédécoupées : 26 mm de large, 20 mm de long, longueur fixe.
+    "26x20": {"nom": "Étiquettes prédécoupées 26 × 20 mm", "largeur": 26.0, "fixe": 20.0, "marge": 2.5, "qr": 21.0,
+              "texte_maxi": 30.0, "id": (4.2, 3.2), "nom_piece": (3.2, 2.8), "lignes_nom": 1, "infos": False},
 }
 BANDE_PAR_DEFAUT = "26"
 BANDE_DEBUT_MM = 2.0           # avant le QR, entre le QR et le texte, après le texte
@@ -760,14 +763,26 @@ def _plan_bande(e: Etiquette, dpi: int, fmt: dict):
 
 def longueur_bande_mm(e: Etiquette, format_bande: str | None = None) -> float:
     """Longueur de découpe juste suffisante pour le contenu (plus 1 mm, au demi-millimètre supérieur)."""
-    plan = _plan_bande(e, 300, bande(format_bande))
+    fmt = bande(format_bande)
+    if fmt.get("fixe"):
+        return fmt["fixe"]
+    plan = _plan_bande(e, 300, fmt)
     return math.ceil(plan["longueur"] / (300 / 25.4) * 2 + 2) / 2
 
 
 def image_bande(e: Etiquette, dpi: int = 300, longueur_px: int | None = None, format_bande: str | None = None):
     """Étiquette couchée (longueur × largeur de bande) : QR à gauche, identifiant et textes à droite."""
     from PIL import Image, ImageDraw
-    plan = _plan_bande(e, dpi, bande(format_bande))
+    fmt = bande(format_bande)
+    if fmt.get("fixe"):   # étiquette prédécoupée : QR en haut, identifiant et nom dessous (comme la DYMO 11353)
+        mm = dpi / 25.4
+        etiq = image_petite(e, round(fmt["fixe"] * mm), round(fmt["largeur"] * mm), dpi)
+        if longueur_px and longueur_px > etiq.width:
+            fond = Image.new("1", (longueur_px, etiq.height), 1)
+            fond.paste(etiq, (0, 0))
+            return fond
+        return etiq
+    plan = _plan_bande(e, dpi, fmt)
     img = Image.new("1", (max(plan["longueur"], longueur_px or 0), plan["haut"]), 1)
     d = ImageDraw.Draw(img)
     reel = _dessiner_qr(d, e.code, plan["ecart"], plan["marge"], plan["cote"])

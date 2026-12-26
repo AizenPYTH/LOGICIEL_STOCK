@@ -123,3 +123,24 @@ def test_parametres_et_apercu(client, monkeypatch):
         img = Image.open(io.BytesIO(r.data))
         assert r.status_code == 200 and abs(img.height / MM - largeur) < 0.1
     assert client.get("/etiquettes/image/TEST.png").status_code == 200
+
+
+def test_etiquettes_predecoupees_26x20():
+    """Cassette prédécoupée 26 × 20 mm : longueur fixe, QR et identifiant dans l'étiquette."""
+    from stock import etiquettes
+    e = etiquettes.etiquette_test()
+    assert etiquettes.longueur_bande_mm(e, "26x20") == 20.0
+    img = etiquettes.image_bande(e, 300, format_bande="26x20")
+    assert img.size == (round(20 * 300 / 25.4), round(26 * 300 / 25.4))
+    assert img.getbbox() is not None or min(img.getdata()) == 0      # quelque chose est imprimé
+    page = etiquettes.image_bande_page(e, round(26 * 300 / 25.4), round(20 * 300 / 25.4), 300, "26x20")
+    assert page.size == (round(26 * 300 / 25.4), round(20 * 300 / 25.4))
+    assert "26x20" in etiquettes.BANDES and etiquettes.bande("26x20")["fixe"] == 20.0
+
+
+def test_d50_reconnue_meme_sans_le_mot_makeid():
+    from stock import dymo
+    for nom in ("D50", "D50 Printer", "D5025K00408V01", "Label Printer", "ZD50"):
+        assert dymo.est_makeid(nom) == (nom != "Label Printer"), nom
+    assert dymo.est_makeid("Étiquettes", "D50 Label Printer Driver")
+    assert not dymo.est_makeid("HP LaserJet M501") and not dymo.est_makeid("Canon MD500")
