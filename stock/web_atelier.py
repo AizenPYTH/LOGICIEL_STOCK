@@ -243,7 +243,8 @@ def lot_pieces(code):
             lignes.append({"categorie_id": f.get(f"categorie_{i}"), "reference": f.get(f"reference_{i}"),
                            "couleur": f.get(f"couleur_{i}"), "quantite": f.get(f"quantite_{i}") or "1",
                            "etat_technique": f.get(f"etat_{i}") or "fonctionnel", "grade": f.get(f"grade_{i}", "B"),
-                           "origine": f.get(f"origine_{i}") or "inconnue", "note": f.get(f"note_{i}")})
+                           "origine": f.get(f"origine_{i}") or "inconnue", "note": f.get(f"note_{i}"),
+                           "bac": f.get(f"bac_{i}")})
         crees, erreur = ecrire(lambda cx: atelier.receptionner_pieces(cx, operateur(), lot_, lignes, imprimer=False),
                                lambda crees: f"{len(crees)} pièce(s) ajoutée(s) à la palette {lot_['code']}.")
         if erreur:
@@ -300,7 +301,8 @@ def _contexte_lot_pieces(c) -> dict:
     ordre = {"ECR": 0, "TC": 1, "TEL": 2}
     return {"categories": sorted(cats, key=lambda x: (ordre.get(x["code"], 9), x["ordre"])),
             "references": apple.references(c), "ETATS_TECHNIQUES": atelier.ETATS_TECHNIQUES,
-            "ORIGINES": produits.ORIGINES}
+            "ORIGINES": produits.ORIGINES,
+            "bacs": [r[0] for r in c.execute("SELECT code FROM bacs ORDER BY code")]}
 
 
 @bp.route("/reception/import/<int:import_id>", methods=["GET", "POST"])

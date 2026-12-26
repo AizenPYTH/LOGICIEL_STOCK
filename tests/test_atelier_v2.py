@@ -329,3 +329,23 @@ def test_controle_ecran_deja_dans_un_bac(client, conn):
     client.post("/controle", data={"piece": codes[0], "type": "ECR", "etat_technique": "fonctionnel", "grade": "A"})
     p = services.piece_par_code(conn, codes[0])
     assert p["bac_code"] == "R-07" and p["numero"] == 1
+
+
+def test_reception_ecrans_directement_dans_un_bac(client, conn):
+    """5 écrans A1707 reçus avec le bac R-09 (nouveau) : numérotés R-09 1 à 5, étiquettes avec le numéro."""
+    from stock import etiquettes
+    client.post("/reception", data={"fournisseur": "Grossiste écrans", "date_reception": "2026-12-26",
+                                    "prix_achat": "500", "contenu": "pieces"})
+    lot = conn.execute("SELECT * FROM lots ORDER BY id DESC LIMIT 1").fetchone()
+    assert "liste-bacs" in client.get(f"/lots/{lot['code']}/pieces").get_data(as_text=True)
+    ecr = categorie(conn, "ECR")["id"]
+    r = client.post(f"/lots/{lot['code']}/pieces", data={"nb_lignes": "1", "categorie_0": ecr, "reference_0": "A1707",
+                    "couleur_0": "Gris sidéral", "quantite_0": "5", "etat_0": "non_teste", "grade_0": "",
+                    "origine_0": "inconnue", "bac_0": "r-09"})
+    assert r.status_code == 302
+    rows = conn.execute("SELECT p.code, p.numero FROM pieces p JOIN bacs b ON b.id = p.bac_id"
+                        " WHERE b.code = 'R-09' ORDER BY p.numero").fetchall()
+    assert [x["numero"] for x in rows] == [1, 2, 3, 4, 5]
+    assert etiquettes.etiquette_pour(conn, rows[2]["code"]).titre == "R-09 3"
+    page = client.get(f"/controle?code={rows[0]['code']}").get_data(as_text=True)
+    assert "R-09 1" in page

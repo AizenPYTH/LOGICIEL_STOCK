@@ -767,6 +767,10 @@ Ce qui en sort, tout seul, dans **Annonces eBay** :
   MacBook qui prennent le même écran d'après les numéros 661 (« … et MacBook Air 13,3" A2179 (2020) »).
   Si le titre dépasse 80 caractères, les années sont retirées avant le grade.
 
+**Bac dès la réception** : sur la page des pièces de la palette, la colonne « Bac » (ex. R-05, un nouveau nom
+crée le bac) range et numérote tout de suite les pièces de la ligne (R-05 1, R-05 2…) ; les étiquettes sortent
+une seule fois, avec le numéro. Le Contrôle les montre déjà dans leur bac.
+
 **Bacs numérotés (une annonce par écran)** : un bac et un carton, c'est la même chose, il n'y a que des bacs.
 Tapez le bac en haut de la page Contrôle (ex. « R-01 » ; un nouveau nom crée le bac). Un écran déjà rangé
 dans un bac (page Bacs → « Ranger les pièces cochées dans ») apparaît directement dans ce bac au Contrôle.

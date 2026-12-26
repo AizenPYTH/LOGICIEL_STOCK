@@ -1181,6 +1181,11 @@ def receptionner_pieces(conn, operateur, lot, lignes: list[dict], imprimer: bool
         r = _pieces_sur_support(conn, operateur, lot["id"], v, x.get("etat_technique") or "fonctionnel",
                                 x.get("grade", "B"), x.get("preuve_origine"), x.get("note"), imprimer,
                                 f"Support de pièces reçues dans la palette {lot['code']} (pas un vrai Mac)")
+        bac = (x.get("bac") or "").strip()
+        if bac:
+            # Bac choisi dès la réception : chaque pièce y reçoit son numéro (« R-05 1 ») avant l'impression.
+            for code in r["pieces"]:
+                numeroter(conn, operateur, conn.execute("SELECT * FROM pieces WHERE code = ?", (code,)).fetchone(), bac)
         crees += r["pieces"]
         journaliser(conn, operateur, lot["code"], "Pièces reçues",
                     f"{v['quantite']} × {v['categorie']['nom']}" + (f" {v['reference']}" if v["reference"] else "")

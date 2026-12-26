@@ -6,9 +6,10 @@
 {% call tete("Pièces et téléphones de la palette", lot.fournisseur ~ " — une ligne par type : écran A1706 Gris sidéral × 12, top case A2338 × 4, iPhone 13 × 5…", surtitre="Réception", code=lot.code) %}{% endcall %}
 
 <datalist id="refs-pieces">{% for r in references %}<option value="{{ r }}">{% endfor %}<option value="iPhone 11"><option value="iPhone 12"><option value="iPhone 13"><option value="iPhone 14"><option value="iPhone 15"><option value="iPhone 16"></datalist>
+<datalist id="liste-bacs">{% for b in bacs %}<option value="{{ b }}">{% endfor %}</datalist>
 <form method="post" action="{{ url_for('stock.lot_pieces', code=lot.code) }}" class="carte">
   <div class="tableau-conteneur"><table class="tableau compact" data-lignes-pieces>
-    <thead><tr><th>Type</th><th>Référence (A1706, 661-…) ou modèle (iPhone 13)</th><th>Couleur</th><th>État</th><th>Grade</th><th>Origine</th><th class="droite">Quantité</th></tr></thead>
+    <thead><tr><th>Type</th><th>Référence (A1706, 661-…) ou modèle (iPhone 13)</th><th>Couleur</th><th>État</th><th>Grade</th><th>Origine</th><th class="droite">Quantité</th><th>Bac <small class="doux">(facultatif)</small></th></tr></thead>
     <tbody>
     {% set nb = [lignes|length + 3, 8]|max %}
     {% for i in range(nb) %}{% set x = lignes[i] if i < lignes|length else {} %}
@@ -21,6 +22,7 @@
         <td><select name="grade_{{ i }}"><option value="" {{ 'selected' if not x.grade }}>À tester</option>{% for g in ('A', 'B', 'C') %}<option {{ 'selected' if x.grade == g }}>{{ g }}</option>{% endfor %}</select></td>
         <td><select name="origine_{{ i }}">{% for k, v in ORIGINES.items() %}<option value="{{ k }}" {{ 'selected' if (x.origine or 'apple') == k }}>{{ v }}</option>{% endfor %}</select></td>
         <td class="droite"><input type="number" name="quantite_{{ i }}" value="{{ x.quantite or 1 }}" min="1" max="500" style="width:80px"></td>
+        <td><input type="text" name="bac_{{ i }}" value="{{ x.bac or '' }}" list="liste-bacs" placeholder="ex. R-05" maxlength="20" class="mono" style="width:100px" autocomplete="off"></td>
       </tr>
     {% endfor %}
     </tbody>
@@ -31,7 +33,8 @@
     <label class="case-ligne"><input type="checkbox" name="imprimer" value="1" checked><span>Imprimer les étiquettes</span></label>
     <button type="submit" class="primaire">{{ icone('valider') }}Ajouter à la palette</button>
   </div>
-  <p class="aide" style="padding:0 16px 14px">Le prix d'achat reste celui de la palette (il n'est pas réparti). Les lignes sans type sont ignorées.
+  <p class="aide" style="padding:0 16px 14px">Bac : tapez un bac (un nouveau nom le crée) ; chaque pièce y reçoit son numéro (R-05 1, R-05 2…),
+    imprimé sur son étiquette. Vide = rangement plus tard.<br>Le prix d'achat reste celui de la palette (il n'est pas réparti). Les lignes sans type sont ignorées.
     Les pièces suivent ensuite le même chemin que les autres : produit, rangement, annonce eBay.</p>
 </form>
 <script>
