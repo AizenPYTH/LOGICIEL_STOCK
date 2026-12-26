@@ -33,7 +33,7 @@ journal = logging.getLogger("stock.sauvegardes")
 
 TYPES = {"auto": "Automatique", "manuelle": "Manuelle", "avant-restauration": "Avant restauration",
          "avant-suppression": "Avant suppression",
-         "importee": "Importée", "avant-maj": "Avant mise à jour"}
+         "importee": "Importée", "avant-maj": "Avant mise à jour", "transfert": "Transfert (avec photos)"}
 TABLES_COMPTEES = ["lots", "macs", "pieces", "produits", "bacs", "annonces", "photos", "ebay_ventes", "historique"]
 _NOM = re.compile(r"^stock-(\d{4}-\d{2}-\d{2})_(\d{6})-([a-z-]+)\.zip$")
 _verrou = threading.Lock()
@@ -88,7 +88,8 @@ def _copier_photos(donnees: Path) -> int:
     return n
 
 
-def creer(conn, donnees: Path, type_: str = "manuelle", operateur: str | None = None, note: str | None = None) -> dict:
+def creer(conn, donnees: Path, type_: str = "manuelle", operateur: str | None = None, note: str | None = None,
+          avec_photos: bool | None = None) -> dict:
     """Crée une archive. Renvoie sa description (voir lister)."""
     from . import __version__
     if type_ not in TYPES:
@@ -123,11 +124,15 @@ def creer(conn, donnees: Path, type_: str = "manuelle", operateur: str | None = 
             partiel = chemin.with_suffix(".partiel")
             with zipfile.ZipFile(partiel, "w", zipfile.ZIP_DEFLATED) as z:
                 z.write(copie, "stock.db")
-                docs = donnees / "documents"
-                if docs.is_dir():
-                    for f in docs.iterdir():
-                        if f.is_file():
-                            z.write(f, f"documents/{f.name}")
+                dossiers = ["documents"]
+                if avec_photos or (avec_photos is None and type_ in ("manuelle", "transfert")):
+                    dossiers.append("photos")      # archive complète : utilisable seule sur un autre PC
+                for sous in dossiers:
+                    d = donnees / sous
+                    if d.is_dir():
+                        for f in d.iterdir():
+                            if f.is_file():
+                                z.write(f, f"{sous}/{f.name}")
                 z.writestr("manifeste.json", json.dumps(manifeste, ensure_ascii=False, indent=2))
             partiel.replace(chemin)  # jamais d'archive à moitié écrite sous le nom définitif
         manifeste["photos_copiees"] = _copier_photos(donnees)
@@ -149,10 +154,109 @@ def _copie_externe(conn, chemin: Path) -> str | None:
         if not d.is_dir():
             return f"Dossier de copie introuvable : {cible}"
         shutil.copy2(chemin, d / chemin.name)
+        _copier_photos_vers(Path(chemin).parent.parent, d / "photos")   # photos : une fois chacune, jamais effacées
         return f"Copiée dans {cible}"
     except OSError as exc:
         journal.warning("Copie de la sauvegarde dans %s impossible : %s", cible, exc)
         return f"Copie impossible dans {cible} : {exc}"
+
+
+def _copier_photos_vers(donnees: Path, cible: Path) -> int:
+    source = Path(donnees) / "photos"
+    if not source.is_dir():
+        return 0
+    cible.mkdir(parents=True, exist_ok=True)
+    n = 0
+    for f in source.iterdir():
+        if f.is_file() and not (cible / f.name).exists():
+            shutil.copy2(f, cible / f.name)
+            n += 1
+    return n
+
+
+def dossier_onedrive() -> Path | None:
+    """Dossier OneDrive de Windows (synchronisé dans le cloud Microsoft), s'il existe."""
+    import os
+    for var in ("OneDrive", "OneDriveConsumer", "OneDriveCommercial"):
+        v = os.environ.get(var)
+        if v and Path(v).is_dir():
+            return Path(v) / "Stock Mac - sauvegardes"
+    return None
+
+
+# --------------------------------------------------------------------------
+# Transfert vers un autre PC (réseau local, code à 6 chiffres)
+# --------------------------------------------------------------------------
+
+_transferts: dict[str, dict] = {}
+DUREE_TRANSFERT = 30 * 60
+
+
+def ouvrir_transfert(nom: str) -> str:
+    """Code à 6 chiffres valable 30 minutes pour que l'autre PC récupère l'archive `nom`."""
+    import secrets
+    _transferts.clear()                  # un seul transfert à la fois
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    _transferts[code] = {"nom": nom, "fin": time.time() + DUREE_TRANSFERT, "essais": 0}
+    return code
+
+
+def transfert_ouvert() -> dict | None:
+    for code, t in list(_transferts.items()):
+        if t["fin"] > time.time():
+            return {"code": code, **t}
+    return None
+
+
+_essais_rates = {"n": 0}
+
+
+def archive_du_code(donnees: Path, code: str) -> Path:
+    t = _transferts.get((code or "").strip())
+    if not t or t["fin"] < time.time():
+        _essais_rates["n"] += 1
+        if _essais_rates["n"] >= 20:         # trop d'essais : on ferme tout
+            _transferts.clear()
+            _essais_rates["n"] = 0
+        raise ErreurSauvegarde("Code inconnu ou expiré.")
+    return trouver(donnees, t["nom"])
+
+
+def recevoir(donnees: Path, adresse: str, code: str, port_defaut: int) -> dict:
+    """Télécharge l'archive de l'autre PC (réseau local seulement), la vérifie et l'ajoute à l'historique."""
+    import ipaddress
+    import urllib.request
+    adresse = (adresse or "").strip().removeprefix("http://").split("/", 1)[0]
+    hote, _, port = adresse.partition(":")
+    try:
+        ip = ipaddress.ip_address(hote)
+    except ValueError:
+        raise ErreurSauvegarde("Adresse invalide : tapez les chiffres affichés sur l'autre PC (ex. 192.168.1.20).")
+    if not (ip.is_private or ip.is_loopback):
+        raise ErreurSauvegarde("Seulement un PC du même réseau (adresse 192.168… ou 10…).")
+    port = int(port) if port.isdigit() else port_defaut
+    code = "".join(ch for ch in (code or "") if ch.isdigit())
+    if len(code) != 6:
+        raise ErreurSauvegarde("Le code fait 6 chiffres.")
+    url = f"http://{ip}:{port}/transfert/{code}"
+    with tempfile.TemporaryDirectory() as tmp:
+        essai = Path(tmp) / "archive.zip"
+        try:
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            with opener.open(url, timeout=30) as r, open(essai, "wb") as f:
+                shutil.copyfileobj(r, f, 1 << 20)
+        except Exception as exc:  # noqa: BLE001
+            code_http = getattr(exc, "code", None)
+            if code_http in (403, 404):
+                raise ErreurSauvegarde("L'autre PC refuse : code faux ou expiré. Recréez un code sur l'autre PC.")
+            raise ErreurSauvegarde(f"Impossible de joindre l'autre PC ({ip}) : vérifiez que Stock Mac y est ouvert "
+                                   f"et que les deux PC sont sur le même Wi-Fi. ({exc})")
+        v = verifier_archive(essai)
+        if not v["ok"]:
+            raise ErreurSauvegarde("Archive reçue mais refusée : " + " ".join(v["messages"]))
+        cible = dossier(donnees) / f"stock-{datetime.now():%Y-%m-%d_%H%M%S}-importee.zip"
+        shutil.copy2(essai, cible)
+    return _decrire(cible)
 
 
 def lire_manifeste(chemin: Path) -> dict:

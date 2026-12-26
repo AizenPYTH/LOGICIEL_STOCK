@@ -29,6 +29,55 @@
   </div>
 </div>
 
+<div class="grille g2" style="margin-top:18px">
+  <section class="carte" id="transfert">
+    <div class="carte-tete"><h2>{{ icone('externe') }}Mettre ce stock sur un autre PC</h2></div>
+    <div class="carte-corps">
+      <p class="aide">Les deux PC doivent être sur le <strong>même Wi-Fi</strong>, avec Stock Mac ouvert. Pas de clé USB ni de mail : tout passe par le réseau.</p>
+      {% if transfert %}
+        <div class="encart ok" style="display:block;text-align:center">
+          <div class="petit doux">Sur l'autre PC, dans « Recevoir », tapez :</div>
+          <div style="margin:8px 0">Adresse : <strong class="mono" style="font-size:1.3em">{{ adresses_pc|join(' ou ') or '—' }}</strong></div>
+          <div>Code : <strong class="mono" style="font-size:2em;letter-spacing:.15em" data-code-transfert>{{ transfert.code }}</strong></div>
+          <div class="petit doux">Valable 30 minutes. Photos comprises.</div>
+        </div>
+        <form method="post" style="margin-top:8px"><input type="hidden" name="action" value="transfert_fermer"><button type="submit" class="discret petit">Fermer le transfert</button></form>
+      {% else %}
+        <form method="post"><input type="hidden" name="action" value="transfert_creer">
+          <button type="submit" class="primaire" data-occupe="Préparation…">{{ icone('externe') }}1. Envoyer ce stock (sur CE PC)</button></form>
+      {% endif %}
+      <hr style="margin:16px 0">
+      <form method="post" class="formulaire">
+        <input type="hidden" name="action" value="transfert_recevoir">
+        <p class="petit"><strong>2. Recevoir (sur l'AUTRE PC)</strong></p>
+        <div class="ligne-champs">
+          <label class="champ"><span>Adresse de l'autre PC</span><input type="text" name="adresse" placeholder="192.168.1.20" class="mono" required></label>
+          <label class="champ"><span>Code</span><input type="text" name="code" inputmode="numeric" maxlength="7" placeholder="123456" class="mono" required></label>
+        </div>
+        <button type="submit" class="secondaire" data-occupe="Réception…">{{ icone('telecharger') }}Recevoir le stock</button>
+        <p class="aide">Rien n'est remplacé avant votre confirmation, et le stock actuel de ce PC est d'abord sauvegardé. La connexion eBay est à refaire une fois sur le nouveau PC (Paramètres → eBay).</p>
+      </form>
+    </div>
+  </section>
+
+  <section class="carte" id="onedrive">
+    <div class="carte-tete"><h2>{{ icone('sauvegarde') }}Sauvegarde hors du PC</h2></div>
+    <div class="carte-corps">
+      {% if p.sauvegarde_copie_dossier %}
+        <p><span class="badge ok">Activée</span> Chaque sauvegarde et chaque photo sont copiées dans :</p>
+        <p class="mono petit">{{ p.sauvegarde_copie_dossier }}</p>
+        <p class="aide">Si ce PC tombe en panne ou est volé, rien n'est perdu{% if 'OneDrive' in p.sauvegarde_copie_dossier %} : OneDrive garde une copie dans le cloud Microsoft{% endif %}.</p>
+      {% elif onedrive %}
+        <p class="aide">Une copie dans <strong>OneDrive</strong> (le cloud Microsoft, déjà sur Windows) protège contre une panne ou un vol du PC.</p>
+        <form method="post"><input type="hidden" name="action" value="onedrive">
+          <button type="submit" class="primaire" data-occupe="Sauvegarde…">{{ icone('sauvegarde') }}Activer la sauvegarde OneDrive</button></form>
+      {% else %}
+        <p class="aide">OneDrive n'est pas ouvert sur ce PC. Ouvrez OneDrive (icône nuage près de l'horloge), connectez-vous, puis revenez ici. Vous pouvez aussi taper un dossier (clé USB, Google Drive…) dans « Copier aussi chaque sauvegarde » ci-dessous.</p>
+      {% endif %}
+    </div>
+  </section>
+</div>
+
 <div class="grille g-principal" style="margin-top:18px">
   <div class="pile">
     <section class="carte">
@@ -62,7 +111,7 @@
       {% else %}
         {{ vide("Aucune sauvegarde pour l'instant", "Cliquez sur « Sauvegarder maintenant ». Ensuite, le logiciel en fait une tout seul.", "sauvegarde") }}
       {% endif %}
-      <div class="carte-pied petit doux">Les photos ne sont pas recopiées dans chaque archive : elles sont copiées une seule fois dans <code>{{ dossier }}{{ '\\' if '\\' in (dossier|string) else '/' }}sauvegardes{{ '\\' if '\\' in (dossier|string) else '/' }}photos</code> et jamais effacées. La sauvegarde complète à emporter (avec toutes les photos) : <a href="{{ url_for('stock.sauvegarde') }}">télécharger l'archive complète</a>.</div>
+      <div class="carte-pied petit doux">Les sauvegardes manuelles contiennent toutes les photos. Les automatiques non : les photos sont copiées une seule fois dans <code>{{ dossier }}{{ '\\' if '\\' in (dossier|string) else '/' }}sauvegardes{{ '\\' if '\\' in (dossier|string) else '/' }}photos</code> et jamais effacées. La sauvegarde complète à emporter (avec toutes les photos) : <a href="{{ url_for('stock.sauvegarde') }}">télécharger l'archive complète</a>.</div>
     </section>
 
     <section class="carte" id="verification">

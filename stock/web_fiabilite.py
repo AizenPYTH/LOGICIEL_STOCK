@@ -167,6 +167,41 @@ def parametres_sauvegardes():
         elif action == "reparer":
             ecrire(lambda cx: _reparer(cx, request.form.get("quoi", ""), donnees), lambda m: m)
             controles = sauvegardes.verifier_base(c, donnees)
+        elif action == "onedrive":
+            cible = sauvegardes.dossier_onedrive()
+            if not cible:
+                flash("OneDrive introuvable sur ce PC. Ouvrez OneDrive (icône nuage près de l'horloge) et connectez-vous, "
+                      "ou tapez un autre dossier dans « Copier aussi chaque sauvegarde ».", "erreur")
+            else:
+                cible.mkdir(parents=True, exist_ok=True)
+
+                def brancher(cx):
+                    services.enregistrer_parametres(cx, {"sauvegarde_copie_dossier": str(cible), "sauvegarde_auto": "1"})
+                    cx.commit()          # la copie de la base (backup) attend que les écritures en cours soient validées
+                    info = sauvegardes.creer(cx, donnees, "manuelle", operateur(), "première sauvegarde OneDrive")
+                    services.journaliser(cx, operateur(), "BASE", "Sauvegarde OneDrive activée", str(cible))
+                    return info
+                ecrire(brancher, lambda i: f"Sauvegarde OneDrive activée : chaque sauvegarde (et chaque photo) est copiée "
+                                           f"dans {cible}. Première sauvegarde faite.")
+        elif action == "transfert_creer":
+            def preparer(cx):
+                info = sauvegardes.creer(cx, donnees, "transfert", operateur(), "pour un autre PC")
+                services.journaliser(cx, operateur(), "BASE", "Transfert vers un autre PC préparé", info["nom"])
+                return info
+            info, _err = ecrire(preparer, None)
+            if info:
+                sauvegardes.ouvrir_transfert(info["nom"])
+        elif action == "transfert_fermer":
+            sauvegardes._transferts.clear()
+        elif action == "transfert_recevoir":
+            try:
+                info = sauvegardes.recevoir(donnees, request.form.get("adresse", ""), request.form.get("code", ""),
+                                            current_app.config["PORT"])
+                flash(f"Stock de l'autre PC reçu et vérifié ({info['comptes'].get('pieces', 0)} pièces). "
+                      "Dernière étape : tapez RESTAURER en bas, puis cliquez « Restaurer cette sauvegarde ».", "ok")
+                return redirect(url_for("stock.sauvegarde_restaurer", nom=info["nom"]))
+            except sauvegardes.ErreurSauvegarde as exc:
+                flash(str(exc), "erreur")
         elif action == "importer":
             f = request.files.get("archive")
             if not f or not f.filename:
@@ -185,8 +220,30 @@ def parametres_sauvegardes():
         derniere=liste[0] if liste else None, derniere_auto=sauvegardes.derniere_auto(donnees),
         controles=controles, journal_erreurs=lire_journal(donnees), erreurs_recentes=list(_dernieres_erreurs),
         evenements=c.execute("SELECT * FROM historique WHERE objet = 'BASE' ORDER BY id DESC LIMIT 15").fetchall(),
-        types=sauvegardes.TYPES,
+        types=sauvegardes.TYPES, transfert=sauvegardes.transfert_ouvert(), onedrive=sauvegardes.dossier_onedrive(),
+        adresses_pc=[f"{ip}" + ("" if current_app.config["PORT"] == _port_defaut() else f":{current_app.config['PORT']}")
+                     for ip in _ips()],
     )
+
+
+def _port_defaut():
+    from .config import PORT_PAR_DEFAUT
+    return PORT_PAR_DEFAUT
+
+
+def _ips():
+    from . import reseau
+    return reseau.adresses_locales()
+
+
+@bp.route("/transfert/<code>")
+def transfert_telecharger(code):
+    """L'autre PC du réseau récupère l'archive avec le code à 6 chiffres affiché sur ce PC."""
+    try:
+        chemin = sauvegardes.archive_du_code(_donnees(), code)
+    except sauvegardes.ErreurSauvegarde:
+        abort(404)
+    return send_file(chemin, mimetype="application/zip", as_attachment=True, download_name=chemin.name)
 
 
 def _reparer(cx, quoi, donnees):

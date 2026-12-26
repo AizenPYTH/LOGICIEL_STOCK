@@ -474,3 +474,63 @@ def test_filtre_pieces_garde_et_suivant_dans_le_filtre(client, conn):
     assert f'href="/produits/{prs[2]["code"]}"' in page and "<strong>1</strong> / 2" in page   # saute celui en ligne
     page = client.get("/produits?reset=1").get_data(as_text=True)
     assert prs[1]["code"] in page
+
+
+def test_transfert_vers_un_autre_pc_avec_photos(app, client, conn, tmp_path):
+    """PC 1 prépare un code ; PC 2 récupère le stock par le réseau local, photos comprises, puis restaure."""
+    import threading
+    from pathlib import Path
+    from werkzeug.serving import make_server
+    from stock import create_app, sauvegardes
+    lot, codes = recevoir_ecrans(client, conn, 2)
+    photos = Path(app.config["DOSSIER_DONNEES"]) / "photos"
+    photos.mkdir(exist_ok=True)
+    (photos / "ecran1.jpg").write_bytes(b"\xff\xd8photo")
+    page = client.post("/parametres/sauvegardes", data={"action": "transfert_creer"}, follow_redirects=True).get_data(as_text=True)
+    code = sauvegardes.transfert_ouvert()["code"]
+    assert code in page and "Valable 30 minutes" in page
+    assert client.get("/transfert/000000" if code != "000000" else "/transfert/111111").status_code == 404
+    serveur = make_server("127.0.0.1", 0, app)
+    port = serveur.server_port
+    threading.Thread(target=serveur.serve_forever, daemon=True).start()
+    try:
+        app2 = create_app(tmp_path / "pc2", port=8765)
+        app2.config["TESTING"] = True
+        c2 = app2.test_client()
+        r = c2.post("/parametres/sauvegardes", data={"action": "transfert_recevoir", "adresse": f"127.0.0.1:{port}",
+                                                     "code": code})
+        assert r.status_code == 302 and "/restaurer" in r.headers["Location"]
+        r = c2.post(r.headers["Location"], data={"confirmation": "RESTAURER"}, follow_redirects=True)
+        assert r.status_code == 200
+        from stock import db as dbm
+        c = dbm.connecter(app2.config["CHEMIN_DB"])
+        assert c.execute("SELECT COUNT(*) FROM pieces").fetchone()[0] == conn.execute("SELECT COUNT(*) FROM pieces").fetchone()[0]
+        assert (Path(app2.config["DOSSIER_DONNEES"]) / "photos" / "ecran1.jpg").read_bytes() == b"\xff\xd8photo"
+        # mauvais code : message clair, rien de remplacé
+        r = c2.post("/parametres/sauvegardes", data={"action": "transfert_recevoir", "adresse": f"127.0.0.1:{port}",
+                                                     "code": "12345"}, follow_redirects=True)
+        assert "6 chiffres" in r.get_data(as_text=True)
+        r = c2.post("/parametres/sauvegardes", data={"action": "transfert_recevoir", "adresse": "8.8.8.8", "code": "123456"},
+                    follow_redirects=True)
+        assert "même réseau" in r.get_data(as_text=True)
+    finally:
+        serveur.shutdown()
+
+
+def test_sauvegarde_onedrive_copie_archives_et_photos(app, client, conn, tmp_path, monkeypatch):
+    from pathlib import Path
+    od = tmp_path / "OneDrive"
+    od.mkdir()
+    monkeypatch.setenv("OneDrive", str(od))
+    photos = Path(app.config["DOSSIER_DONNEES"]) / "photos"
+    photos.mkdir(exist_ok=True)
+    (photos / "p.jpg").write_bytes(b"x")
+    page = client.get("/parametres/sauvegardes").get_data(as_text=True)
+    assert "Activer la sauvegarde OneDrive" in page
+    page = client.post("/parametres/sauvegardes", data={"action": "onedrive"}, follow_redirects=True).get_data(as_text=True)
+    cible = od / "Stock Mac - sauvegardes"
+    assert "Sauvegarde OneDrive activée" in page
+    assert list(cible.glob("stock-*-manuelle.zip")) and (cible / "photos" / "p.jpg").exists()
+    import zipfile
+    with zipfile.ZipFile(next(cible.glob("*.zip"))) as z:
+        assert "photos/p.jpg" in z.namelist()

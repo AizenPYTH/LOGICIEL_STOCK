@@ -235,6 +235,16 @@ automatique (au démarrage puis toutes les 6 h, 30 gardées), copie dans un doss
 votre choix, restauration contrôlée (l'état remplacé est lui-même sauvegardé),
 vérification de la base, journal des erreurs, protection contre les doubles clics.
 
+- **Sauvegarde OneDrive** : bouton « Activer la sauvegarde OneDrive » ; chaque sauvegarde et
+  chaque photo sont alors copiées dans `OneDrive\Stock Mac - sauvegardes` (copie dans le cloud
+  Microsoft, protège contre la panne ou le vol du PC). Les sauvegardes manuelles contiennent
+  toutes les photos.
+- **Mettre ce stock sur un autre PC** (même Wi-Fi, Stock Mac ouvert sur les deux) : sur ce PC,
+  « Envoyer ce stock » affiche une adresse et un code à 6 chiffres (30 minutes) ; sur l'autre PC,
+  « Recevoir le stock » avec cette adresse et ce code, puis « Restaurer cette sauvegarde ».
+  Photos comprises. La connexion eBay se refait une fois sur l'autre PC (Paramètres → eBay →
+  « Recevoir la connexion d'un collègue », avec le fichier `.stockmac`).
+
 **Mode démonstration** — un stock fictif complet, à part de vos vraies données
 (voir [Mode démonstration](#mode-démonstration)).
 
