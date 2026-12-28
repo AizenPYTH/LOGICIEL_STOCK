@@ -279,6 +279,9 @@ def _v2_tables(conn) -> None:
             id INTEGER PRIMARY KEY AUTOINCREMENT, produit_id INTEGER NOT NULL REFERENCES produits(id) ON DELETE CASCADE,
             prix REAL NOT NULL, raison TEXT NOT NULL, le TEXT NOT NULL)""",
         "CREATE INDEX IF NOT EXISTS idx_prix_historique ON prix_historique(produit_id, id)",
+        # Assistant IA : dépense estimée par jour (limite réglable)
+        """CREATE TABLE IF NOT EXISTS assistant_usage (
+            jour TEXT PRIMARY KEY, cout REAL NOT NULL DEFAULT 0, demandes INTEGER NOT NULL DEFAULT 0)""",
         # File d'impression des étiquettes
         """CREATE TABLE IF NOT EXISTS impressions (
             id INTEGER PRIMARY KEY AUTOINCREMENT,

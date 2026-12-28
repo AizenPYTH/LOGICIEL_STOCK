@@ -1465,3 +1465,11 @@ Sans console, les messages vont dans `donnees\journal.txt`. Variable
 - **Nom des palettes** : à la réception (« Nom de la palette », facultatif) ou sur la fiche de la palette. Le nom s'affiche partout à la place de LOT-001 (listes, fiches, recherche, étiquette) ; le code reste dans le QR et les liens.
 - **Prêt à publier et photos de référence** : une petite pièce (ventilateur, trackpad…) sans photo à vous, avec une photo meifixes autorisée et compatible, est classée « prête » (badge « photo Meifixes ») ; la photo est posée à « Relire et publier ». Jamais pour l'écran, la dalle, le top case ni le clavier.
 - **Suppression groupée** : Palettes → cochez les palettes → « Supprimer la sélection » ; Rangement → Mes bacs → cochez → « Supprimer la sélection ». Une fenêtre OK / Annuler, plus rien à taper (aussi pour une seule palette). Une sauvegarde est faite juste avant ; une palette avec une pièce vendue, réservée ou en ligne, ou un bac qui contient des pièces, est gardé et signalé.
+
+### Assistant IA (menu « Assistant IA »)
+On lui écrit en français : « quels trackpads ne se vendent pas ? », « ajoute une palette Foxway “Décembre” : 5 écrans A1708 gris », « passe P-00123 en grade C », « mets en ligne les annonces prêtes ».
+- Il lit le stock, les ventes et les annonces (lecture seule, sans accès aux clés ni aux réglages).
+- Tout ce qui modifie (palette, grade, rangement, bac, prix, publication eBay, baisses) affiche une carte **« À confirmer »** : rien n'est fait sans « OK, fais-le ». Chaque action est notée dans l'historique.
+- **Mise en route** : créez un compte sur console.anthropic.com (séparé de l'abonnement Claude, payé à l'usage), ajoutez un crédit, créez une clé (API Keys) et collez-la sur la page. La clé est rangée chiffrée sur le PC.
+- **Coût** : quelques centimes par question simple. Une limite de dépense par jour (3 $ par défaut) se règle dans « Réglages » de la page ; la dépense du jour est affichée sous la zone de saisie.
+- Modèle utilisé : Claude Opus 5.6 (Anthropic conserve les échanges 30 jours, règle de ce modèle).

@@ -28,6 +28,7 @@
     </a>
     <nav aria-label="Menu principal">
       {{ lien('stock.accueil', ('stock.accueil', 'stock.historique', 'stock.recherche'), "Aujourd'hui", 'tableau') }}
+      {{ lien('stock.assistant_page', ('stock.assistant_page',), 'Assistant IA', 'magie') }}
       <div class="rail-section">Atelier</div>
       {{ lien('stock.lots', ('stock.lots', 'stock.lot', 'stock.fournisseur', 'stock.reception', 'stock.import_apercu', 'stock.lot_identifier'), 'Palettes', 'palette') }}
       {{ lien('stock.macs', ('stock.macs', 'stock.mac'), 'MacBook', 'portable', nav.macs) }}
@@ -125,6 +126,7 @@
   ('Pièces une par une (QR)', url_for('stock.pieces'), 'Aller à', 'stock qr pièces physiques', 'g i'),
   ('Rangement (bacs)', url_for('stock.bacs'), 'Aller à', 'stock bacs ranger emplacement', 'g s'),
   ('Prêt à publier', url_for('stock.pret_a_publier'), 'Aller à', 'pret publier annonces completes', ''),
+  ('Assistant IA', url_for('stock.assistant_page'), 'Aller à', 'ia assistant claude question demander', ''),
   ('Annonces eBay', url_for('stock.ebay_annonces'), 'Aller à', 'ebay en ligne', 'g a'),
   ('Ventes eBay', url_for('stock.ventes'), 'Aller à', 'commandes expedier', 'g v'),
   ('Rentabilité', url_for('stock.rentabilite'), 'Aller à', 'marge palettes chiffres', 'g f'),

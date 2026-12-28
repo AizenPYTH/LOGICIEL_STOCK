@@ -60,6 +60,7 @@ jobs:
           --collect-submodules pdfminer
           --collect-data pdfminer
           --collect-data certifi
+          --collect-submodules anthropic
           --hidden-import win32crypt
           --hidden-import clr
           --collect-all pythonnet
