@@ -29,10 +29,12 @@
   </header>
   <main class="studio">
     <div id="auto-boite" hidden>
-      <video id="video" playsinline muted autoplay style="width:100%;border-radius:14px;background:#000"></video>
+      <div style="overflow:hidden;border-radius:14px;background:#000"><video id="video" playsinline muted autoplay style="width:100%;display:block;transform-origin:center"></video></div>
       <p style="margin:8px 0"><label><input type="checkbox" id="auto" checked> <strong>Photo automatique</strong> dès que la pièce ne bouge plus</label>
         <button type="button" class="discret petit" id="fond">Refaire le fond (table vide)</button>
         <select id="choix-camera" hidden aria-label="Caméra"></select></p>
+      <p style="margin:4px 0 8px;display:flex;align-items:center;gap:8px"><span>Zoom</span>
+        <input type="range" id="zoom" min="1" max="4" step="0.1" value="1" style="flex:1"><strong id="zoom-valeur">×1</strong></p>
     </div>
     <div id="lien-securise" class="studio-piece" hidden>
       <strong>Photo automatique :</strong> ouvrez l'adresse sécurisée <a id="adresse-securisee" href="#"></a>.
@@ -122,6 +124,28 @@
           });
           video.srcObject = flux;
           var piste = flux.getVideoTracks()[0], capteur = window.ImageCapture ? new ImageCapture(piste) : null;
+          // Zoom : celui de la caméra si le téléphone le permet (Android), sinon recadrage au centre de la photo.
+          var curseur = document.getElementById('zoom'), affiche = document.getElementById('zoom-valeur');
+          var caps = piste.getCapabilities ? piste.getCapabilities() : {}, materiel = !!(caps.zoom && caps.zoom.max > 1);
+          var zoom = parseFloat(localStorage.getItem('studio-zoom') || '1') || 1;
+          if (materiel) { curseur.min = caps.zoom.min || 1; curseur.max = caps.zoom.max; curseur.step = caps.zoom.step || 0.1; }
+          function appliquerZoom(v) {
+            zoom = Math.max(parseFloat(curseur.min), Math.min(parseFloat(curseur.max), v)); curseur.value = zoom;
+            affiche.textContent = '×' + (Math.round(zoom * 10) / 10); localStorage.setItem('studio-zoom', zoom);
+            if (materiel) { piste.applyConstraints({ advanced: [{ zoom: zoom }] }).catch(function () {}); video.style.transform = ''; }
+            else { video.style.transform = 'scale(' + zoom + ')'; }
+          }
+          curseur.addEventListener('input', function () { appliquerZoom(parseFloat(curseur.value)); });
+          appliquerZoom(zoom);
+          function recadrer(blob) {   // zoom sans matériel : on garde le centre de la photo
+            if (materiel || zoom <= 1.01 || !window.createImageBitmap) { return Promise.resolve(blob); }
+            return createImageBitmap(blob).then(function (img) {
+              var w = img.width / zoom, h = img.height / zoom, c = document.createElement('canvas');
+              c.width = Math.round(w); c.height = Math.round(h);
+              c.getContext('2d').drawImage(img, (img.width - w) / 2, (img.height - h) / 2, w, h, 0, 0, c.width, c.height);
+              return new Promise(function (ok) { c.toBlob(function (b) { ok(b || blob); }, 'image/jpeg', 0.92); });
+            });
+          }
           var petit = document.createElement('canvas'); petit.width = 64; petit.height = 48;
           var cx = petit.getContext('2d', { willReadFrequently: true });
           var avant = null, fond = null, calmes = 0, arme = false, occupe = false;
@@ -137,7 +161,7 @@
               var c = document.createElement('canvas'); c.width = video.videoWidth; c.height = video.videoHeight;
               c.getContext('2d').drawImage(video, 0, 0);
               return new Promise(function (ok) { c.toBlob(ok, 'image/jpeg', 0.92); });
-            }).then(function (blob) {
+            }).then(recadrer).then(function (blob) {
               video.style.opacity = '.3'; setTimeout(function () { video.style.opacity = '1'; }, 150);
               en_cours++; dire('Envoi… (' + en_cours + ')');
               file = file.then(function () { return traiter(blob); }).then(function () { en_cours--; });
