@@ -2,7 +2,7 @@
 
 import io
 
-from stock import atelier, sauvegardes, services
+from stock import atelier, db, sauvegardes, services
 from test_atelier_v2 import lot_vide
 
 
@@ -100,12 +100,8 @@ def test_supprimer_une_palette(client, conn, app):
     client.post(f"/lots/{lot['code']}/frais", data={"type": "transport", "montant": "90", "libelle": "Port"})
     assert "Supprimer la palette" in client.get(f"/lots/{lot['code']}").get_data(as_text=True)
 
-    # Sans taper le code : rien n'est supprimé.
-    r = client.post(f"/lots/{lot['code']}/supprimer", data={"confirmation": ""}, follow_redirects=True)
-    assert "tapez son code" in r.get_data(as_text=True)
-    assert conn.execute("SELECT COUNT(*) FROM lots").fetchone()[0] == 1
-
-    r = client.post(f"/lots/{lot['code']}/supprimer", data={"confirmation": lot["code"].lower()})
+    # Plus rien à taper : un clic (fenêtre OK / Annuler dans la page), sauvegarde faite juste avant.
+    r = client.post(f"/lots/{lot['code']}/supprimer")
     assert r.status_code == 302 and r.headers["Location"].endswith("/lots")
     for table in ("lots", "macs", "pieces", "documents", "frais_lots", "imports"):
         assert conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0, table
@@ -121,3 +117,25 @@ def test_scanner_un_code_supprime(client, conn):
     assert f"{m['code']} a été supprimé" in page and "Mac supprimé le" in page
     r = client.post("/api/scan", json={"code": m["code"]})
     assert "a été supprimé le" in r.get_json()["message"]
+
+
+def test_suppression_groupee_palettes_et_bacs(client, app):
+    conn = db.connecter(app.config["CHEMIN_DB"])
+    a, b = lot_vide(conn), lot_vide(conn)
+    _mac(conn, a)
+    conn.commit()
+    r = client.post("/lots/supprimer", data={"lots": [a["code"], b["code"]]}, follow_redirects=True)
+    assert "2 palette(s) supprimée(s)" in r.get_data(as_text=True)
+    assert conn.execute("SELECT COUNT(*) FROM lots WHERE code IN (?, ?)", (a["code"], b["code"])).fetchone()[0] == 0
+    assert len(_sauvegardes_avant_suppression(app)) == 1   # une seule sauvegarde pour le lot
+
+    cat = conn.execute("SELECT id FROM categories WHERE code = 'ECR'").fetchone()["id"]
+    b1 = services.creer_bac(conn, "t", cat, nom="R-91")
+    b2 = services.creer_bac(conn, "t", cat, nom="R-92")
+    conn.commit()
+    page = client.get("/rangement").get_data(as_text=True)
+    assert 'name="bacs" value="R-91"' in page and "Supprimer la sélection" in page
+    r = client.post("/bacs/supprimer", data={"bacs": [b1, b2]}, follow_redirects=True)
+    assert "2 bac(s) supprimé(s)" in r.get_data(as_text=True)
+    assert conn.execute("SELECT COUNT(*) FROM bacs WHERE code IN ('R-91', 'R-92')").fetchone()[0] == 0
+    conn.close()

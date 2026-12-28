@@ -57,12 +57,17 @@
 </form>
 
 <section class="carte" style="margin-top:14px">
-  <div class="carte-tete"><h2>{{ icone('bac') }}Mes bacs</h2><span class="doux petit">{{ bacs|length }}</span></div>
+  <form method="post" action="{{ url_for('stock.bacs_supprimer') }}" id="form-bacs">
+  <input type="hidden" name="retour" value="{{ request.full_path }}">
+  <div class="carte-tete" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2>{{ icone('bac') }}Mes bacs <span class="doux petit">{{ bacs|length }}</span></h2>
+    {% if bacs %}<button type="submit" class="danger petit" data-selection-bouton hidden
+      data-confirmer="Supprimer les bacs cochés ? Un bac qui contient encore des pièces est gardé." data-confirmer-bouton="Supprimer">{{ icone('corbeille') }}Supprimer la sélection</button>{% endif %}</div>
   {% if bacs %}<div class="tableau-conteneur"><table class="tableau compact">
-    <thead><tr><th>Bac</th><th>Type</th><th>Emplacement</th><th class="droite">Pièces</th></tr></thead><tbody>
-    {% for b in bacs %}<tr class="ligne-cliquable" data-lien="{{ url_for('stock.bac', code=b.code) }}"><td><a class="code" href="{{ url_for('stock.bac', code=b.code) }}">{{ b.code }}</a></td>
+    <thead><tr><th style="width:28px"><input type="checkbox" data-tout-cocher="bacs" aria-label="Tout cocher"></th><th>Bac</th><th>Type</th><th>Emplacement</th><th class="droite">Pièces</th></tr></thead><tbody>
+    {% for b in bacs %}<tr class="ligne-cliquable" data-lien="{{ url_for('stock.bac', code=b.code) }}"><td><input type="checkbox" name="bacs" value="{{ b.code }}" aria-label="Choisir {{ b.code }}"></td><td><a class="code" href="{{ url_for('stock.bac', code=b.code) }}">{{ b.code }}</a></td>
       <td>{{ b.categorie or 'Toutes pièces' }}</td><td>{{ b.emplacement or '—' }}</td><td class="droite nombre">{{ b.nb_pieces }}</td></tr>{% endfor %}
   </tbody></table></div>{% else %}<div class="carte-corps doux">Aucun bac : créez-en un ci-dessus.</div>{% endif %}
+  </form>
 </section>
 
 {% if derniers %}

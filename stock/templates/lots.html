@@ -12,14 +12,18 @@
 {% with action=url_for('stock.lots') %}{% include "_recherche_macs.html" %}{% endwith %}
 
   <section class="carte">
-    <div class="carte-tete"><h2>{{ icone('palette') }}Palettes<span class="compte-repli">{{ lots|length }}</span></h2></div>
+    <form method="post" action="{{ url_for('stock.lots_supprimer') }}" id="form-lots">
+    <div class="carte-tete" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2>{{ icone('palette') }}Palettes<span class="compte-repli">{{ lots|length }}</span></h2>
+      {% if lots %}<button type="submit" class="danger petit" data-selection-bouton hidden
+        data-confirmer="Supprimer les palettes cochées, avec leurs Mac et leurs pièces ? Une sauvegarde est faite juste avant." data-confirmer-bouton="Supprimer">{{ icone('corbeille') }}Supprimer la sélection</button>{% endif %}</div>
     {% if lots %}
     <div class="tableau-conteneur"><table data-triable class="tableau">
-      <thead><tr><th>Palette</th><th>Fournisseur</th><th>Reçue le</th><th class="droite">Prix d'achat</th><th>Avancement</th><th class="droite">Pièces</th><th class="droite">Vendues</th><th></th></tr></thead>
+      <thead><tr><th style="width:28px"><input type="checkbox" data-tout-cocher="lots" aria-label="Tout cocher"></th><th>Palette</th><th>Fournisseur</th><th>Reçue le</th><th class="droite">Prix d'achat</th><th>Avancement</th><th class="droite">Pièces</th><th class="droite">Vendues</th><th></th></tr></thead>
       <tbody>
       {% for l in lots %}
         {% set total = l.nb_macs or 0 %}
         <tr>
+          <td><input type="checkbox" name="lots" value="{{ l.code }}" aria-label="Choisir {{ l.code }}"></td>
           <td><a class="code" href="{{ url_for('stock.lot', code=l.code) }}">{{ l.nom or l.code }}</a>{% if l.nom %}<div class="sous mono">{{ l.code }}</div>{% endif %}{% if l.reference %}<div class="sous">{{ l.reference }}</div>{% endif %}</td>
           <td>{% if l.fournisseur_id %}<a href="{{ url_for('stock.fournisseur', fid=l.fournisseur_id) }}">{{ l.fournisseur }}</a>{% else %}{{ l.fournisseur }}{% endif %}</td>
           <td>{{ l.date_reception|date_fr }}</td>
@@ -38,6 +42,7 @@
     {% else %}
     <div class="carte-corps">{{ vide("Aucune palette", "Réceptionnez votre première palette pour commencer.", "palette") }}</div>
     {% endif %}
+    </form>
   </section>
 
   {% if unites %}

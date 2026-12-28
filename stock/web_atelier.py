@@ -1944,15 +1944,60 @@ def lot_supprimer_macs(code):
 @bp.route("/lots/<code>/supprimer", methods=["POST"])
 def lot_supprimer(code):
     lot_ = _ou_404(services.lot_par_code(conn(), code.upper()))
-    if (request.form.get("confirmation") or "").strip().upper() != lot_["code"]:
-        flash(f"Pour supprimer la palette, tapez son code ({lot_['code']}) dans la case de confirmation.", "erreur")
-        return redirect(url_for("stock.lot", code=lot_["code"]))
     _, erreur = ecrire(lambda c: suppression.supprimer_lot(c, operateur(), lot_, _dossier_donnees()),
                        lambda b: f"Palette {lot_['code']} supprimée ({b['macs']} Mac, {b['pieces']} pièce(s)). "
                                  "Une sauvegarde a été faite juste avant.")
     if erreur:
         return redirect(url_for("stock.lot", code=lot_["code"]))
     return redirect(url_for("stock.lots"))
+
+
+@bp.route("/lots/supprimer", methods=["POST"])
+def lots_supprimer():
+    """Palettes cochées dans la liste : supprimées d'un coup (une sauvegarde juste avant)."""
+    c = conn()
+    lots_ = [x for x in (services.lot_par_code(c, code.upper()) for code in request.form.getlist("lots") if code) if x]
+    if not lots_:
+        flash("Cochez les palettes à supprimer.", "erreur")
+        return redirect(url_for("stock.lots"))
+    r, erreur = ecrire(lambda cx: suppression.supprimer_lots(cx, operateur(), lots_, _dossier_donnees()))
+    if not erreur:
+        if r["faits"]:
+            flash(f"{len(r['faits'])} palette(s) supprimée(s). Une sauvegarde a été faite juste avant.", "ok")
+        for m in r["refus"][:10]:
+            flash(m, "erreur")
+    return redirect(url_for("stock.lots"))
+
+
+@bp.route("/bacs/supprimer", methods=["POST"])
+def bacs_supprimer():
+    """Bacs cochés (Rangement → Mes bacs) : supprimés d'un coup, sauf ceux qui contiennent des pièces."""
+    codes = [x for x in request.form.getlist("bacs") if x]
+    if not codes:
+        flash("Cochez les bacs à supprimer.", "erreur")
+        return redirect(retour_sur(url_for("stock.rangement")))
+
+    def faire(cx):
+        faits, refus = [], []
+        for code in codes:
+            try:
+                cx.execute("SAVEPOINT bac")
+                services.supprimer_bac(cx, operateur(), code)
+                cx.execute("RELEASE bac")
+                faits.append(code)
+            except ErreurMetier as exc:
+                cx.execute("ROLLBACK TO bac")
+                cx.execute("RELEASE bac")
+                refus.append(str(exc))
+        return faits, refus
+    r, erreur = ecrire(faire)
+    if not erreur:
+        faits, refus = r
+        if faits:
+            flash(f"{len(faits)} bac(s) supprimé(s).", "ok")
+        for m in refus[:10]:
+            flash(m, "erreur")
+    return redirect(retour_sur(url_for("stock.rangement")))
 
 
 @bp.route("/pieces/<code>/supprimer", methods=["POST"])

@@ -176,6 +176,29 @@ def supprimer_lot(conn, operateur, lot, donnees=None) -> dict:
     return b
 
 
+def supprimer_lots(conn, operateur, lots, donnees=None) -> dict:
+    """Plusieurs palettes d'un coup, une seule sauvegarde. Une palette bloquée (pièce vendue, réservée,
+    en ligne…) est gardée et signalée ; les autres sont supprimées."""
+    faits, refus = [], []
+    a_faire = []
+    for lot in lots:
+        b = bilan_lot(conn, lot)
+        if b["bloquants"]:
+            refus.append(f"{lot['code']} gardée : " + " ".join(b["bloquants"][:2]))
+        else:
+            a_faire.append(lot)
+    if a_faire:
+        _sauvegarde(conn, donnees, operateur, f"Avant suppression de {len(a_faire)} palette(s)")
+        for lot in a_faire:
+            for m in conn.execute("SELECT * FROM macs WHERE lot_id = ?", (lot["id"],)).fetchall():
+                supprimer_mac(conn, operateur, m, sauvegarder=False)
+            b = bilan_lot(conn, lot)
+            conn.execute("DELETE FROM lots WHERE id = ?", (lot["id"],))
+            journaliser(conn, operateur, lot["code"], "Palette supprimée", f"{lot['fournisseur']} — suppression groupée")
+            faits.append(lot["code"])
+    return {"faits": faits, "refus": refus}
+
+
 def supprimer_piece(conn, operateur, piece, donnees=None) -> dict:
     b = bilan_piece(conn, piece)
     if b["bloquants"]:

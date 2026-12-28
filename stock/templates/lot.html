@@ -192,7 +192,6 @@
         <p class="doux petit">Supprime la palette {{ lot.code }} avec ses {{ bilan_suppression.macs }} Mac, {{ bilan_suppression.pieces }} pièce(s), ses documents et ses frais. Une <strong>sauvegarde</strong> est faite juste avant (Sauvegardes → « Avant suppression »),
           l'historique garde la trace et le code n'est jamais réutilisé.</p>
         <form method="post" action="{{ url_for('stock.lot_supprimer', code=lot.code) }}" class="formulaire">
-          <label class="champ"><span>Tapez <strong class="code">{{ lot.code }}</strong> pour confirmer</span><input type="text" name="confirmation" autocomplete="off" required pattern="{{ lot.code }}" placeholder="{{ lot.code }}"></label>
           <button type="submit" class="danger" data-confirmer="Supprimer définitivement la palette {{ lot.code }} ({{ bilan_suppression.macs }} Mac, {{ bilan_suppression.pieces }} pièce(s)) ? Une sauvegarde est faite juste avant." data-confirmer-bouton="Supprimer" data-confirmer-danger>{{ icone('corbeille') }}Supprimer la palette {{ lot.code }}</button>
         </form>
       {% endif %}

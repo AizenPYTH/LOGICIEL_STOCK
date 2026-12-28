@@ -1050,6 +1050,16 @@
   if (champs.article.value.trim()) { verifier('article'); }
 })();
 
+// ---------- « Supprimer la sélection » : visible dès qu'une case est cochée (palettes, bacs) ----------
+document.addEventListener('change', function (e) {
+  var form = e.target.closest && e.target.closest('form');
+  var bouton = form && form.querySelector('[data-selection-bouton]');
+  if (!bouton) { return; }
+  var n = form.querySelectorAll('tbody input[type=checkbox]:checked').length;
+  bouton.hidden = !n;
+  bouton.lastChild.textContent = n ? 'Supprimer la sélection (' + n + ')' : 'Supprimer la sélection';
+});
+
 // ---------- Lignes cliquables (résultats de recherche d'un MacBook) : toute la ligne ouvre la fiche ----------
 document.addEventListener('click', function (e) {
   var ligne = e.target.closest && e.target.closest('tr.ligne-cliquable[data-lien]');
