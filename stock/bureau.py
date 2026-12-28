@@ -334,9 +334,11 @@ def _autoriser_camera(fenetre) -> None:
     """Studio photo sur le PC : la caméra de bureau USB est autorisée pour les pages du logiciel (sans question)."""
     fait = {"ok": False}
 
-    def brancher():
+    def sur_le_fil_de_la_fenetre():
+        # WebView2 ne se touche que depuis le fil de la fenêtre (sinon blocage possible de la fenêtre).
         if fait["ok"]:
             return
+        fait["ok"] = True
         try:
             from Microsoft.Web.WebView2.Core import CoreWebView2PermissionKind, CoreWebView2PermissionState
 
@@ -345,8 +347,16 @@ def _autoriser_camera(fenetre) -> None:
                         args.Uri.startswith("http://127.0.0.1") or args.Uri.startswith("http://localhost")):
                     args.State = CoreWebView2PermissionState.Allow
             fenetre.native.webview.CoreWebView2.PermissionRequested += demande
-            fait["ok"] = True
         except Exception:  # noqa: BLE001 — sinon, Windows pose simplement la question « Autoriser la caméra ? »
+            journal.warning("Autorisation automatique de la caméra impossible : Windows demandera.")
+
+    def brancher():
+        if fait["ok"]:
+            return
+        try:
+            from System import Action
+            fenetre.native.BeginInvoke(Action(sur_le_fil_de_la_fenetre))   # sans attendre : jamais de blocage
+        except Exception:  # noqa: BLE001
             journal.warning("Autorisation automatique de la caméra impossible : Windows demandera.")
     fenetre.events.loaded += brancher
 
