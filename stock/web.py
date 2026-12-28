@@ -52,7 +52,7 @@ CHEMINS_PC_SEUL = ("/parametres/ebay", "/ebay/connexion", "/ebay/code", "/ebay/r
                    "/sauvegarde", "/parametres/sauvegardes",
                    "/mise-a-jour")
 CHEMINS_TELEPHONE = {"/scan", "/api/statut", "/api/scan", "/api/bac/deplacer", "/api/imprimer", "/api/piece/action",
-                     "/studio", "/api/studio/identifier"}
+                     "/studio", "/api/studio/identifier", "/api/studio/declencheur"}
 
 
 @bp.before_app_request
@@ -906,6 +906,18 @@ def studio():
     """Studio photo : téléphone posé sur un support. La photo de l'étiquette reconnaît la pièce (sans Zebra),
     les photos suivantes sont rangées sur cette pièce."""
     return render_template("studio.html")
+
+
+_DECLENCHEUR = {"n": 0}
+
+
+@bp.route("/api/studio/declencheur", methods=["GET", "POST"])
+def api_studio_declencheur():
+    """Espace sur le PC → le téléphone du Studio prend la photo (il lit ce compteur toutes les 0,6 s)."""
+    if request.method == "POST":
+        with _VERROU_SCANS:
+            _DECLENCHEUR["n"] += 1
+    return jsonify({"ok": True, "n": _DECLENCHEUR["n"]})
 
 
 @bp.route("/api/studio/identifier", methods=["POST"])

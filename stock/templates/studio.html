@@ -30,7 +30,9 @@
   <main class="studio">
     <div id="auto-boite" hidden>
       <div style="overflow:hidden;border-radius:14px;background:#000"><video id="video" playsinline muted autoplay style="width:100%;display:block;transform-origin:center"></video></div>
-      <p style="margin:8px 0"><label><input type="checkbox" id="auto" checked> <strong>Photo automatique</strong> dès que la pièce ne bouge plus</label>
+      <p style="margin:8px 0" class="segmente"><label><input type="radio" name="mode" value="auto" id="auto" checked><span>Automatique</span></label><label><input type="radio" name="mode" value="manuel" id="manuel"><span>Manuel (Espace)</span></label></p>
+      <p class="studio-aide" id="aide-mode" style="margin:0 0 6px">Photo prise toute seule dès que la pièce ne bouge plus (une seule par position).</p>
+      <p style="margin:4px 0">
         <button type="button" class="discret petit" id="fond">Refaire le fond (table vide)</button>
         <select id="choix-camera" hidden aria-label="Caméra"></select></p>
       <p style="margin:4px 0 8px;display:flex;align-items:center;gap:8px"><span>Zoom</span>
@@ -167,17 +169,33 @@
               file = file.then(function () { return traiter(blob); }).then(function () { en_cours--; });
             }).then(function () { occupe = false; }, function () { occupe = false; });
           }
+          // Mode automatique ou manuel (gardé en mémoire). Manuel : touche Espace, toucher l'image,
+          // ou Espace sur le PC (page Contrôle ou Studio) qui déclenche ce téléphone à distance.
+          var manuel = document.getElementById('manuel'), aideMode = document.getElementById('aide-mode');
+          function majMode() {
+            localStorage.setItem('studio-mode', manuel.checked ? 'manuel' : 'auto');
+            aideMode.textContent = manuel.checked ? "Photo quand vous voulez : touche Espace (ici ou sur le PC), ou touchez l'image."
+                                                  : 'Photo prise toute seule dès que la pièce ne bouge plus (une seule par position).';
+          }
+          if (localStorage.getItem('studio-mode') === 'manuel') { manuel.checked = true; }
+          manuel.addEventListener('change', majMode); auto.addEventListener('change', majMode); majMode();
+          var dernierePrise = null, bouge = 0;
+          function declencher() { if (!occupe && video.videoWidth) { dernierePrise = image(); arme = false; prendre(); } }
+          window.studioDeclencher = declencher;
+          video.addEventListener('click', declencher);
           setInterval(function () {
             if (!video.videoWidth || occupe) { return; }
             var g = image();
             if (avant) {
               var e = ecart(g, avant);
-              if (e > 8) { arme = true; calmes = 0; }            // ça bouge : on attend que ça s'arrête
+              bouge = e > 8 ? bouge + 1 : 0;
+              if (bouge >= 2) { arme = true; calmes = 0; }       // ça bouge vraiment (2 images de suite)
               else if (e < 2.5) { calmes++; }
               if (calmes >= 4) {                                  // immobile environ 1 seconde
                 if (!fond) { fond = g; arme = false; dire('Fond enregistré : posez la pièce (étiquette visible).', 'ok'); }
-                else if (arme && auto.checked && ecart(g, fond) > 6) { arme = false; prendre(); }   // pas la table vide
-                else if (arme && ecart(g, fond) <= 6) { arme = false; }
+                else if (arme && ecart(g, fond) <= 6) { arme = false; }                       // table vide : rien
+                else if (arme && dernierePrise && ecart(g, dernierePrise) < 10) { arme = false; } // même position : déjà prise
+                else if (arme && auto.checked) { arme = false; dernierePrise = g; prendre(); }
               }
             }
             avant = g;
@@ -186,6 +204,19 @@
         }).catch(function () { dire("Caméra refusée : autorisez la caméra pour cette page, ou utilisez le bouton Photo.", 'erreur'); });
     }
     lancerAuto();
+    function photoMaintenant() { if (window.studioDeclencher) { window.studioDeclencher(); } else { prise.value = ''; prise.click(); } }
+    document.addEventListener('keydown', function (e) {
+      if (e.code === 'Space' && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) { e.preventDefault(); photoMaintenant(); }
+    });
+    var vu = null;
+    setInterval(function () {   // Espace appuyé sur le PC → photo sur ce téléphone
+      if (!window.studioDeclencher) { return; }
+      fetch('{{ url_for("stock.api_studio_declencheur") }}', { cache: 'no-store', credentials: 'same-origin' })
+        .then(function (r) { return r.json(); }).then(function (d) {
+          if (vu !== null && d.n > vu) { window.studioDeclencher(); }
+          vu = d.n;
+        }).catch(function () {});
+    }, 600);
     document.getElementById('terminer').addEventListener('click', function () { courant = null; afficher(); vignettes.innerHTML = ''; dire(''); });
   })();
   </script>

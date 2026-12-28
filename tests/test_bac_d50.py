@@ -140,3 +140,10 @@ def test_certificat_https_du_studio(tmp_path):
     cert, cle = https_local.certificat(tmp_path)
     assert cert.read_bytes().startswith(b"-----BEGIN CERTIFICATE") and cle.is_file()
     assert https_local.certificat(tmp_path) == (cert, cle)
+
+
+def test_studio_declencheur_espace_pc(client):
+    n = client.get("/api/studio/declencheur").get_json()["n"]
+    assert client.post("/api/studio/declencheur").get_json()["n"] == n + 1
+    page = client.get("/studio").get_data(as_text=True)
+    assert "Manuel (Espace)" in page and "Automatique" in page

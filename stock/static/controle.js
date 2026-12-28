@@ -94,4 +94,11 @@
     }, true);
     setInterval(function () { if (!document.hidden) { recharger(); } }, 4000);
   }
+  // Studio photo : Espace sur cette page = photo prise par le téléphone du Studio (mode manuel)
+  document.addEventListener('keydown', function (e) {
+    if (e.code !== 'Space' || /INPUT|TEXTAREA|SELECT|BUTTON/.test((document.activeElement || {}).tagName || '')) { return; }
+    if (!document.querySelector('[data-galerie-controle]')) { return; }
+    e.preventDefault();
+    fetch('/api/studio/declencheur', { method: 'POST', credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } }).catch(function () {});
+  });
 })();
