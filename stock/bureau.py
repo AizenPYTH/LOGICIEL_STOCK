@@ -117,6 +117,9 @@ def demarrer_serveur(app, port: int) -> threading.Thread:
         if port_occupe(port):
             break
         time.sleep(0.1)
+    # Studio photo : même adresse en HTTPS sur le port suivant (caméra en direct du téléphone)
+    from . import https_local
+    https_local.demarrer(app, port + 1, Path(app.config["DOSSIER_DONNEES"]))
     return t
 
 
@@ -322,6 +325,27 @@ def _verifier(fenetre, fichier: str) -> None:
     fenetre.destroy()
 
 
+def _autoriser_camera(fenetre) -> None:
+    """Studio photo sur le PC : la caméra de bureau USB est autorisée pour les pages du logiciel (sans question)."""
+    fait = {"ok": False}
+
+    def brancher():
+        if fait["ok"]:
+            return
+        try:
+            from Microsoft.Web.WebView2.Core import CoreWebView2PermissionKind, CoreWebView2PermissionState
+
+            def demande(_s, args):
+                if args.PermissionKind == CoreWebView2PermissionKind.Camera and (
+                        args.Uri.startswith("http://127.0.0.1") or args.Uri.startswith("http://localhost")):
+                    args.State = CoreWebView2PermissionState.Allow
+            fenetre.native.webview.CoreWebView2.PermissionRequested += demande
+            fait["ok"] = True
+        except Exception:  # noqa: BLE001 — sinon, Windows pose simplement la question « Autoriser la caméra ? »
+            journal.warning("Autorisation automatique de la caméra impossible : Windows demandera.")
+    fenetre.events.loaded += brancher
+
+
 def ouvrir_fenetre(adresse: str, dossier: Path, verifier: str | None = None, titre: str = TITRE) -> None:
     """Ouvre la fenêtre et rend la main quand elle est fermée. FenetreImpossible si WebView2 manque."""
     if sys.platform != "win32":
@@ -342,6 +366,7 @@ def ouvrir_fenetre(adresse: str, dossier: Path, verifier: str | None = None, tit
         width=largeur, height=hauteur, min_size=(1024, 640), maximized=agrandie,
         background_color=FOND, confirm_close=not verifier, text_select=True, zoomable=True,
     )
+    _autoriser_camera(fenetre)
     stockage = Path(os.environ.get("LOCALAPPDATA") or dossier) / "LogicielStock" / "fenetre"
     stockage.mkdir(parents=True, exist_ok=True)
     webview.start(

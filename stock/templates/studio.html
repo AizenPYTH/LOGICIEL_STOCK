@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <title>Studio photo — Stock Mac</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ version }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='scan.css') }}?v={{ version }}">
+  <style>
+    .studio { padding: 14px; max-width: 560px; margin: 0 auto; }
+    .studio-piece { border: 1.5px solid var(--bord, #d0d5dd); border-radius: 14px; padding: 14px; margin: 10px 0; background: #fff; }
+    .studio-piece.vide { color: #667085; text-align: center; }
+    .studio-piece .code { font-size: 1.5em; font-weight: 800; }
+    .studio-declencheur { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%;
+      min-height: 34vh; font-size: 1.5em; font-weight: 800; border-radius: 18px; border: 0; color: #fff; background: #1d4ed8; }
+    .studio-declencheur:active { transform: scale(.98); }
+    .studio-etat { min-height: 1.6em; margin: 10px 0; font-weight: 600; }
+    .studio-etat.ok { color: #067647; } .studio-etat.erreur { color: #b42318; }
+    .studio-vignettes { display: flex; gap: 6px; overflow-x: auto; }
+    .studio-vignettes img { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; }
+    .studio-aide { font-size: .88em; color: #475467; }
+  </style>
+</head>
+<body class="page-scan">
+  <header class="scan-entete">
+    <a class="scan-marque" href="{{ url_for('stock.scan') }}"><span class="carre-marque">SM</span><span>Studio photo</span></a>
+    <a class="bouton discret petit" href="{{ url_for('stock.scan') }}">Scanner</a>
+  </header>
+  <main class="studio">
+    <div id="auto-boite" hidden>
+      <video id="video" playsinline muted autoplay style="width:100%;border-radius:14px;background:#000"></video>
+      <p style="margin:8px 0"><label><input type="checkbox" id="auto" checked> <strong>Photo automatique</strong> dès que la pièce ne bouge plus</label>
+        <button type="button" class="discret petit" id="fond">Refaire le fond (table vide)</button>
+        <select id="choix-camera" hidden aria-label="Caméra"></select></p>
+    </div>
+    <div id="lien-securise" class="studio-piece" hidden>
+      <strong>Photo automatique :</strong> ouvrez l'adresse sécurisée <a id="adresse-securisee" href="#"></a>.
+      <div class="studio-aide">Le téléphone affiche une fois un avertissement : touchez « Paramètres avancés » puis « Continuer » (c'est votre PC).</div>
+    </div>
+    <div class="studio-piece vide" id="piece">Aucune pièce : prenez d'abord <strong>l'étiquette</strong> en photo.</div>
+    <button type="button" class="studio-declencheur" id="declencheur">{{ icone('photo') }}<span>Photo</span></button>
+    <input type="file" id="prise" accept="image/*" capture="environment" hidden>
+    <div class="studio-etat" id="etat"></div>
+    <div class="studio-vignettes" id="vignettes"></div>
+    <p style="margin-top:12px"><label><input type="checkbox" id="garder-etiquette"> Garder aussi la photo de l'étiquette dans l'annonce</label></p>
+    <p><button type="button" class="secondaire" id="terminer">Pièce suivante (oublier la pièce en cours)</button></p>
+    <p class="studio-aide">Téléphone fixé sur son support, au-dessus de la pièce.<br>
+      1. Photo de <strong>l'étiquette</strong> : la pièce est reconnue toute seule (pas besoin du Zebra).<br>
+      2. Photos de la pièce : elles sont rangées dessus, et apparaissent sur le PC.<br>
+      3. Pièce suivante : photo de <strong>son</strong> étiquette, et ainsi de suite.</p>
+  </main>
+  <script src="{{ url_for('static', filename='photos.js') }}?v={{ version }}"></script>
+  <script>
+  (function () {
+    var bouton = document.getElementById('declencheur'), prise = document.getElementById('prise');
+    var etat = document.getElementById('etat'), boite = document.getElementById('piece'), vignettes = document.getElementById('vignettes');
+    var garder = document.getElementById('garder-etiquette');
+    var courant = null, file = Promise.resolve(), en_cours = 0;
+    function dire(t, cls) { etat.textContent = t; etat.className = 'studio-etat ' + (cls || ''); }
+    function afficher() {
+      if (!courant) { boite.className = 'studio-piece vide'; boite.innerHTML = "Aucune pièce : prenez d'abord <strong>l'étiquette</strong> en photo."; return; }
+      boite.className = 'studio-piece';
+      boite.innerHTML = '<div class="code"></div><div class="nom"></div><div class="studio-aide"></div>';
+      boite.querySelector('.code').textContent = courant.code;
+      boite.querySelector('.nom').textContent = courant.nom;
+      boite.querySelector('.studio-aide').textContent = courant.photos + ' photo(s) sur cette pièce';
+    }
+    function bip() { try { var a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(); o.frequency.value = 880; o.connect(a.destination); o.start(); o.stop(a.currentTime + 0.12); } catch (e) {} if (navigator.vibrate) { navigator.vibrate(60); } }
+    function vignette(f) { var i = document.createElement('img'); i.src = URL.createObjectURL(f); vignettes.insertBefore(i, vignettes.firstChild); while (vignettes.children.length > 12) { vignettes.removeChild(vignettes.lastChild); } }
+    function envoyerSur(piece, f) {
+      return window.StockPhotos.envoyer(piece.url_photos, [f]).then(function (r) {
+        if (r.ok) { piece.photos = r.total; afficher(); vignette(f); bip(); dire('Photo rangée sur ' + piece.code + '.', 'ok'); }
+        else { dire(r.message || 'Envoi impossible.', 'erreur'); }
+      });
+    }
+    function traiter(f) {
+      return window.StockPhotos.reduire(f, 2400).then(function (b) {
+        var d = new FormData(); d.append('photo', b, 'studio.jpg');
+        return fetch('{{ url_for("stock.api_studio_identifier") }}', { method: 'POST', body: d, credentials: 'same-origin' });
+      }).then(function (r) { return r.json(); }).then(function (r) {
+        if (r.piece && (!courant || r.piece.code !== courant.code)) {
+          courant = r.piece; afficher(); bip();
+          dire('Pièce reconnue : ' + courant.code + '. Prenez-la en photo.', 'ok');
+          if (garder.checked) { return envoyerSur(courant, f); }
+          return null;
+        }
+        if (!courant) { dire("Étiquette non lue : prenez l'étiquette de plus près, bien nette.", 'erreur'); return null; }
+        return envoyerSur(courant, f);
+      }).catch(function () { dire('Envoi impossible : vérifiez le Wi-Fi.', 'erreur'); });
+    }
+    bouton.addEventListener('click', function () { prise.value = ''; prise.click(); });
+    prise.addEventListener('change', function () {
+      var f = prise.files[0]; if (!f) { return; }
+      en_cours++; dire('Envoi… (' + en_cours + ')');
+      file = file.then(function () { return traiter(f); }).then(function () { en_cours--; });
+    });
+    // ---------- Photo automatique (caméra en direct : adresse sécurisée) ----------
+    function lancerAuto() {
+      if (!(window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) {
+        var l = document.getElementById('lien-securise'), a = document.getElementById('adresse-securisee');
+        var url = 'https://' + location.hostname + ':' + ((parseInt(location.port || '80', 10) || 80) + 1) + '/studio';
+        a.href = url; a.textContent = url; l.hidden = false; return;
+      }
+      var video = document.getElementById('video'), auto = document.getElementById('auto');
+      document.getElementById('auto-boite').hidden = false;
+      var choix = document.getElementById('choix-camera'), cle = 'studio-camera';
+      var contrainte = { width: { ideal: 3840 }, height: { ideal: 2160 } };
+      var memo = localStorage.getItem(cle);
+      if (memo) { contrainte.deviceId = { exact: memo }; } else { contrainte.facingMode = 'environment'; }
+      choix.addEventListener('change', function () { localStorage.setItem(cle, choix.value); location.reload(); });
+      navigator.mediaDevices.getUserMedia({ audio: false, video: contrainte })
+        .catch(function () { localStorage.removeItem(cle); return navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment', width: { ideal: 3840 }, height: { ideal: 2160 } } }); })
+        .then(function (flux) {
+          // Plusieurs caméras (caméra de bureau USB sur le PC, webcam…) : choix gardé en mémoire
+          navigator.mediaDevices.enumerateDevices().then(function (liste) {
+            var cams = liste.filter(function (d) { return d.kind === 'videoinput'; });
+            if (cams.length < 2) { return; }
+            var actuelle = flux.getVideoTracks()[0].getSettings().deviceId;
+            choix.innerHTML = cams.map(function (d, i) { return '<option value="' + d.deviceId + '"' + (d.deviceId === actuelle ? ' selected' : '') + '>' + (d.label || ('Caméra ' + (i + 1))).replace(/</g, '') + '</option>'; }).join('');
+            choix.hidden = false;
+          });
+          video.srcObject = flux;
+          var piste = flux.getVideoTracks()[0], capteur = window.ImageCapture ? new ImageCapture(piste) : null;
+          var petit = document.createElement('canvas'); petit.width = 64; petit.height = 48;
+          var cx = petit.getContext('2d', { willReadFrequently: true });
+          var avant = null, fond = null, calmes = 0, arme = false, occupe = false;
+          function image() { cx.drawImage(video, 0, 0, 64, 48); var d = cx.getImageData(0, 0, 64, 48).data, g = new Uint8Array(64 * 48);
+            for (var i = 0; i < g.length; i++) { g[i] = (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 3; } return g; }
+          function ecart(a, b) { var s = 0; for (var i = 0; i < a.length; i++) { s += Math.abs(a[i] - b[i]); } return s / a.length; }
+          document.getElementById('fond').addEventListener('click', function () { fond = null; calmes = 0; dire('Laissez la table vide un instant…'); });
+          function prendre() {
+            occupe = true;
+            var p = capteur ? capteur.takePhoto().catch(function () { return null; }) : Promise.resolve(null);
+            p.then(function (blob) {
+              if (blob) { return blob; }
+              var c = document.createElement('canvas'); c.width = video.videoWidth; c.height = video.videoHeight;
+              c.getContext('2d').drawImage(video, 0, 0);
+              return new Promise(function (ok) { c.toBlob(ok, 'image/jpeg', 0.92); });
+            }).then(function (blob) {
+              video.style.opacity = '.3'; setTimeout(function () { video.style.opacity = '1'; }, 150);
+              en_cours++; dire('Envoi… (' + en_cours + ')');
+              file = file.then(function () { return traiter(blob); }).then(function () { en_cours--; });
+            }).then(function () { occupe = false; }, function () { occupe = false; });
+          }
+          setInterval(function () {
+            if (!video.videoWidth || occupe) { return; }
+            var g = image();
+            if (avant) {
+              var e = ecart(g, avant);
+              if (e > 8) { arme = true; calmes = 0; }            // ça bouge : on attend que ça s'arrête
+              else if (e < 2.5) { calmes++; }
+              if (calmes >= 4) {                                  // immobile environ 1 seconde
+                if (!fond) { fond = g; arme = false; dire('Fond enregistré : posez la pièce (étiquette visible).', 'ok'); }
+                else if (arme && auto.checked && ecart(g, fond) > 6) { arme = false; prendre(); }   // pas la table vide
+                else if (arme && ecart(g, fond) <= 6) { arme = false; }
+              }
+            }
+            avant = g;
+          }, 250);
+          if ('wakeLock' in navigator) { navigator.wakeLock.request('screen').catch(function () {}); }
+        }).catch(function () { dire("Caméra refusée : autorisez la caméra pour cette page, ou utilisez le bouton Photo.", 'erreur'); });
+    }
+    lancerAuto();
+    document.getElementById('terminer').addEventListener('click', function () { courant = null; afficher(); vignettes.innerHTML = ''; dire(''); });
+  })();
+  </script>
+</body>
+</html>

@@ -51,7 +51,8 @@ def conn() -> sqlite3.Connection:
 CHEMINS_PC_SEUL = ("/parametres/ebay", "/ebay/connexion", "/ebay/code", "/ebay/reprendre", "/ebay/deconnexion",
                    "/sauvegarde", "/parametres/sauvegardes",
                    "/mise-a-jour")
-CHEMINS_TELEPHONE = {"/scan", "/api/statut", "/api/scan", "/api/bac/deplacer", "/api/imprimer", "/api/piece/action"}
+CHEMINS_TELEPHONE = {"/scan", "/api/statut", "/api/scan", "/api/bac/deplacer", "/api/imprimer", "/api/piece/action",
+                     "/studio", "/api/studio/identifier"}
 
 
 @bp.before_app_request
@@ -898,6 +899,38 @@ def api_scan_photo():
         return _api_erreur("Aucun code lu sur la photo : approchez le téléphone à 10–15 cm de l'étiquette, bien à plat,"
                            " avec de la lumière, et attendez que l'image soit nette.")
     return jsonify({"ok": True, "codes": codes[:6]})
+
+
+@bp.route("/studio")
+def studio():
+    """Studio photo : téléphone posé sur un support. La photo de l'étiquette reconnaît la pièce (sans Zebra),
+    les photos suivantes sont rangées sur cette pièce."""
+    return render_template("studio.html")
+
+
+@bp.route("/api/studio/identifier", methods=["POST"])
+def api_studio_identifier():
+    """Photo prise au Studio : y a-t-il une étiquette de pièce dessus ? → la pièce (sinon : rien, la photo est gardée)."""
+    from . import lecture_codes
+    fichier = request.files.get("photo")
+    if not fichier:
+        return _api_erreur("Aucune photo reçue.")
+    try:
+        codes = lecture_codes.lire(fichier.read(lecture_codes.TAILLE_MAX + 1))
+    except lecture_codes.LectureImpossible as exc:
+        return _api_erreur(str(exc))
+    c = conn()
+    for brut in codes:
+        trouve = services.resoudre(c, brut)
+        if trouve and trouve["type"] == "piece":
+            p = services.piece_par_code(c, trouve["code"])
+            from .ebay import annonces
+            nom = " · ".join(x for x in (p["categorie"], p["mac_reference"] or p["modele"], p["mac_couleur"],
+                                          f"Grade {p['grade']}" if p["grade"] else None) if x)
+            noter_scan(trouve["code"], True)   # la page Recherche / Contrôle du PC suit
+            return jsonify({"ok": True, "piece": {"code": p["code"], "nom": nom, "photos": len(annonces.photos(c, p["id"])),
+                                                  "url_photos": url_for("stock.piece_photos", code=p["code"])}})
+    return jsonify({"ok": True, "piece": None})
 
 
 @bp.route("/api/scan", methods=["POST"])

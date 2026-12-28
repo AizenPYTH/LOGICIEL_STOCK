@@ -12,6 +12,7 @@
 <body class="page-scan"{{ " data-demo" if mode_demo }}>
   <header class="scan-entete">
     <a class="scan-marque" href="{{ url_for('stock.accueil') }}"><span class="carre-marque">SM</span><span>Stock Mac</span></a>
+    <a class="bouton discret petit" href="{{ url_for('stock.studio') }}">Studio photo</a>
     <span class="liaison" id="liaison" data-etat="attente"><i class="point attente"></i><span>Connexion…</span></span>
     <form action="{{ url_for('stock.choisir_operateur') }}" method="post" class="scan-operateur">
       <input type="hidden" name="retour" value="{{ url_for('stock.scan') }}">

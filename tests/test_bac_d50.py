@@ -109,3 +109,34 @@ def test_grades_ecran_d_n_e_x(client, conn):
     assert produits.titre_grade("X", "ECR") == "Écran Noir HS Pour Pièces"
     assert produits.condition_ebay(conn, "E") == "FOR_PARTS_OR_NOT_WORKING"
     assert etiquettes.etiquette_pour(conn, codes[3]) is not None
+
+
+def test_studio_photo_reconnait_l_etiquette(client, conn):
+    import io, pytest
+    from stock import lecture_codes
+    if not lecture_codes.disponible():
+        pytest.skip("zxing-cpp absent")
+    from tests.test_atelier_v2 import categorie
+    from PIL import Image
+    client.post("/reception", data={"fournisseur": "F", "date_reception": "2026-12-28", "contenu": "pieces"})
+    lot = conn.execute("SELECT * FROM lots ORDER BY id DESC LIMIT 1").fetchone()
+    client.post(f"/lots/{lot['code']}/pieces", data={"nb_lignes": "1", "categorie_0": categorie(conn, "ECR")["id"],
+                "reference_0": "A1707", "couleur_0": "Gris sidéral", "quantite_0": "1", "etat_0": "non_teste",
+                "grade_0": "", "origine_0": "inconnue"})
+    code = conn.execute("SELECT code FROM pieces ORDER BY id DESC LIMIT 1").fetchone()[0]
+    assert "Photo" in client.get("/studio").get_data(as_text=True)
+    e = etiquettes.etiquette_pour(conn, code)
+    img = etiquettes.image_bande(e, 300).convert("RGB")
+    fond = Image.new("RGB", (img.width * 3, img.height * 3), "white"); fond.paste(img, (img.width, img.height))
+    b = io.BytesIO(); fond.save(b, "JPEG", quality=92)
+    r = client.post("/api/studio/identifier", data={"photo": (io.BytesIO(b.getvalue()), "s.jpg")}).get_json()
+    assert r["piece"]["code"] == code and r["piece"]["url_photos"].endswith(f"/pieces/{code}/photos")
+    b2 = io.BytesIO(); Image.new("RGB", (800, 600), "gray").save(b2, "JPEG")
+    assert client.post("/api/studio/identifier", data={"photo": (io.BytesIO(b2.getvalue()), "s.jpg")}).get_json()["piece"] is None
+
+
+def test_certificat_https_du_studio(tmp_path):
+    from stock import https_local
+    cert, cle = https_local.certificat(tmp_path)
+    assert cert.read_bytes().startswith(b"-----BEGIN CERTIFICATE") and cle.is_file()
+    assert https_local.certificat(tmp_path) == (cert, cle)
