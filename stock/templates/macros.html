@@ -3,7 +3,7 @@
 {%- endmacro %}
 
 {% macro grade(g) -%}
-  {%- if g -%}<span class="grade {{ g }}" title="{{ GRADES.get(g, g) }}">{{ g }}</span>{%- else -%}<span class="tres-doux">—</span>{%- endif -%}
+  {%- if g -%}<span class="grade {{ g }}" title="{{ GRADES_TOUS.get(g, g) }}">{{ g }}</span>{%- else -%}<span class="tres-doux">—</span>{%- endif -%}
 {%- endmacro %}
 
 {% macro origine(o, court=False) -%}

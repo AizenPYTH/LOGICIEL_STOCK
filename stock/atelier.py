@@ -137,7 +137,7 @@ def mettre_a_jour_mac(conn, operateur, mac, infos: dict) -> None:
     prix = _prix(infos.get("prix_achat")) if "prix_achat" in infos else mac["prix_achat"]
     # Grade du Mac (fournisseur ou constat) : proposé par défaut pour ses pièces au démontage.
     grade = (_texte(infos.get("grade")) or "").upper() or None if "grade" in infos else mac["grade"]
-    if grade and grade not in produits.GRADES:
+    if grade and grade not in produits.GRADES_TOUS:
         raise ErreurMetier("Grade du Mac : A, B, C ou HS.")
     conn.execute(
         "UPDATE macs SET reference = ?, modele_id = ?, modele = ?, couleur = ?, processeur_id = ?, ram_go = ?, ssd_go = ?,"
@@ -558,7 +558,7 @@ def appliquer_demontage(conn, operateur, mac, decisions: dict, preuve_origine: s
                  nouveau_statut, technique, esthetique, p["id"]))
             if (p["statut"], p["grade"], p["origine"], p["parent_id"]) != (nouveau_statut, grade, origine, parent_id):
                 journaliser(conn, operateur, p["code"], "Fiche mise à jour",
-                            f"{DECISIONS[decision]} — {produits.GRADES[grade]} — {produits.ORIGINES[origine]}")
+                            f"{DECISIONS[decision]} — {produits.GRADES_TOUS[grade]} — {produits.ORIGINES[origine]}")
             touchees.append(p["id"])
             if i == 0 and not c["parent_code"]:
                 pieces_parent[c["code"]] = p["id"]
@@ -577,7 +577,7 @@ def appliquer_demontage(conn, operateur, mac, decisions: dict, preuve_origine: s
             if parent_id:
                 parent_txt = " — dans " + conn.execute("SELECT code FROM pieces WHERE id = ?", (parent_id,)).fetchone()[0]
             journaliser(conn, operateur, code, "Pièce créée",
-                        f"{c['nom']} démontée de {mac['code']} (lot {mac['lot_code']}) — {produits.GRADES[grade]}"
+                        f"{c['nom']} démontée de {mac['code']} (lot {mac['lot_code']}) — {produits.GRADES_TOUS[grade]}"
                         f" — {produits.ORIGINES[origine]}{parent_txt}")
             crees.append({"code": code, "statut": statut})
             touchees.append(pid)
@@ -921,7 +921,7 @@ def modifier_piece_sur_macs(conn, operateur, macs: list, code_categorie: str, de
         raise ErreurMetier("Type de pièce inconnu.")
     if decision and decision not in DECISIONS:
         raise ErreurMetier("Choix inconnu.")
-    if grade and grade not in produits.GRADES:
+    if grade and grade not in produits.GRADES_TOUS:
         raise ErreurMetier("Grade inconnu.")
     if not decision and not grade:
         raise ErreurMetier("Choisissez le nouveau sort de la pièce ou son nouveau grade.")
@@ -995,7 +995,7 @@ def modifier_piece(conn, operateur, piece, grade=None, origine=None, preuve=None
     if etat_technique and etat_technique not in ETATS_TECHNIQUES:
         raise ErreurMetier("État de fonctionnement inconnu.")
     grade = grade or piece["grade"]
-    if grade and grade not in produits.GRADES:
+    if grade and grade not in produits.GRADES_TOUS:
         raise ErreurMetier("Grade inconnu.")
     ancien_technique = piece["etat_technique"] if "etat_technique" in piece.keys() else None
     esthetique = piece["grade_esthetique"] if "grade_esthetique" in piece.keys() else None
@@ -1003,13 +1003,13 @@ def modifier_piece(conn, operateur, piece, grade=None, origine=None, preuve=None
         esthetique = grade
     technique = etat_technique or ancien_technique
     if not etat_technique:
-        if grade == "HS":
+        if produits.pour_pieces(grade):
             technique = "defectueux"
-        elif grade in GRADES_ESTHETIQUES and ancien_technique == "defectueux":
-            technique = "fonctionnel"  # remise en grade A/B/C : elle marche
+        elif (grade in GRADES_ESTHETIQUES or grade == "D") and ancien_technique == "defectueux":
+            technique = "fonctionnel"  # remise en grade A/B/C/D : elle marche
     if technique == "defectueux":
-        grade = "HS"
-    elif grade == "HS":
+        grade = grade if grade in ("N", "E", "X") else "HS"   # défaut d'écran précis gardé (nappe, eau, noir)
+    elif produits.pour_pieces(grade):
         grade = esthetique if esthetique in GRADES_ESTHETIQUES else "B"
     origine = origine or piece["origine"] or "inconnue"
     if origine not in produits.ORIGINES:
@@ -1286,7 +1286,9 @@ def controler_piece(conn, operateur, piece, etat_technique: str, grade: str | No
     if piece["statut"] in ("vendue", "reservee"):
         raise ErreurMetier(f"{piece['code']} est {'vendue' if piece['statut'] == 'vendue' else 'réservée'} : plus de contrôle possible.")
     code_cat = conn.execute("SELECT code FROM categories WHERE id = ?", (piece["categorie_id"],)).fetchone()["code"]
-    if etat_technique != "defectueux" and grade not in GRADES_ESTHETIQUES:
+    if code_cat == "ECR" and grade in produits.GRADES_ECRAN:
+        etat_technique = "fonctionnel" if grade == "D" else "defectueux"   # D marche ; N, E, X pour pièces
+    elif etat_technique != "defectueux" and grade not in GRADES_ESTHETIQUES:
         raise ErreurMetier("Choisissez le grade : A, B ou C.")
     connus = [d for d in defauts if d in defauts_controle(code_cat)]
     note = texte_defauts(code_cat, connus, autre)
@@ -1296,13 +1298,14 @@ def controler_piece(conn, operateur, piece, etat_technique: str, grade: str | No
         place = f"{b['code']} {piece['numero']}" if b else None
     elif (carton or "").strip():
         place = numeroter(conn, operateur, piece, carton)
-    modifier_piece(conn, operateur, piece, grade if grade in GRADES_ESTHETIQUES else None,
+    special = code_cat == "ECR" and grade in produits.GRADES_ECRAN
+    modifier_piece(conn, operateur, piece, grade if (grade in GRADES_ESTHETIQUES or special) else None,
                    dommage=bool(note), dommage_note=note or None, etat_technique=etat_technique)
     conn.execute("UPDATE pieces SET controle_le = ?, controle_par = ?, defauts = ? WHERE id = ?",
                  (maintenant(), operateur, ",".join(connus) or None, piece["id"]))
     journaliser(conn, operateur, piece["code"], "Contrôlée",
                 f"{ETATS_TECHNIQUES.get(etat_technique, etat_technique)}"
-                + (f", grade {grade}" if grade in GRADES_ESTHETIQUES and etat_technique != "defectueux" else "")
+                + (f", grade {grade}" if (grade in GRADES_ESTHETIQUES and etat_technique != "defectueux") or special else "")
                 + (f" — {note}" if note else " — parfaite"))
     produits.regrouper(conn, piece["id"])
     return place

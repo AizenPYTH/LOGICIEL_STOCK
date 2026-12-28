@@ -228,9 +228,9 @@ def valeurs(conn, pr, titre: str | None = None, provenance_photos: str = "") -> 
         "clavier": (a.get("clavier") or "") if code in ("CLA", "TC") else "",
         "contenu": contenu,
         "grade": grade,
-        "grade_titre": "HS Pour Pièces" if grade == "HS" else (
-            f"Grade {grade}" if grade and code in produits.GRADE_AFFICHE else ""),
-        "grade_texte": produits_ebay.texte_grade(conn, grade) if grade == "HS" or code in produits.GRADE_AFFICHE
+        "grade_titre": produits.titre_grade(grade, code),
+        "grade_texte": produits_ebay.texte_grade(conn, grade) if grade in produits.GRADES_ECRAN or produits.pour_pieces(grade)
+        or code in produits.GRADE_AFFICHE
         else "Pièce d'occasion d'origine, testée fonctionnelle.",
         "etat": produits.condition_ebay(conn, grade),
         "origine": produits.ORIGINES.get(pr["origine"] or "inconnue", ""),
@@ -266,7 +266,7 @@ def valeurs(conn, pr, titre: str | None = None, provenance_photos: str = "") -> 
             from .atelier import defauts_controle
             mots = [defauts_controle(code)[d][2] for d in (unique["defauts"] or "").split(",")
                     if d in defauts_controle(code)]
-            if mots and v["titre_auto"] and "HS" not in v["titre_auto"] and code != "ECR":   # écran : déjà dans titre_ecran
+            if mots and v["titre_auto"] and not produits.pour_pieces(grade) and code != "ECR":   # écran : déjà dans titre_ecran
                 # Le défaut principal dans le titre (80 caractères max) : « Apple » est retiré s'il faut de la place.
                 base = v["titre_auto"]
                 essais = [f"{base} {' '.join(mots[:2])}", f"{base} {mots[0]}"]

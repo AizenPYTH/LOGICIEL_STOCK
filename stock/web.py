@@ -245,6 +245,8 @@ def _contexte():
         "STATUTS_ANNONCE": ebay_annonces.STATUTS_ANNONCE,
         "STATUTS_IMPRESSION": impression.STATUTS,
         "GRADES": produits.GRADES,
+        "GRADES_ECRAN": produits.GRADES_ECRAN,
+        "GRADES_TOUS": produits.GRADES_TOUS,
         "ETATS_TECHNIQUES": atelier.ETATS_TECHNIQUES,
         "DISPOSITIONS": impression.DISPOSITIONS,
         "ORIGINES": produits.ORIGINES,

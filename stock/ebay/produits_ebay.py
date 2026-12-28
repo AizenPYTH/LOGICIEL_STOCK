@@ -42,6 +42,12 @@ TEXTES_GRADE = {
     "B": "Grade B : bon état, légères traces d'usage visibles (micro-rayures). Testée fonctionnelle.",
     "C": "Grade C : état d'usage, rayures ou marques visibles. Testée fonctionnelle.",
     "HS": "HS : vendue pour pièces détachées, ne fonctionne pas ou partiellement. Aucune garantie de fonctionnement.",
+    "D": "Grade D : l'écran fonctionne parfaitement, mais le bas de l'écran (sous l'affichage, là où est écrit"
+         " « MacBook ») est cassé. Voir les photos.",
+    "N": "Pour pièces : l'écran s'allume, mais l'affichage se dérègle quand on bouge la nappe de connexion."
+         " Aucune garantie de fonctionnement.",
+    "E": "Pour pièces : présence d'eau à l'intérieur de l'écran. Aucune garantie de fonctionnement.",
+    "X": "Pour pièces : écran noir, n'affiche rien. Aucune garantie de fonctionnement.",
 }
 
 

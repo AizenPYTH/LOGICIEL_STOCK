@@ -1450,3 +1450,4 @@ Sans console, les messages vont dans `donnees\journal.txt`. Variable
 - **Étiquette des bacs sur la MakeID D50** : plus longue (26 × 60 mm par défaut, au choix 40 / 60 / 80 mm dans Paramètres), nom du bac en très gros et QR. Les pièces et écrans restent en 26 × 20 mm.
 - **Scan d'un bac** (Zebra ou téléphone) : toutes les pièces du bac s'affichent (numéro, code, modèle, couleur, grade), y compris les réservées.
 - **Nouveau bac à la réception** : juste après, une page demande son emplacement, ce qu'on y met et le nombre maximum de pièces (« Plus tard » possible).
+- **Grades des écrans** (fiche à imprimer : `docs/grades-ecrans.pdf`) : A, B, C (marche, selon l'aspect), **D** petit défaut (bas de l'écran cassé, marche), **N** nappe, **E** eau, **X** écran noir, **HS** autre panne. N, E, X et HS partent « pour pièces » sur eBay ; chaque grade a son propre produit et ses propres photos.

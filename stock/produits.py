@@ -20,6 +20,24 @@ from datetime import datetime
 from . import apple
 
 GRADES = {"A": "Grade A", "B": "Grade B", "C": "Grade C", "HS": "HS — pour pièces"}
+# Grades propres aux écrans (fiche « Grades des écrans ») : D marche (petit défaut), N, E, X sont pour pièces.
+GRADES_ECRAN = {"D": "D — petit défaut (bas de l'écran cassé)", "N": "N — nappe (dysfonctionne quand on la bouge)",
+                "E": "E — eau dans l'écran", "X": "X — écran noir"}
+GRADES_TOUS = {**GRADES, **GRADES_ECRAN}
+GRADES_POUR_PIECES = ("HS", "N", "E", "X")
+TITRES_GRADE = {"HS": "HS Pour Pièces", "D": "Grade D Bas Cassé", "N": "Nappe HS Pour Pièces",
+                "E": "Eau HS Pour Pièces", "X": "Écran Noir HS Pour Pièces"}
+
+
+def pour_pieces(grade) -> bool:
+    return grade in GRADES_POUR_PIECES
+
+
+def titre_grade(grade, categorie_code=None) -> str:
+    """Fin du titre eBay selon le grade : « Grade A », « HS Pour Pièces », « Écran Noir HS Pour Pièces »…"""
+    if grade in TITRES_GRADE:
+        return TITRES_GRADE[grade]
+    return f"Grade {grade}" if grade and categorie_code in GRADE_AFFICHE else ""
 ORIGINES = {
     "apple": "Original Apple",
     "compatible": "Compatible",
@@ -336,12 +354,9 @@ def titre_ecran(conn, produit) -> str:
         pouces = ms[0]["pouces"] if ms else None
     taille = f'{int(float(pouces))}"' if pouces else ""
     couleur = " ".join(m[:1].upper() + m[1:] for m in (produit["couleur"] or "").split())
-    if produit["grade"] == "HS":
-        grade = "HS Pour Pièces"
-    else:
-        grade = f"Grade {produit['grade']}" if produit["grade"] else ""
+    grade = titre_grade(produit["grade"], "ECR")
     defauts = []
-    if str(produit["cle"]).startswith("UNIQUE|") and produit["grade"] != "HS":
+    if str(produit["cle"]).startswith("UNIQUE|") and not pour_pieces(produit["grade"]):
         from .atelier import defauts_controle
         ligne = conn.execute("SELECT defauts FROM pieces WHERE groupe_id = ? AND defauts IS NOT NULL ORDER BY id LIMIT 1",
                              (produit["groupe_id"],)).fetchone()
@@ -389,10 +404,7 @@ def titre_ebay(conn, produit, langue_couleur: str = "en") -> str:
     if produit["categorie_code"] == "TC" and "contenu" in attrs:
         morceaux.append(contenu_titre(conn, attrs.get("contenu") or []))
     morceaux.append(apple.couleur_en(conn, produit["couleur"], langue_couleur) or None)
-    if produit["grade"] == "HS":
-        morceaux.append("HS Pour Pièces")      # une pièce défectueuse est toujours annoncée comme telle
-    elif produit["grade"] and produit["categorie_code"] in GRADE_AFFICHE:
-        morceaux.append(f"Grade {produit['grade']}")
+    morceaux.append(titre_grade(produit["grade"], produit["categorie_code"]) or None)  # HS toujours annoncée comme telle
     titre = " ".join(m for m in morceaux if m)
     if annees and len(titre) > 80:
         titre = " ".join(m for m in morceaux if m and m != annees)     # les années passent après le grade
@@ -410,7 +422,9 @@ def condition_ebay(conn, grade: str | None) -> str:
     """État eBay selon le grade (réglable dans Paramètres > eBay)."""
     from .services import parametres
     p = parametres(conn)
-    defaut = {"A": "USED_EXCELLENT", "B": "USED_VERY_GOOD", "C": "USED_GOOD", "HS": "FOR_PARTS_OR_NOT_WORKING"}
+    defaut = {"A": "USED_EXCELLENT", "B": "USED_VERY_GOOD", "C": "USED_GOOD", "D": "USED_ACCEPTABLE",
+              "HS": "FOR_PARTS_OR_NOT_WORKING", "N": "FOR_PARTS_OR_NOT_WORKING", "E": "FOR_PARTS_OR_NOT_WORKING",
+              "X": "FOR_PARTS_OR_NOT_WORKING"}
     return p.get(f"ebay_etat_grade_{grade}") or defaut.get(grade or "", "USED_GOOD")
 
 

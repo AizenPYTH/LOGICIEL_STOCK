@@ -46,6 +46,13 @@
           <span class="segmente grand">{% set g = courant.grade_esthetique or (courant.grade if courant.grade in ('A','B','C') else none) %}
             {% for x in ('A', 'B', 'C') %}<label><input type="radio" name="grade" value="{{ x }}" {{ 'checked' if g == x }}><span>Grade {{ x }}</span></label>{% endfor %}
           </span></div>
+        {% if courant.categorie_code == 'ECR' %}
+        <div class="controle-ligne"><span class="controle-libelle">Défaut d'écran</span>
+          <span class="segmente grand">
+            {% for x, t in [('D', 'D · bas cassé'), ('N', 'N · nappe'), ('E', 'E · eau'), ('X', 'X · noir')] %}<label title="{{ GRADES_ECRAN[x] }}"><input type="radio" name="grade" value="{{ x }}" {{ 'checked' if courant.grade == x }}><span>{{ t }}</span></label>{% endfor %}
+          </span></div>
+        <p class="doux petit" style="margin-top:-4px">D marche (petit défaut) · N, E, X : pour pièces. Un seul grade par écran (A, B, C ou D, N, E, X).</p>
+        {% endif %}
         <div class="controle-ligne haut"><span class="controle-libelle">Défauts</span>
           <div class="puces-defauts">
             <label class="puce-defaut parfait"><input type="checkbox" data-parfait {{ 'checked' if courant.controle_le and not coches and not courant.dommage }}><span>{{ icone('coche') }}Parfait <kbd>P</kbd></span></label>

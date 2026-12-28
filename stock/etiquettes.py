@@ -116,7 +116,9 @@ def _etiquette_pour(conn, code: str) -> Etiquette | None:
             details.append(attrs["clavier"].split(" ")[0])
         if details:
             lignes.append(_court(" · ".join(d for d in details if d), 44))
-        etat = f"Grade {p['grade']}" if p["grade"] and p["grade"] != "HS" else ("HS pour pièces" if p["grade"] == "HS" else "")
+        etat = ("HS pour pièces" if p["grade"] == "HS" else
+                f"Grade {p['grade']} pour pièces" if p["grade"] in ("N", "E", "X") else
+                f"Grade {p['grade']}" if p["grade"] else "")
         if p["origine"] == "apple":
             etat += " · ORIGINAL"
         if p["dommage"]:
