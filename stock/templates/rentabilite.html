@@ -77,7 +77,7 @@
     <tbody>
     {% for x in lignes %}{% set b = x.bilan %}
       <tr>
-        <td>{% if vue == 'palettes' %}<a class="code" href="{{ url_for('stock.lot', code=x.lot.code) }}#rentabilite">{{ x.lot.code }}</a>
+        <td>{% if vue == 'palettes' %}<a class="code" href="{{ url_for('stock.lot', code=x.lot.code) }}#rentabilite">{{ x.lot.code|palette }}</a>
             <div class="sous">{{ x.lot.fournisseur_nom }} · {{ x.lot.date_reception|date_fr }}</div>
             {% else %}{% if x.id %}<a href="{{ url_for('stock.fournisseur', fid=x.id) }}"><strong>{{ x.nom }}</strong></a>{% else %}<strong>{{ x.nom }}</strong>{% endif %}
             <div class="sous">{{ x.nb_lots }} palette{{ 's' if x.nb_lots > 1 }}</div>{% endif %}</td>

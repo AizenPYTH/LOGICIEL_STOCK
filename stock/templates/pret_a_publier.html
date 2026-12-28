@@ -34,7 +34,7 @@
         <td><a href="{{ url_for('stock.produit', code=l.pr.code) }}">{{ l.titre }}</a><br><small class="doux mono">{{ l.pr.code }}</small></td>
         <td>{{ grade(l.pr.grade) }}</td>
         <td class="num">{{ l.dispo }}</td>
-        <td class="num">{{ l.photos }}{% for m in l.alertes_photos %}<br><span class="badge attention" style="margin-top:2px">{{ m }}</span>{% endfor %}</td>
+        <td class="num">{% if l.photo_reference %}<span class="badge" title="Photo de référence autorisée, posée à « Relire et publier »">photo {{ l.photo_reference }}</span>{% else %}{{ l.photos }}{% endif %}{% for m in l.alertes_photos %}<br><span class="badge attention" style="margin-top:2px">{{ m }}</span>{% endfor %}</td>
         <td class="num"><strong>{{ l.prix }} €</strong></td>
         <td>{% if l.suggestion %}<strong>{{ '%.2f'|format(l.suggestion.prix) }} €</strong>
           <br><small class="doux">{{ l.suggestion.n }} vente(s), {{ l.suggestion.source }}{% if l.suggestion.jours is not none %}, vendu en ~{{ l.suggestion.jours }} j{% endif %}</small>

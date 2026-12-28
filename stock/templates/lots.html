@@ -20,7 +20,7 @@
       {% for l in lots %}
         {% set total = l.nb_macs or 0 %}
         <tr>
-          <td><a class="code" href="{{ url_for('stock.lot', code=l.code) }}">{{ l.code }}</a>{% if l.reference %}<div class="sous">{{ l.reference }}</div>{% endif %}</td>
+          <td><a class="code" href="{{ url_for('stock.lot', code=l.code) }}">{{ l.nom or l.code }}</a>{% if l.nom %}<div class="sous mono">{{ l.code }}</div>{% endif %}{% if l.reference %}<div class="sous">{{ l.reference }}</div>{% endif %}</td>
           <td>{% if l.fournisseur_id %}<a href="{{ url_for('stock.fournisseur', fid=l.fournisseur_id) }}">{{ l.fournisseur }}</a>{% else %}{{ l.fournisseur }}{% endif %}</td>
           <td>{{ l.date_reception|date_fr }}</td>
           <td class="droite nombre">{{ l.prix_achat|euros if l.prix_achat else '—' }}</td>
@@ -46,7 +46,7 @@
       <thead><tr><th>Achat</th><th>Provenance</th><th>Acheté le</th><th class="droite">Prix payé</th><th class="droite">Pièces</th><th class="droite">Vendues</th></tr></thead>
       <tbody>
       {% for l in unites %}
-        <tr><td><a class="code" href="{{ url_for('stock.lot', code=l.code) }}">{{ l.code }}</a>{% if l.reference %}<div class="sous">{{ l.reference }}</div>{% endif %}</td>
+        <tr><td><a class="code" href="{{ url_for('stock.lot', code=l.code) }}">{{ l.nom or l.code }}</a>{% if l.nom %}<div class="sous mono">{{ l.code }}</div>{% endif %}{% if l.reference %}<div class="sous">{{ l.reference }}</div>{% endif %}</td>
           <td>{{ l.fournisseur }}</td><td>{{ l.date_reception|date_fr }}</td>
           <td class="droite nombre">{{ l.prix_achat|euros if l.prix_achat else '—' }}</td>
           <td class="droite nombre">{{ l.nb_pieces or 0 }}</td><td class="droite nombre">{{ l.nb_vendues or 0 }}</td></tr>

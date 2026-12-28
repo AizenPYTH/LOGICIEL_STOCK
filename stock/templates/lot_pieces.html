@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "macros.html" import tete with context %}
-{% block titre %}Pièces reçues — {{ lot.code }}{% endblock %}
-{% block fil %}<a href="{{ url_for('stock.lots') }}">Palettes</a><span class="sep">/</span><a href="{{ url_for('stock.lot', code=lot.code) }}">{{ lot.code }}</a><span class="sep">/</span><strong>Pièces et téléphones</strong>{% endblock %}
+{% block titre %}Pièces reçues — {{ lot.code|palette }}{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.lots') }}">Palettes</a><span class="sep">/</span><a href="{{ url_for('stock.lot', code=lot.code) }}">{{ lot.code|palette }}</a><span class="sep">/</span><strong>Pièces et téléphones</strong>{% endblock %}
 {% block contenu %}
 {% call tete("Pièces et téléphones de la palette", lot.fournisseur ~ " — une ligne par type : écran A1706 Gris sidéral × 12, top case A2338 × 4, iPhone 13 × 5…", surtitre="Réception", code=lot.code) %}{% endcall %}
 

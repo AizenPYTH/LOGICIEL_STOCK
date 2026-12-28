@@ -50,7 +50,7 @@
           <td>{{ couleur(m.couleur) }}</td>
           <td>{{ grade(m.grade) }}{% if m.grade_fournisseur %}<div class="sous" title="Grade écrit par le fournisseur">{{ m.grade_fournisseur }}</div>{% endif %}</td>
           <td>{{ badge(m.statut, STATUTS_MAC) }}{% if m.nb_defauts %} <span class="badge defectueux" title="{{ m.defauts }}">{{ m.nb_defauts }} défaut{{ 's' if m.nb_defauts > 1 }}</span>{% endif %}</td>
-          <td><a class="code" href="{{ url_for('stock.lot', code=m.lot_code) }}">{{ m.lot_code }}</a></td>
+          <td><a class="code" href="{{ url_for('stock.lot', code=m.lot_code) }}">{{ m.lot_code|palette }}</a></td>
           <td class="droite nombre">{{ m.nb_pieces or '' }}</td>
         </tr>
       {% endfor %}

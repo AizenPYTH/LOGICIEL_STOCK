@@ -19,7 +19,7 @@
         <td>{{ m.modele or m.reference or '' }}{% if m.modele and m.reference %} <span class="doux">{{ m.reference }}</span>{% endif %}{% if not m.modele and not m.reference %}<span class="inconnu">à identifier</span>{% endif %}</td>
         <td>{{ couleur(m.couleur) }}</td>
         <td>{{ grade(m.grade) }}</td>
-        <td><a class="code" href="{{ url_for('stock.lot', code=m.lot_code) }}">{{ m.lot_code }}</a></td>
+        <td><a class="code" href="{{ url_for('stock.lot', code=m.lot_code) }}">{{ m.lot_code|palette }}</a></td>
         <td>{{ badge(m.statut, STATUTS_MAC) }}{% if m.nb_defauts %} <span class="badge defectueux">{{ m.nb_defauts }} défaut{{ 's' if m.nb_defauts > 1 }}</span>{% endif %}</td>
         <td class="droite"><a class="bouton petit secondaire" href="{{ url_for('stock.mac', code=m.code) }}">Ouvrir la fiche</a></td>
       </tr>

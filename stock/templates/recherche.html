@@ -27,7 +27,7 @@
   {% if resultats.lots %}
   <div class="section-titre"><h2>Lots <span class="compte">{{ resultats.lots|length }}</span></h2></div>
   <div class="carte"><div class="tableau-conteneur"><table class="tableau"><tbody>
-    {% for l in resultats.lots %}<tr><td><a class="code" href="{{ url_for('stock.lot', code=l.code) }}">{{ l.code }}</a></td><td>{{ l.fournisseur }}</td><td>{{ l.date_reception|date_fr }}</td></tr>{% endfor %}
+    {% for l in resultats.lots %}<tr><td><a class="code" href="{{ url_for('stock.lot', code=l.code) }}">{{ l.nom or l.code }}</a>{% if l.nom %} <small class="doux mono">{{ l.code }}</small>{% endif %}</td><td>{{ l.fournisseur }}</td><td>{{ l.date_reception|date_fr }}</td></tr>{% endfor %}
   </tbody></table></div></div>
   {% endif %}
 

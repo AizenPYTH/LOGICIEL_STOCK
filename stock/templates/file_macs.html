@@ -54,7 +54,7 @@
           <td><a class="code" href="{{ url_for('stock.mac', code=m.code) }}">{{ m.code }}</a>{% if m.numero_serie %}<div class="sous mono">{{ m.numero_serie }}</div>{% endif %}</td>
           <td class="titre-ligne" style="min-width:220px">{% if m.modele or m.reference %}{{ m.modele or m.reference }}{% else %}<span class="inconnu">à identifier</span>{% endif %}</td>
           <td>{{ couleur(m.couleur) }}</td>
-          <td><a class="code" href="{{ url_for('stock.lot', code=m.lot_code) }}">{{ m.lot_code }}</a></td>
+          <td><a class="code" href="{{ url_for('stock.lot', code=m.lot_code) }}">{{ m.lot_code|palette }}</a></td>
           {% if not diag %}<td>{% if m.nb_defauts %}<span class="badge defectueux" title="{{ m.defauts }}">{{ m.defauts }}</span>{% else %}{{ badge(m.diagnostic, RESULTATS) }}{% endif %}</td>{% endif %}
           <td class="droite"><a class="bouton petit {{ 'primaire' if loop.first else 'secondaire' }}" href="{{ url_for('stock.mac_diagnostic' if diag else 'stock.mac_demontage', code=m.code) }}">{{ 'Diagnostiquer' if diag else 'Démonter' }}</a></td>
         </tr>

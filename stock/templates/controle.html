@@ -73,7 +73,7 @@
         </div>
       </div>
       <div class="barre-collante">
-        <span class="resume">{{ restants|length }} {{ nom_type }} à contrôler{% if lot %} · palette {{ lot.code }}{% endif %}</span>
+        <span class="resume">{{ restants|length }} {{ nom_type }} à contrôler{% if lot %} · palette {{ lot.code|palette }}{% endif %}</span>
         {% if precedent %}<a class="bouton discret" href="{{ url_for('stock.controle', code=precedent, type=filtre.type, lot=filtre.lot, carton=filtre.carton) }}">{{ icone('retour') }}Précédent ({{ precedent }})</a>{% endif %}
         <a class="bouton discret" href="{{ url_for('stock.controle', apres=courant.code, type=filtre.type, lot=filtre.lot, carton=filtre.carton) }}">Passer</a>
         <button type="submit" form="form-controle" class="primaire">{{ icone('valider') }}Enregistrer et suivant <kbd>Entrée</kbd></button>

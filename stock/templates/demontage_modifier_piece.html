@@ -30,7 +30,7 @@
           <td class="case"><input type="checkbox" name="cible" value="{{ m.code }}" {{ 'checked' if m.code in choisis }}></td>
           <td><a class="code" href="{{ url_for('stock.mac_demontage', code=m.code) }}">{{ m.code }}</a></td>
           <td>{{ m.modele or m.reference or '?' }}<div class="sous">{{ m.couleur or '' }}</div></td>
-          <td class="code">{{ m.lot_code }}</td>
+          <td class="code">{{ m.lot_code|palette }}</td>
           <td class="droite nombre">{{ m.nb_pieces }}</td>
           {% if apercu %}<td class="petit">{% if r %}
             {% if r.ok %}<span class="doux">{{ r.avant }}</span> → <strong>{{ r.apres }}</strong>

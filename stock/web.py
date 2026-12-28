@@ -271,6 +271,19 @@ def date_longue(d: datetime) -> str:
     return f"{JOURS[d.weekday()]} {d.day} {MOIS[d.month - 1]} {d.year}"
 
 
+@bp.app_template_filter("palette")
+def _palette(code):
+    """LOT-001 → le nom donné à la palette (« Foxway décembre »), sinon le code."""
+    if not code:
+        return code
+    if "noms_palettes" not in g:
+        try:
+            g.noms_palettes = {r["code"]: r["nom"] for r in conn().execute("SELECT code, nom FROM lots WHERE nom IS NOT NULL")}
+        except Exception:  # noqa: BLE001
+            g.noms_palettes = {}
+    return g.noms_palettes.get(str(code), code)
+
+
 @bp.app_template_filter("date_fr")
 def _date_fr(valeur):
     if not valeur:

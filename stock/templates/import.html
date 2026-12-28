@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "macros.html" import tete, cles with context %}
 {% block titre %}Vérifier l'import{% endblock %}
-{% block fil %}<a href="{{ url_for('stock.lots') }}">Palettes</a><span class="sep">/</span><a href="{{ url_for('stock.lot', code=lot.code) }}">{{ lot.code }}</a><span class="sep">/</span><strong>Vérification</strong>{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.lots') }}">Palettes</a><span class="sep">/</span><a href="{{ url_for('stock.lot', code=lot.code) }}">{{ lot.code|palette }}</a><span class="sep">/</span><strong>Vérification</strong>{% endblock %}
 {% block contenu %}
 {% call tete("Vérifier avant de créer les Mac", "Source : " ~ (imp.source or "saisie") ~ " — palette " ~ lot.code ~ " (" ~ lot.fournisseur ~ ")") %}{% endcall %}
 
@@ -99,7 +99,7 @@
 
 <div class="barre-collante">
   <span class="resume">{% if resume.erreurs %}<strong style="color:var(--danger)">{{ resume.erreurs }} erreur{{ 's' if resume.erreurs > 1 }}</strong> à corriger avant de créer les Mac.
-    {% else %}<strong>{{ resume.macs }} Mac</strong> seront créés dans {{ lot.code }}.{% endif %}</span>
+    {% else %}<strong>{{ resume.macs }} Mac</strong> seront créés dans {{ lot.code|palette }}.{% endif %}</span>
   <label class="case-ligne"><input type="checkbox" name="imprimer" value="1"><span>Imprimer les étiquettes MAC</span></label>
   <button type="submit" name="action" value="annuler" class="discret" data-confirmer="Abandonner cet import ? Aucun Mac ne sera créé." data-confirmer-bouton="Abandonner">Abandonner</button>
   <button type="submit" name="action" value="valider" class="primaire" {{ 'disabled' if resume.erreurs or not resume.macs }}>{{ icone('valider') }}Créer les {{ resume.macs }} Mac</button>

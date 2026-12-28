@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "macros.html" import tete, vide with context %}
-{% block titre %}Identifier les Mac — {{ lot.code }}{% endblock %}
-{% block fil %}<a href="{{ url_for('stock.lots') }}">Fournisseurs et lots</a><span class="sep">/</span><a href="{{ url_for('stock.lot', code=lot.code) }}">{{ lot.code }}</a><span class="sep">/</span><strong>Identifier les Mac</strong>{% endblock %}
+{% block titre %}Identifier les Mac — {{ lot.code|palette }}{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.lots') }}">Fournisseurs et lots</a><span class="sep">/</span><a href="{{ url_for('stock.lot', code=lot.code) }}">{{ lot.code|palette }}</a><span class="sep">/</span><strong>Identifier les Mac</strong>{% endblock %}
 {% block contenu %}
 {% call tete("Identifier les Mac", "Année, couleur, grade et n° de série de chaque Mac de la palette — en regardant le Mac, jamais deviné.", surtitre="Palette " ~ lot.code, code=lot.code) %}
   <a class="bouton secondaire" href="{{ url_for('stock.lot', code=lot.code) }}">← Retour à la palette</a>

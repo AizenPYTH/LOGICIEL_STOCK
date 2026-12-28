@@ -9,7 +9,7 @@
 {% if imports %}
 <div class="encart attention" style="margin-bottom:20px">{{ icone('alerte') }}
   <div><strong>{{ imports|length }} import{{ 's' if imports|length > 1 }} à valider :</strong>
-    {% for i in imports %}<a class="code" href="{{ url_for('stock.import_apercu', import_id=i.id) }}">{{ i.lot_code }}</a> <span class="doux">({{ i.source }})</span>{{ ", " if not loop.last }}{% endfor %}
+    {% for i in imports %}<a class="code" href="{{ url_for('stock.import_apercu', import_id=i.id) }}">{{ i.lot_code|palette }}</a> <span class="doux">({{ i.source }})</span>{{ ", " if not loop.last }}{% endfor %}
   </div>
 </div>
 {% endif %}
@@ -40,6 +40,8 @@
           <input type="text" name="fournisseur" list="liste-fournisseurs" autocomplete="off" placeholder="lu sur la facture PDF si vide" value="{{ v.fournisseur or '' }}"
             {% if manque_fournisseur %}autofocus style="border-color:var(--danger);box-shadow:0 0 0 3px rgba(217,45,32,.15)"{% endif %}>
           {% if manque_fournisseur %}<small style="color:var(--danger);font-weight:600">À remplir : votre liste est gardée, il suffit de recliquer.</small>{% endif %}</label>
+        <label class="champ"><span>Nom de la palette <small>(facultatif)</small></span>
+          <input type="text" name="nom_palette" maxlength="40" placeholder="ex. Foxway décembre" value="{{ v.nom_palette or '' }}"></label>
         <label class="champ"><span>Reçue le</span><input type="date" name="date_reception" value="{{ v.date_reception or aujourdhui }}"></label>
         <label class="champ"><span>Prix d'achat (€)</span><input type="text" name="prix_achat" inputmode="decimal" placeholder="facultatif" value="{{ v.prix_achat or '' }}"></label>
       </div>

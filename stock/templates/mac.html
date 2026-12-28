@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "macros.html" import tete, vide, badge, journal, couleur, grade, origine, bouton_imprimer, photos as galerie, repli, plus, etapes, cles with context %}
 {% block titre %}{{ mac.code }}{% endblock %}
-{% block fil %}<a href="{{ url_for('stock.macs') }}">MacBook</a><span class="sep">/</span><a href="{{ url_for('stock.lot', code=mac.lot_code) }}">{{ mac.lot_code }}</a><span class="sep">/</span><strong>{{ mac.code }}</strong>{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.macs') }}">MacBook</a><span class="sep">/</span><a href="{{ url_for('stock.lot', code=mac.lot_code) }}">{{ mac.lot_code|palette }}</a><span class="sep">/</span><strong>{{ mac.code }}</strong>{% endblock %}
 {% block contenu %}
 {% call tete(mac.modele or mac.reference or "MacBook à identifier", (mac.couleur or "couleur non précisée") ~ (" · grade fournisseur : " ~ mac.grade_fournisseur if mac.grade_fournisseur else "") ~ " — palette " ~ mac.lot_code ~ " (" ~ mac.fournisseur ~ ")", surtitre="MacBook", code=mac.code) %}
   {% call plus() %}
@@ -121,7 +121,7 @@
       <div class="carte-corps">
         <dl class="fiche">
           <dt>Code</dt><dd class="code">{{ mac.code }}</dd>
-          <dt>Palette</dt><dd><a class="code" href="{{ url_for('stock.lot', code=mac.lot_code) }}">{{ mac.lot_code }}</a> · {{ mac.fournisseur }}</dd>
+          <dt>Palette</dt><dd><a class="code" href="{{ url_for('stock.lot', code=mac.lot_code) }}">{{ mac.lot_code|palette }}</a> · {{ mac.fournisseur }}</dd>
           <dt>Modèle Apple</dt><dd>{% if modele %}{{ modele.nom_apple or modele.famille }}{% if modele.identifiant %} <span class="doux">({{ modele.identifiant }})</span>{% endif %}{% else %}<span class="inconnu">non identifié</span>{% endif %}</dd>
           <dt>Processeur</dt><dd>{% if processeur %}{{ processeur.nom }}{{ (' ' ~ ('%g'|format(processeur.frequence_ghz)).replace('.', ',') ~ ' GHz') if processeur.frequence_ghz }}{% else %}<span class="inconnu">non renseigné</span>{% endif %}</dd>
           <dt>Mémoire / SSD</dt><dd>{{ (mac.ram_go ~ ' Go') if mac.ram_go else '?' }} / {{ (mac.ssd_go ~ ' Go') if mac.ssd_go else '?' }}</dd>

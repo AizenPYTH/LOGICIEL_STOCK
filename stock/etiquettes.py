@@ -156,7 +156,9 @@ def _etiquette_pour(conn, code: str) -> Etiquette | None:
         return Etiquette(code, "MacBook", lignes)
     if trouve["type"] == "lot":
         lot = services.lot_par_code(conn, code)
-        return Etiquette(code, "PALETTE", [_court(lot["fournisseur"]), f"Reçu le {services.date_fr(lot['date_reception'])}"])
+        nom = lot["nom"] if "nom" in lot.keys() else None
+        return Etiquette(code, _court(nom, 30) if nom else "PALETTE",
+                         [_court(lot["fournisseur"]), f"Reçu le {services.date_fr(lot['date_reception'])}"])
     return None
 
 

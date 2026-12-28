@@ -6,6 +6,7 @@ valide la transaction (commit) quand tout s'est bien passé.
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from datetime import datetime
 
@@ -169,8 +170,15 @@ def modifier_fournisseur(conn, operateur, fid, nom, contact=None, telephone=None
     journaliser(conn, operateur, f"FOURNISSEUR-{fid}", "Fournisseur modifié", nom)
 
 
+def nom_palette(valeur) -> str | None:
+    nom = re.sub(r"\s+", " ", (valeur or "")).strip()
+    if len(nom) > 40:
+        raise ErreurMetier("Nom de la palette : 40 caractères au maximum.")
+    return nom or None
+
+
 def creer_lot(conn, operateur, fournisseur, date_reception, quantite=None, reference=None, notes=None,
-              prix_achat=None, devise="EUR") -> str:
+              prix_achat=None, devise="EUR", nom_lot=None) -> str:
     fid = fournisseur_id(conn, fournisseur)
     nom = conn.execute("SELECT nom FROM fournisseurs WHERE id = ?", (fid,)).fetchone()[0]
     date_reception = _texte(date_reception) or datetime.now().strftime("%Y-%m-%d")
@@ -178,9 +186,9 @@ def creer_lot(conn, operateur, fournisseur, date_reception, quantite=None, refer
     code = f"LOT-{prochain_numero(conn, 'LOT'):03d}"
     conn.execute(
         "INSERT INTO lots (code, fournisseur, fournisseur_id, date_reception, quantite_annoncee, reference, notes,"
-        " prix_achat, devise, cree_le, cree_par) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " prix_achat, devise, cree_le, cree_par, nom) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (code, nom, fid, date_reception, quantite, _texte(reference), _texte(notes), _prix(prix_achat),
-         _texte(devise) or "EUR", maintenant(), operateur),
+         _texte(devise) or "EUR", maintenant(), operateur, nom_palette(nom_lot)),
     )
     journaliser(conn, operateur, code, "Lot créé", f"{nom} — {quantite or '?'} Mac annoncés"
                 + (f" — {_prix(prix_achat):.2f} € d'achat" if _prix(prix_achat) else ""))
@@ -188,7 +196,7 @@ def creer_lot(conn, operateur, fournisseur, date_reception, quantite=None, refer
 
 
 def modifier_lot(conn, operateur, lot, fournisseur, date_reception, quantite=None, reference=None, notes=None,
-                 prix_achat=None) -> None:
+                 prix_achat=None, nom_lot=False) -> None:
     fid = fournisseur_id(conn, fournisseur)
     nom = conn.execute("SELECT nom FROM fournisseurs WHERE id = ?", (fid,)).fetchone()[0]
     conn.execute(
@@ -196,6 +204,8 @@ def modifier_lot(conn, operateur, lot, fournisseur, date_reception, quantite=Non
         " notes = ?, prix_achat = ? WHERE id = ?",
         (nom, fid, _texte(date_reception) or lot["date_reception"], _entier(quantite, "Quantité : un nombre."),
          _texte(reference), _texte(notes), _prix(prix_achat), lot["id"]))
+    if nom_lot is not False:
+        conn.execute("UPDATE lots SET nom = ? WHERE id = ?", (nom_palette(nom_lot), lot["id"]))
     journaliser(conn, operateur, lot["code"], "Lot modifié", None)
 
 
@@ -859,8 +869,9 @@ def rechercher(conn, q: str) -> dict:
     motif = f"%{(q or '').strip()}%"
     return {"p661": p661,
         "lots": conn.execute(
-            "SELECT * FROM lots WHERE code LIKE ? OR fournisseur LIKE ? OR reference LIKE ? ORDER BY id DESC LIMIT 50",
-            (motif, motif, motif),
+            "SELECT * FROM lots WHERE code LIKE ? OR fournisseur LIKE ? OR reference LIKE ? OR nom LIKE ?"
+            " ORDER BY id DESC LIMIT 50",
+            (motif, motif, motif, motif),
         ).fetchall(),
         "macs": conn.execute(
             "SELECT m.*, l.code AS lot_code FROM macs m JOIN lots l ON l.id = m.lot_id"

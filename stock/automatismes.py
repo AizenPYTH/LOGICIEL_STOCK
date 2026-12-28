@@ -145,9 +145,17 @@ def pret_a_publier(conn, dossier_photos) -> tuple[list, list]:
     prets, incomplets = [], []
     for pr in lignes:
         liste, _ = photos.pour_produit(conn, pr)
+        reference = None
+        if not liste:
+            # Petite pièce sans photo à vous : la photo de référence autorisée (meifixes…) sera posée à « Préparer »
+            from . import bibliotheque
+            try:
+                reference = bibliotheque.photo_pour_annonce(conn, pr)
+            except Exception:  # noqa: BLE001
+                reference = None
         try:
             a = produits_ebay.brouillon(conn, pr)
-            manque = produits_ebay.problemes(a, pr, len(liste))
+            manque = produits_ebay.problemes(a, pr, len(liste) or (1 if reference else 0))
         except Exception as exc:  # noqa: BLE001 — un produit mal rempli ne bloque pas toute la page
             a, manque = {"titre": "", "prix": ""}, [f"à vérifier ({exc})"]
         n = atelier.non_controlees(conn, pr["groupe_id"])
@@ -156,7 +164,8 @@ def pret_a_publier(conn, dossier_photos) -> tuple[list, list]:
         ligne = {"pr": pr, "titre": a.get("titre") or pr["libelle"], "prix": a.get("prix"), "photos": len(liste),
                  "vignette": liste[0]["id"] if liste else None, "manque": manque, "dispo": pr["disponibles"],
                  "alertes_photos": qualite_photos.alertes(liste, dossier_photos) if dossier_photos else [],
-                 "suggestion": prix_suggere(conn, pr, reg)}
+                 "suggestion": prix_suggere(conn, pr, reg),
+                 "photo_reference": reference["source_nom"] if reference else None}
         (incomplets if manque else prets).append(ligne)
     return prets, incomplets
 

@@ -66,7 +66,7 @@
         <tr class="{{ 'ligne-erreur' if r and not r.ok else ('ligne-attention' if coche and (diffs or (r and r.exceptions) or not m.diagnostic_le)) }} {{ 'non-coche' if not coche }}">
           <td class="case"><input type="checkbox" name="cible" value="{{ m.code }}" {{ 'checked' if coche }} aria-label="Démonter {{ m.code }}"></td>
           <td><a class="code" href="{{ url_for('stock.mac', code=m.code) }}">{{ m.code }}</a>
-            <div class="sous">{{ m.lot_code }}{% if m.numero_serie %} · <span class="mono">{{ m.numero_serie }}</span>{% endif %}</div></td>
+            <div class="sous">{{ m.lot_code|palette }}{% if m.numero_serie %} · <span class="mono">{{ m.numero_serie }}</span>{% endif %}</div></td>
           <td>{{ m.modele or m.reference or '?' }}<div class="sous">{{ m.processeur_nom or 'processeur ?' }}{{ ' · ' ~ m.ram_go ~ ' Go' if m.ram_go }}{{ ' · ' ~ m.ssd_go ~ ' Go' if m.ssd_go }} · {{ m.couleur or 'couleur ?' }}</div>
             {% for d in diffs %}<span class="badge violet" title="D'autres produits seront créés pour ce Mac si nécessaire">{{ d }}</span> {% endfor %}
             {% if not m.diagnostic_le %}<span class="badge attention">pas diagnostiqué : pièces « non testées »</span>{% endif %}

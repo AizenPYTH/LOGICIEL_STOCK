@@ -164,7 +164,7 @@ def reception_page():
                 return redirect(url_for("stock.reception"))
             code, erreur = ecrire(lambda c: services.creer_lot(
                 c, operateur(), fournisseur, f.get("date_reception"), f.get("quantite"),
-                f.get("reference") or fa.get("numero"), f.get("notes"), f.get("prix_achat")),
+                f.get("reference") or fa.get("numero"), f.get("notes"), f.get("prix_achat"), nom_lot=f.get("nom_palette")),
                 lambda code: f"Palette {code} enregistrée.")
             if erreur:
                 return redirect(url_for("stock.reception"))
@@ -430,7 +430,8 @@ def lot(code):
     if request.method == "POST":
         f = request.form
         ecrire(lambda c: services.modifier_lot(c, operateur(), lot_, f.get("fournisseur"), f.get("date_reception"),
-                                               f.get("quantite"), f.get("reference"), f.get("notes"), f.get("prix_achat")),
+                                               f.get("quantite"), f.get("reference"), f.get("notes"), f.get("prix_achat"),
+                                               nom_lot=f.get("nom_palette") if "nom_palette" in f else False),
                "Lot enregistré.")
         return redirect(url_for("stock.lot", code=lot_["code"]))
     macs = c.execute(

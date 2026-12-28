@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% from "macros.html" import tete, vide, badge, journal, couleur, grade, bouton_imprimer, repli, plus, etapes, cles with context %}
-{% block titre %}{{ lot.code }}{% endblock %}
-{% block fil %}<a href="{{ url_for('stock.lots') }}">Palettes</a><span class="sep">/</span><strong>{{ lot.code }}</strong>{% endblock %}
+{% block titre %}{{ lot.code|palette }}{% endblock %}
+{% block fil %}<a href="{{ url_for('stock.lots') }}">Palettes</a><span class="sep">/</span><strong>{{ lot.code|palette }}</strong>{% endblock %}
 {% block contenu %}
 {% set total = detail.nb_macs or 0 if detail else 0 %}
 {% set unite = lot.type == 'unite' %}
-{% call tete(lot.fournisseur, ("Achetée le " if unite else "Reçue le ") ~ (lot.date_reception|date_fr) ~ (" · " ~ lot.reference if lot.reference else ""), surtitre=("Achat à l'unité" if unite else "Palette"), code=lot.code) %}
+{% call tete(lot.nom or lot.fournisseur, ((lot.fournisseur ~ " · ") if lot.nom else "") ~ ("Achetée le " if unite else "Reçue le ") ~ (lot.date_reception|date_fr) ~ (" · " ~ lot.reference if lot.reference else ""), surtitre=("Achat à l'unité" if unite else "Palette"), code=lot.code) %}
   {% call plus() %}
     {% if unite %}<a href="{{ url_for('stock.piece_ajouter') }}">{{ icone('plus') }}Ajouter une autre pièce seule</a>{% else %}
     <a href="{{ url_for('stock.reception', lot=lot.code) }}">{{ icone('plus') }}Ajouter des Mac</a>
@@ -173,6 +173,7 @@
           <label class="champ"><span>Prix d'achat (€)</span><input type="text" name="prix_achat" value="{{ lot.prix_achat if lot.prix_achat is not none else '' }}" inputmode="decimal"></label>
         </div>
         <div class="ligne-champs">
+          <label class="champ"><span>Nom de la palette <small>(facultatif, affiché à la place de {{ lot.code }})</small></span><input type="text" name="nom_palette" maxlength="40" value="{{ lot.nom or '' }}" placeholder="ex. Foxway décembre"></label>
           <label class="champ"><span>Référence</span><input type="text" name="reference" value="{{ lot.reference or '' }}"></label>
           <label class="champ"><span>Mac annoncés</span><input type="number" name="quantite" value="{{ lot.quantite_annoncee or '' }}" min="0"></label>
         </div>

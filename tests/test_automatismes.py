@@ -82,3 +82,31 @@ def test_qualite_photos(tmp_path):
     corrige = Image.open(io.BytesIO(qualite_photos.corrigee(brut))).convert("L")
     from PIL import ImageStat
     assert ImageStat.Stat(corrige).mean[0] > ImageStat.Stat(Image.open(tmp_path / "sombre.jpg").convert("L")).mean[0]
+
+
+def test_nom_libre_de_palette(client):
+    r = client.post("/reception", data={"contenu": "pieces", "fournisseur": "Foxway", "nom_palette": "Foxway décembre"})
+    assert r.status_code in (200, 302)
+    page = client.get("/lots").get_data(as_text=True)
+    assert "Foxway décembre" in page and "LOT-" in page
+    from flask import current_app  # noqa: F401
+    c = db.connecter(client.application.config["CHEMIN_DB"])
+    code = c.execute("SELECT code FROM lots WHERE nom = 'Foxway décembre'").fetchone()["code"]
+    assert "Foxway décembre" in client.get(f"/lots/{code}").get_data(as_text=True)
+    assert "Foxway décembre" in client.get(f"/recherche?q=d%C3%A9cembre").get_data(as_text=True)
+    from stock import etiquettes
+    assert etiquettes.etiquette_pour(c, code).titre == "Foxway décembre"
+    client.post(f"/lots/{code}", data={"fournisseur": "Foxway", "nom_palette": "Palette écrans 12"})
+    assert c.execute("SELECT nom FROM lots WHERE code = ?", (code,)).fetchone()["nom"] == "Palette écrans 12"
+    c.close()
+
+
+def test_petite_piece_avec_photo_meifixes_autorisee_est_prete(tmp_path, monkeypatch):
+    app = _demo(tmp_path)
+    c = db.connecter(app.config["CHEMIN_DB"])
+    from stock import bibliotheque
+    monkeypatch.setattr(bibliotheque, "photo_pour_annonce", lambda conn, pr: {"source_nom": "Meifixes"})
+    prets, incomplets = automatismes.pret_a_publier(c, None)
+    assert not any("photo" in x["manque"] for x in incomplets)
+    assert any(x["photo_reference"] == "Meifixes" for x in prets + incomplets if not x["photos"])
+    c.close()
