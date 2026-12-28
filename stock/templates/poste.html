@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete with context %}
+{% block titre %}Plusieurs PC{% endblock %}
+{% block fil %}<span>Réglages</span><span class="sep">/</span><strong>Plusieurs PC</strong>{% endblock %}
+{% block contenu %}
+{% call tete("Plusieurs PC sur le même réseau", "Un PC principal garde toutes les données. Les autres PC s'y connectent : ce que vous changez sur l'un apparaît tout de suite sur l'autre. Chaque PC imprime sur ses propres imprimantes.", surtitre="Réglages") %}{% endcall %}
+
+{% if actif %}
+<div class="encart info">{{ icone('lien') }}<div>Ce PC est <strong>connecté au PC principal {{ actif }}</strong>. Toutes les pages viennent du PC principal, sauf les réglages d'imprimante de ce PC (Paramètres), sa file d'impression et sa mise à jour.</div></div>
+{% endif %}
+
+<div class="grille" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px">
+<section class="carte">
+  <div class="carte-tete"><h2>{{ icone('portable') }}Adresse de ce PC</h2></div>
+  <div class="carte-corps">
+    <p>Sur le <strong>PC principal</strong>, rien à régler : laissez Stock Mac ouvert. Sur l'autre PC, tapez une de ces adresses :</p>
+    {% for ip in adresses %}<p class="mono" style="font-size:20px;font-weight:700;margin:6px 0">{{ ip }}</p>{% else %}<p class="doux">Aucune adresse réseau trouvée : ce PC n'est pas sur un réseau.</p>{% endfor %}
+    <p class="aide">Nom de ce PC : {{ nom_pc }}. Si Windows demande d'autoriser Stock Mac sur le réseau, acceptez « Réseaux privés ».</p>
+  </div>
+</section>
+
+<form method="post" class="carte">
+  <div class="carte-tete"><h2>{{ icone('reglages') }}Mode de ce PC</h2></div>
+  <div class="carte-corps formulaire">
+    <label class="case-ligne"><input type="radio" name="mode" value="seul" {{ 'checked' if not reglage.principal }}>
+      <span><strong>PC principal / seul</strong><br>Les données sont sur ce PC.</span></label>
+    <label class="case-ligne"><input type="radio" name="mode" value="connecte" {{ 'checked' if reglage.principal }}>
+      <span><strong>Poste connecté</strong><br>Ce PC affiche et modifie les données du PC principal. Ses propres données restent sur le disque, mises de côté (rien n'est effacé).</span></label>
+    <label class="champ"><span>Adresse du PC principal</span>
+      <input type="text" name="principal" value="{{ reglage.principal }}" placeholder="ex. 192.168.1.20" class="mono" style="max-width:300px"></label>
+    <label class="champ"><span>Nom de ce poste <small>(affiché sur les étiquettes envoyées)</small></span>
+      <input type="text" name="nom" value="{{ reglage.nom or nom_pc }}" maxlength="30" style="max-width:300px"></label>
+  </div>
+  <div class="carte-pied"><button type="submit" class="primaire">{{ icone('valider') }}Tester et enregistrer</button></div>
+</form>
+</div>
+
+<section class="carte" style="margin-top:16px">
+  <div class="carte-tete"><h2>{{ icone('info') }}Comment faire</h2></div>
+  <div class="carte-corps"><ol class="etapes-texte">
+    <li>Choisissez le <strong>PC principal</strong> : celui qui a vos vraies données à jour, allumé pendant le travail.</li>
+    <li>Sur l'<strong>autre PC</strong> : Réglages → Plusieurs PC → « Poste connecté », tapez l'adresse affichée sur le PC principal, puis « Tester et enregistrer ».</li>
+    <li>Fermez puis rouvrez Stock Mac sur l'autre PC : il affiche maintenant les données du principal, en direct.</li>
+    <li>Imprimantes : réglez celles de chaque PC dans <strong>Paramètres</strong> sur ce PC. Une étiquette demandée sur un PC sort sur <strong>ses</strong> imprimantes.</li>
+    <li>eBay, sauvegardes et téléphones (Zebra, Studio photo) passent par le PC principal.</li>
+  </ol></div>
+</section>
+{% endblock %}

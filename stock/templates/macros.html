@@ -100,7 +100,7 @@
         <a href="{{ url_for(url_photo, photo_id=ph.id, v=ph.fichier) }}" target="_blank"><img src="{{ url_for(url_photo, photo_id=ph.id, v=ph.fichier) }}" alt="" loading="lazy"></a>
         {% if ph.legende %}<span class="legende">{{ ph.legende }}</span>{% endif %}
         {{ bouton_tourner(ph) }}
-        <form action="{{ url_for('stock.photo_supprimer', photo_id=ph.id) }}" method="post" data-confirmer="Supprimer cette photo ?" data-confirmer-bouton="Supprimer">
+        <form action="{{ url_for('stock.photo_supprimer', photo_id=ph.id) }}" method="post" data-supprimer-photo>
           <input type="hidden" name="retour" value="{{ request.full_path }}">
           <button type="submit" class="secondaire" title="Supprimer">{{ icone('corbeille') }}</button>
         </form>

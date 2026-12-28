@@ -392,7 +392,8 @@ def _imprimer(codes: list[str], retour: str, origine: str = "manuel", meme_roule
         flash("Aucune étiquette sélectionnée.", "erreur")
         return redirect(retour)
     params = services.parametres(conn())
-    if impression.mode_reel(params) == "navigateur":
+    from .poste import poste_de_la_requete
+    if impression.mode_reel(params) == "navigateur" and not poste_de_la_requete():   # un poste connecté imprime chez lui
         return redirect(url_for("stock.etiquettes_apercu", codes=",".join(codes), imprimer=1, retour=retour))
     # meme_rouleau : bac imprimé avec ses pièces (réception) → même rouleau que les pièces, jamais un rouleau vide
     rouleau = impression.rouleau_pour(params, "P-") if meme_rouleau else None
@@ -1081,6 +1082,54 @@ def api_statut():
     """Signal du téléphone toutes les 5 s (« Connecté au PC »), comme /api/zebra/status d'EBAY MANAGER."""
     return jsonify({"ok": True, "logiciel": "Stock Mac", "version": current_app.config["VERSION"],
                     "heure": datetime.now().strftime("%H:%M:%S")})
+
+
+@bp.route("/api/poste/impressions")
+def api_poste_impressions():
+    """PC principal → poste connecté : les étiquettes que ce poste a demandées, à imprimer chez lui."""
+    from . import poste
+    nom = (request.args.get("poste") or "").strip()[:30]
+    if not nom:
+        return jsonify({"travaux": []})
+    c = conn()
+    return jsonify({"travaux": poste.a_transmettre(c, nom)})
+
+
+@bp.route("/poste", methods=["GET", "POST"])
+def poste_connecte():
+    """Ce PC : principal (il garde la base) ou poste connecté au PC principal du réseau."""
+    from . import poste
+    from .reseau import adresses_locales
+    dossier = Path(current_app.config["DOSSIER_DONNEES"])
+    if request.method == "POST":
+        if request.remote_addr not in ("127.0.0.1", "::1") and not current_app.config.get("TESTING"):
+            abort(403)
+        f = request.form
+        if f.get("mode") == "connecte":
+            try:
+                principal = poste.normaliser(f.get("principal", ""), current_app.config["PORT"])
+            except ValueError as exc:
+                flash(str(exc), "erreur")
+                return redirect(url_for("stock.poste_connecte"))
+            if not principal:
+                flash("Tapez l'adresse du PC principal.", "erreur")
+                return redirect(url_for("stock.poste_connecte"))
+            essai = poste.tester(principal)
+            if not essai["ok"] and not f.get("forcer"):
+                flash(essai["message"] + " Rien n'est changé : vérifiez l'adresse, que le PC principal est allumé"
+                      " et que Stock Mac y est ouvert.", "erreur")
+                return redirect(url_for("stock.poste_connecte"))
+            poste.ecrire(dossier, principal, f.get("nom", ""))
+            flash(f"Ce PC devient un poste connecté à {principal}. Fermez puis rouvrez Stock Mac pour basculer."
+                  " Vos données locales sont conservées (mises de côté).", "ok")
+        else:
+            poste.ecrire(dossier, "", f.get("nom", ""))
+            flash("Ce PC travaille seul (ou en PC principal). Fermez puis rouvrez Stock Mac pour basculer.", "ok")
+        return redirect(url_for("stock.poste_connecte"))
+    reglage = poste.lire(dossier)
+    return render_template("poste.html", reglage=reglage, actif=current_app.config.get("POSTE_PRINCIPAL"),
+                           adresses=adresses_locales(), port=current_app.config["PORT"],
+                           nom_pc=__import__("socket").gethostname())
 
 
 @bp.route("/api/logiciel")

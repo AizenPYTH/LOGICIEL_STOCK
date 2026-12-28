@@ -127,10 +127,15 @@ def demarrer_services(chemin_db, demo: bool = False) -> threading.Thread | None:
     """Au démarrage : file d'impression des étiquettes, reprise des réglages d'EBAY MANAGER si besoin,
     puis synchronisation eBay automatique. Démonstration : seulement la file d'impression
     (étiquettes marquées « DÉMO ») ; ni sauvegardes, ni EBAY MANAGER, ni eBay."""
-    from . import db, impression, sauvegardes
+    from . import db, impression, poste, sauvegardes
     impression.demarrer(chemin_db)
     if demo:
         return None
+    reglage = poste.lire(Path(chemin_db).parent)
+    if reglage["principal"]:
+        # Poste connecté : eBay et sauvegardes tournent sur le PC principal ; ici, seulement ses étiquettes.
+        import socket
+        return poste.demarrer_agent(chemin_db, reglage["principal"], reglage["nom"] or socket.gethostname()[:30])
     sauvegardes.demarrer(Path(chemin_db), Path(chemin_db).parent)
     from . import bibliotheque
     bibliotheque.precharger_en_arriere_plan(chemin_db, Path(chemin_db).parent / "photos")

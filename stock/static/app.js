@@ -108,6 +108,15 @@
       var texte = val('texte') && val('texte').value.trim();
       var fournisseur = val('fournisseur') ? val('fournisseur').value.trim() : 'palette existante';
       var message = formReception.querySelector('[data-reception-message]');
+      if (texte && !fournisseur && !aFichier('liste')) {
+        // Liste tapée mais fournisseur oublié : on le dit avant l'envoi, la liste reste là.
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (message) { message.hidden = false; message.textContent = 'Indiquez le fournisseur de la palette (votre liste est gardée).'; }
+        var champF = val('fournisseur');
+        if (champF) { champF.style.borderColor = 'var(--danger)'; champF.focus(); champF.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+        return;
+      }
       if (!texte && !aFichier('liste') && !aFichier('documents') && !fournisseur) {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -121,6 +130,24 @@
       }
     }, true);
   }
+
+  // ---------- Supprimer une photo : tout de suite, sans question ni rechargement (la page reste où elle est) ----------
+  document.addEventListener('submit', function (e) {
+    var f = e.target;
+    if (!f.matches || !f.matches('form[data-supprimer-photo]')) { return; }
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    var bloc = f.closest('.photo');
+    if (bloc) { bloc.style.opacity = '.35'; bloc.style.pointerEvents = 'none'; }
+    fetch(f.action, { method: 'POST', body: new FormData(f), credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } })
+      .then(function (r) {
+        if (!r.ok) { throw new Error(); }
+        if (bloc) { bloc.remove(); }
+        var g = document.querySelector('[data-galerie-controle]');
+        if (g && g.dataset.nombre) { g.dataset.nombre = Math.max(0, (+g.dataset.nombre) - 1); }
+      })
+      .catch(function () { if (bloc) { bloc.style.opacity = ''; bloc.style.pointerEvents = ''; } alert("La photo n'a pas pu être supprimée."); });
+  }, true);
 
   // ---------- Glisser-déposer un fichier ----------
   // Lâché sur une zone de dépôt : il remplit son champ. Lâché ailleurs : jamais ouvert à la place

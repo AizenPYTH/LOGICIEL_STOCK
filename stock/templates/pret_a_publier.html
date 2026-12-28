@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete, vide, grade with context %}
+{% block titre %}Prêt à publier{% endblock %}
+{% block fil %}<span>Vente</span><span class="sep">/</span><strong>Prêt à publier</strong>{% endblock %}
+{% block contenu %}
+{% call tete("Prêt à publier", "Les pièces en stock pas encore en ligne. En haut : tout est rempli (contrôle, photo, prix, titre). En bas : ce qu'il manque. Rien ne part sur eBay sans votre clic dans l'atelier d'annonces.", surtitre="Vente") %}
+  <a class="bouton secondaire" href="{{ url_for('stock.ebay_annonces') }}">{{ icone('ebay') }}Annonces eBay</a>
+{% endcall %}
+
+<div class="grille-stats" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px">
+  <div class="carte" style="padding:14px"><div class="doux petit">Prêtes</div><div style="font-size:28px;font-weight:700;color:var(--succes, #12805c)">{{ prets|length }}</div></div>
+  <div class="carte" style="padding:14px"><div class="doux petit">Incomplètes</div><div style="font-size:28px;font-weight:700;color:var(--attention, #b54708)">{{ incomplets|length }}</div></div>
+  <div class="carte" style="padding:14px"><div class="doux petit">Pièces prêtes</div><div style="font-size:28px;font-weight:700">{{ prets|sum(attribute='dispo') }}</div></div>
+</div>
+
+<form method="post" action="{{ url_for('stock.ebay_preparer') }}" class="carte" id="pret-publier">
+  <div class="carte-tete" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+    <h2 style="margin:0">{{ icone('valider') }}Prêtes ({{ prets|length }})</h2>
+    {% if prets %}
+    <span style="display:flex;gap:8px;align-items:center">
+      <label class="petit"><input type="checkbox" data-tout-cocher checked> Tout cocher</label>
+      <button type="submit" class="primaire">{{ icone('publier') }}Relire et publier la sélection</button>
+    </span>{% endif %}
+  </div>
+  {% if prets %}
+  <div class="table-defile"><table class="tableau">
+    <thead><tr><th></th><th>Photo</th><th>Titre</th><th>Grade</th><th class="num">Dispo</th><th class="num">Photos</th><th class="num">Prix</th></tr></thead>
+    <tbody>{% for l in prets %}
+      <tr>
+        <td><input type="checkbox" name="produits" value="{{ l.pr.code }}" checked></td>
+        <td>{% if l.vignette %}<img src="{{ url_for('stock.photo', photo_id=l.vignette, mini=1) }}" loading="lazy" alt="" style="width:48px;height:48px;object-fit:cover;border-radius:6px">{% endif %}</td>
+        <td><a href="{{ url_for('stock.produit', code=l.pr.code) }}">{{ l.titre }}</a><br><small class="doux mono">{{ l.pr.code }}</small></td>
+        <td>{{ grade(l.pr.grade) }}</td>
+        <td class="num">{{ l.dispo }}</td><td class="num">{{ l.photos }}</td>
+        <td class="num"><strong>{{ l.prix }} €</strong></td>
+      </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<div class="carte-corps">{{ vide("Aucune pièce prête pour l'instant", "Complétez celles du bas : elles montent ici toutes seules.") }}</div>{% endif %}
+</form>
+
+<section class="carte" style="margin-top:20px">
+  <div class="carte-tete"><h2 style="margin:0">{{ icone('alerte') }}Il manque quelque chose ({{ incomplets|length }})</h2></div>
+  {% if incomplets %}
+  <div class="table-defile"><table class="tableau">
+    <thead><tr><th>Photo</th><th>Produit</th><th>Grade</th><th class="num">Dispo</th><th>À compléter</th><th></th></tr></thead>
+    <tbody>{% for l in incomplets %}
+      <tr>
+        <td>{% if l.vignette %}<img src="{{ url_for('stock.photo', photo_id=l.vignette, mini=1) }}" loading="lazy" alt="" style="width:48px;height:48px;object-fit:cover;border-radius:6px">{% else %}<span class="doux">—</span>{% endif %}</td>
+        <td><a href="{{ url_for('stock.produit', code=l.pr.code) }}">{{ l.titre }}</a><br><small class="doux mono">{{ l.pr.code }}</small></td>
+        <td>{{ grade(l.pr.grade) }}</td>
+        <td class="num">{{ l.dispo }}</td>
+        <td>{% for m in l.manque %}<span class="badge attention" style="margin:2px">{{ m }}</span>{% endfor %}</td>
+        <td><a class="bouton secondaire petit" href="{{ url_for('stock.produit', code=l.pr.code) }}">Compléter</a></td>
+      </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<div class="carte-corps">{{ vide("Rien à compléter", "Toutes les pièces en stock sont prêtes ou déjà en ligne.") }}</div>{% endif %}
+</section>
+<script>
+  (function () {
+    var t = document.querySelector('[data-tout-cocher]');
+    if (t) { t.addEventListener('change', function () { document.querySelectorAll('#pret-publier input[name="produits"]').forEach(function (c) { c.checked = t.checked; }); }); }
+  })();
+</script>
+{% endblock %}

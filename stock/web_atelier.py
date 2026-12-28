@@ -155,8 +155,11 @@ def reception_page():
             fa = facture or {}
             fournisseur = (f.get("fournisseur") or "").strip() or fa.get("fournisseur")
             if not fournisseur:
-                flash("Indiquez le fournisseur de la palette." if lignes else
-                      "Rien à analyser : choisissez la facture (ou la liste) dans « Facture ou liste du fournisseur »,"
+                if lignes or (f.get("texte") or "").strip():
+                    # Ne jamais perdre ce qui a été tapé : la page revient remplie, le fournisseur en rouge.
+                    flash("Indiquez le fournisseur de la palette (votre liste est gardée).", "erreur")
+                    return _page_reception(c, valeurs=f, manque_fournisseur=True)
+                flash("Rien à analyser : choisissez la facture (ou la liste) dans « Facture ou liste du fournisseur »,"
                       " ou collez la liste, puis cliquez sur « Analyser la liste ».", "erreur")
                 return redirect(url_for("stock.reception"))
             code, erreur = ecrire(lambda c: services.creer_lot(
@@ -191,9 +194,13 @@ def reception_page():
         if erreur:
             return redirect(url_for("stock.lot", code=lot["code"]))
         return redirect(url_for("stock.import_apercu", import_id=import_id))
+    return _page_reception(c)
+
+
+def _page_reception(c, valeurs=None, manque_fournisseur=False):
     lot_choisi = services.lot_par_code(c, request.args.get("lot", "").upper()) if request.args.get("lot") else None
     return render_template(
-        "reception.html", lot_choisi=lot_choisi, aujourdhui=datetime.now().strftime("%Y-%m-%d"),
+        "reception.html", lot_choisi=lot_choisi, valeurs=valeurs or {}, manque_fournisseur=manque_fournisseur, aujourdhui=datetime.now().strftime("%Y-%m-%d"),
         fournisseurs=services.fournisseurs(c),
         lots_recents=services.lots(c)[:8],
         imports=c.execute("SELECT i.*, l.code AS lot_code, l.fournisseur FROM imports i JOIN lots l ON l.id = i.lot_id"

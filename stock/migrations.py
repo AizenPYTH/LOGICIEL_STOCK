@@ -293,6 +293,7 @@ def _v2_tables(conn) -> None:
             conn.execute(sql)
 
     # Colonnes ajoutées aux tables existantes
+    _ajouter(conn, "impressions", "poste", "TEXT")   # étiquette demandée depuis un poste connecté
     for colonne, definition in [
         ("parent_code", "TEXT"), ("role", "TEXT NOT NULL DEFAULT 'piece'"), ("attributs", "TEXT"),
         ("nom_titre", "TEXT"), ("description", "TEXT"),

@@ -23,10 +23,11 @@
     <input type="hidden" name="lot" value="{{ lot_choisi.code }}">
     {% endif %}
     <div class="carte-corps formulaire">
+{% set v = valeurs or {} %}
       <div class="champ"><span>La palette contient</span>
         <span class="segmente" data-contenu-palette>
-          <label><input type="radio" name="contenu" value="macs" required><span>{{ icone('portable') }}Des MacBook</span></label>
-          <label><input type="radio" name="contenu" value="pieces" required><span>{{ icone('piece') }}Des pièces ou des téléphones (écrans, top cases, iPhone…)</span></label>
+          <label><input type="radio" name="contenu" value="macs" required {{ 'checked' if v.contenu == 'macs' }}><span>{{ icone('portable') }}Des MacBook</span></label>
+          <label><input type="radio" name="contenu" value="pieces" required {{ 'checked' if v.contenu == 'pieces' }}><span>{{ icone('piece') }}Des pièces ou des téléphones (écrans, top cases, iPhone…)</span></label>
         </span>
         <small class="aide"><strong>Choisissez l'un des deux</strong> (rien n'est coché d'avance, pour ne jamais ranger des écrans en MacBook). Pièces ou téléphones : indiquez le fournisseur puis cliquez sur le bouton ; vous saisirez ensuite chaque type (écran A1706 × 12, iPhone 13 × 5…).</small></div>
       <label class="depot depot-principal">{{ icone('upload') }}<span><strong>Facture ou liste du fournisseur</strong> — cliquez ici, ou glissez le fichier dans la fenêtre<br>
@@ -36,17 +37,19 @@
       {% if not lot_choisi %}
       <div class="ligne-champs">
         <label class="champ"><span>Fournisseur</span>
-          <input type="text" name="fournisseur" list="liste-fournisseurs" autocomplete="off" placeholder="lu sur la facture PDF si vide"></label>
-        <label class="champ"><span>Reçue le</span><input type="date" name="date_reception" value="{{ aujourdhui }}"></label>
-        <label class="champ"><span>Prix d'achat (€)</span><input type="text" name="prix_achat" inputmode="decimal" placeholder="facultatif"></label>
+          <input type="text" name="fournisseur" list="liste-fournisseurs" autocomplete="off" placeholder="lu sur la facture PDF si vide" value="{{ v.fournisseur or '' }}"
+            {% if manque_fournisseur %}autofocus style="border-color:var(--danger);box-shadow:0 0 0 3px rgba(217,45,32,.15)"{% endif %}>
+          {% if manque_fournisseur %}<small style="color:var(--danger);font-weight:600">À remplir : votre liste est gardée, il suffit de recliquer.</small>{% endif %}</label>
+        <label class="champ"><span>Reçue le</span><input type="date" name="date_reception" value="{{ v.date_reception or aujourdhui }}"></label>
+        <label class="champ"><span>Prix d'achat (€)</span><input type="text" name="prix_achat" inputmode="decimal" placeholder="facultatif" value="{{ v.prix_achat or '' }}"></label>
       </div>
       <datalist id="liste-fournisseurs">{% for f in fournisseurs %}<option value="{{ f.nom }}">{% endfor %}</datalist>
       {% endif %}
 
-      <details class="depliant">
+      <details class="depliant" {{ 'open' if v.texte }}>
         <summary>{{ icone('liste') }}Pas de fichier ? Coller ou taper la liste{{ icone('chevron', classe='chevron-repli') }}</summary>
         <label class="champ"><span>Une ligne par modèle ou par Mac</span>
-          <textarea name="texte" rows="6" class="mono" placeholder="15 × A1707 Silver&#10;8 x A1466 2017&#10;A2337 Gris sidéral C02XK1ZHJG5J&#10;C02YL0AJJHD2"></textarea></label>
+          <textarea name="texte" rows="6" class="mono" placeholder="15 × A1707 Silver&#10;8 x A1466 2017&#10;A2337 Gris sidéral C02XK1ZHJG5J&#10;C02YL0AJJHD2">{{ v.texte or '' }}</textarea></label>
         <div class="aide">Exemples : <code>15 × A1707 Silver</code>, <code>A1466 x 8</code>, <code>Qté 25 A1932 Or</code>, un n° de série par ligne,
           ou un tableau copié depuis Excel. Couleurs en français ou en anglais.</div>
       </details>
@@ -55,10 +58,10 @@
       <details class="depliant">
         <summary>{{ icone('reglages') }}Référence, nombre annoncé, notes, autres documents{{ icone('chevron', classe='chevron-repli') }}</summary>
         <div class="ligne-champs">
-          <label class="champ"><span>Référence fournisseur <small>(facture, bon…)</small></span><input type="text" name="reference"></label>
-          <label class="champ"><span>Mac annoncés</span><input type="number" name="quantite" min="0" max="5000"></label>
+          <label class="champ"><span>Référence fournisseur <small>(facture, bon…)</small></span><input type="text" name="reference" value="{{ v.reference or '' }}"></label>
+          <label class="champ"><span>Mac annoncés</span><input type="number" name="quantite" min="0" max="5000" value="{{ v.quantite or '' }}"></label>
         </div>
-        <label class="champ"><span>Notes</span><textarea name="notes" rows="2" placeholder="État de la palette, transporteur…"></textarea></label>
+        <label class="champ"><span>Notes</span><textarea name="notes" rows="2" placeholder="État de la palette, transporteur…">{{ v.notes or '' }}</textarea></label>
         <label class="depot">{{ icone('document') }}<span><strong>Autres documents</strong> <small>bon de livraison, photos…</small></span>
           <input type="file" name="documents" multiple data-nom-fichiers></label>
       </details>

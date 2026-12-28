@@ -147,3 +147,15 @@ def test_studio_declencheur_espace_pc(client):
     assert client.post("/api/studio/declencheur").get_json()["n"] == n + 1
     page = client.get("/studio").get_data(as_text=True)
     assert "Manuel (Espace)" in page and "Automatique" in page
+
+
+def test_liste_gardee_si_fournisseur_oublie(client):
+    r = client.post("/reception", data={"contenu": "macs", "fournisseur": "", "texte": "15 x A1707 Silver\n8 x A1466"})
+    page = r.get_data(as_text=True)
+    assert r.status_code == 200 and "15 x A1707 Silver" in page and "votre liste est gardée" in page
+
+
+def test_page_pret_a_publier(client):
+    r = client.get("/pret-a-publier")
+    page = r.get_data(as_text=True)
+    assert r.status_code == 200 and "Prêt à publier" in page and "Il manque quelque chose" in page

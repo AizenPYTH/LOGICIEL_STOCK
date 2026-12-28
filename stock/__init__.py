@@ -60,6 +60,11 @@ def create_app(dossier: Path | None = None, port: int = PORT_PAR_DEFAUT, demo: b
 
     from .web import bp
     app.register_blueprint(bp)
+    if not app.config["DEMO"]:
+        from . import poste
+        reglage = poste.lire(donnees)
+        if reglage["principal"]:   # poste connecté : les pages viennent du PC principal
+            poste.installer(app, reglage["principal"], reglage["nom"] or __import__("socket").gethostname()[:30])
     return app
 
 

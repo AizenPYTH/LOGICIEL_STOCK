@@ -79,6 +79,10 @@ def _ligne_modele(attrs: dict, avec_annee: bool = True) -> str:
 def etiquette_pour(conn, code: str) -> Etiquette | None:
     """Le code imprimé ne contient que l'identifiant ; le texte autour aide à la lecture humaine.
     Base de démonstration : « DÉMO » en tête de chaque étiquette, pour ne jamais la confondre avec le vrai stock."""
+    from .poste import ETIQUETTES_DISTANTES
+    distante = ETIQUETTES_DISTANTES.get((code or "").upper())
+    if distante is not None:   # poste connecté : étiquette préparée par le PC principal (données à jour)
+        return distante
     e = _etiquette_pour(conn, code)
     if e is not None:
         from . import demo

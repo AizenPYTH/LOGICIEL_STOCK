@@ -192,8 +192,10 @@ def mettre_en_file(conn, codes: list[str], origine: str = "auto", operateur=None
     - une impression automatique n'est pas refaite si le code a déjà été imprimé
       (la réimpression passe par le bouton « Réimprimer »).
     """
+    from .poste import poste_de_la_requete
     from .services import parametres
     params = parametres(conn)
+    poste = poste_de_la_requete()   # demandé depuis un poste connecté : imprimé sur SES imprimantes
     ajoutes = 0
     for code in codes:
         code = (code or "").strip().upper()
@@ -204,8 +206,8 @@ def mettre_en_file(conn, codes: list[str], origine: str = "auto", operateur=None
             continue
         r = "gauche" if gauche_seul(params) else (rouleau if rouleau in ROULEAUX else rouleau_pour(params, code))
         curseur = conn.execute(
-            "INSERT OR IGNORE INTO impressions (code, rouleau, statut, origine, operateur, cree_le)"
-            " VALUES (?, ?, 'en_attente', ?, ?, ?)", (code, r, origine, operateur, _maintenant()))
+            "INSERT OR IGNORE INTO impressions (code, rouleau, statut, origine, operateur, cree_le, poste)"
+            " VALUES (?, ?, 'en_attente', ?, ?, ?, ?)", (code, r, origine, operateur, _maintenant(), poste))
         ajoutes += curseur.rowcount
     if ajoutes:
         reveiller()
@@ -441,7 +443,8 @@ def traiter_file(conn) -> dict:
         except Exception as exc:  # noqa: BLE001 — un suivi impossible (imprimante supprimée…) ne bloque pas les envois
             journal.warning("Suivi des travaux Windows impossible : %s", exc)
             conn.rollback()
-    attente = conn.execute("SELECT * FROM impressions WHERE statut = 'en_attente' ORDER BY id LIMIT 200").fetchall()
+    attente = conn.execute("SELECT * FROM impressions WHERE statut = 'en_attente' AND poste IS NULL"
+                           " ORDER BY id LIMIT 200").fetchall()
     if not attente:
         return bilan
     if mode == "navigateur" and ENVOYEUR is None:

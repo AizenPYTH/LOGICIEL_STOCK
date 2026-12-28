@@ -501,6 +501,32 @@ def _enregistrer_revue(c, lignes: dict) -> int:
     return n
 
 
+@bp.route("/pret-a-publier")
+def pret_a_publier():
+    """Pièces en stock pas encore en ligne : prêtes (tout est rempli) ou ce qui leur manque. Rien n'est publié ici :
+    la sélection s'ouvre dans l'atelier d'annonces, où la publication demande toujours un clic."""
+    c = conn()
+    lignes = c.execute(produits.SQL_PRODUIT + " WHERE (a.id IS NULL OR a.statut IN ('brouillon', 'erreur'))"
+                       " AND (SELECT COUNT(*) FROM pieces p WHERE p.groupe_id = g.id AND p.statut = 'en_stock') > 0"
+                       " ORDER BY g.libelle, pr.id LIMIT 400").fetchall()
+    prets, incomplets = [], []
+    for pr in lignes:
+        liste, _ = photos_mod.pour_produit(c, pr)
+        try:
+            a = produits_ebay.brouillon(c, pr)
+            manque = produits_ebay.problemes(a, pr, len(liste))
+        except Exception as exc:  # noqa: BLE001 — un produit mal rempli ne bloque pas toute la page
+            a, manque = {"titre": "", "prix": ""}, [f"à vérifier ({exc})"]
+        n = atelier_mod.non_controlees(c, pr["groupe_id"])
+        if n:
+            manque.insert(0, f"{n} pièce(s) à contrôler")
+        ligne = {"pr": pr, "titre": a.get("titre") or pr["libelle"],
+                 "prix": a.get("prix"), "photos": len(liste), "vignette": liste[0]["id"] if liste else None,
+                 "manque": manque, "dispo": pr["disponibles"]}
+        (incomplets if manque else prets).append(ligne)
+    return render_template("pret_a_publier.html", prets=prets, incomplets=incomplets)
+
+
 @bp.route("/ebay/revue", methods=["GET", "POST"])
 def ebay_revue():
     """Relecture de 50 à 100 brouillons sur une page, puis publication groupée."""
