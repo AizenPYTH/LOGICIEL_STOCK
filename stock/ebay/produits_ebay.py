@@ -636,15 +636,22 @@ def controle(conn, lignes: list[dict]) -> None:
 # --------------------------------------------------------------------------
 
 def _photos_ebay(conn, env, jeton, liste, dossier_photos: Path) -> list[str]:
+    from .. import qualite_photos
+    from ..services import parametres
+    corriger = parametres(conn).get("photos_correction", "1") != "0"
     urls = []
-    for ph in liste[:24]:
+    # 1re photo floue ou sombre : la meilleure passe devant (l'ordre choisi est gardé sinon)
+    for ph in qualite_photos.ordre_pour_ebay(liste[:24], dossier_photos):
         if ph["url_ebay"]:
             urls.append(ph["url_ebay"])
             continue
         chemin = dossier_photos / ph["fichier"]
         if not chemin.is_file():
             raise ErreurMetier(f"Photo introuvable sur le disque : {ph['fichier']}.")
-        url = api.televerser_photo(env, jeton, chemin.read_bytes(), ph["fichier"])
+        contenu = chemin.read_bytes()
+        if corriger:   # copie envoyée à eBay : luminosité et contraste corrigés ; le fichier d'origine ne change pas
+            contenu = qualite_photos.corrigee(contenu)
+        url = api.televerser_photo(env, jeton, contenu, ph["fichier"])
         # Même fichier utilisé ailleurs (photothèque, autre produit) : une seule mise en ligne.
         conn.execute("UPDATE photos SET url_ebay = ? WHERE fichier = ?", (url, ph["fichier"]))
         conn.commit()
@@ -716,6 +723,12 @@ def publier(conn, operateur, pr, dossier_photos: Path) -> dict:
         " aspects = ?, publie_le = COALESCE(publie_le, ?), maj_le = ?, sku_ebay = ?, api = ? WHERE produit_id = ?",
         (resultat["offre_id"], resultat["annonce_id"], a["quantite"], json.dumps(a["aspects"], ensure_ascii=False),
          maintenant(), maintenant(), a["sku"], resultat.get("api"), pr["id"]))
+    if not conn.execute("SELECT 1 FROM prix_historique WHERE produit_id = ?", (pr["id"],)).fetchone():
+        try:   # prix de départ : base du plancher des baisses proposées
+            conn.execute("INSERT INTO prix_historique (produit_id, prix, raison, le) VALUES (?, ?, 'depart', ?)",
+                         (pr["id"], float(a["prix"]), maintenant()))
+        except (TypeError, ValueError):
+            pass
     journaliser(conn, operateur, pr["code"], "Annonce eBay mise à jour" if resultat["deja"] else "Mise en vente eBay",
                 f"annonce {resultat['annonce_id']} — {a['quantite']} pièce(s) à {float(a['prix']):.2f} €".replace(".", ",", 1))
     from . import synchro

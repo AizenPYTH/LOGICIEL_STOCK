@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete, vide, grade with context %}
+{% block titre %}Invendus{% endblock %}
+{% block fil %}<span>Vente</span><span class="sep">/</span><strong>Invendus</strong>{% endblock %}
+{% block contenu %}
+{% call tete("Invendus : baisses de prix proposées", "Annonces en ligne sans vente depuis " ~ reg.baisse_jours|int ~ " jours. Le logiciel propose −" ~ reg.baisse_pct|int ~ " %, jamais sous le plancher. Rien ne change sur eBay sans votre clic.", surtitre="Vente") %}
+  <a class="bouton secondaire" href="{{ url_for('stock.pret_a_publier') }}">{{ icone('publier') }}Prêt à publier</a>
+{% endcall %}
+{% if publication.actif %}
+<div class="encart info" data-rafraichir="4">{{ icone('publier') }}<div>Mise à jour eBay en cours : <strong>{{ publication.faits }}/{{ publication.total }}</strong></div></div>
+{% endif %}
+
+<form method="post" class="carte" id="form-baisses">
+  <div class="carte-tete" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+    <h2 style="margin:0">{{ icone('euro') }}À baisser ({{ baisses|length }})</h2>
+    {% if baisses %}<span style="display:flex;gap:8px;align-items:center">
+      <label class="petit"><input type="checkbox" data-tout-cocher checked> Tout cocher</label>
+      <button type="submit" class="primaire" data-confirmer="Baisser le prix des annonces cochées et mettre à jour eBay ?" data-confirmer-bouton="Baisser">{{ icone('valider') }}Appliquer les baisses cochées</button></span>{% endif %}
+  </div>
+  {% if baisses %}
+  <div class="table-defile"><table class="tableau">
+    <thead><tr><th></th><th>Annonce</th><th>Grade</th><th class="num">Dispo</th><th class="num">Sans vente</th><th class="num">Prix actuel</th><th class="num">Nouveau prix</th><th class="num">Plancher</th></tr></thead>
+    <tbody>{% for b in baisses %}
+      <tr>
+        <td><input type="checkbox" name="baisser" value="{{ b.code }}" checked></td>
+        <td><a href="{{ url_for('stock.produit', code=b.code) }}">{{ b.titre }}</a><br><small class="doux mono">{{ b.code }}</small></td>
+        <td>{{ grade(b.grade) }}</td><td class="num">{{ b.disponibles }}</td>
+        <td class="num">{{ b.jours }} j</td>
+        <td class="num">{{ '%.2f'|format(b.prix) }} €</td>
+        <td class="num"><strong>{{ '%.2f'|format(b.nouveau) }} €</strong></td>
+        <td class="num doux">{{ '%.2f'|format(b.plancher) }} €</td>
+      </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<div class="carte-corps">{{ vide("Aucune baisse à proposer", "Les annonces en ligne se vendent ou n'ont pas encore " ~ reg.baisse_jours|int ~ " jours.") }}</div>{% endif %}
+</form>
+
+<form method="post" class="carte" style="margin-top:16px">
+  <input type="hidden" name="action" value="reglages">
+  <div class="carte-tete"><h2>{{ icone('reglages') }}Règle de baisse</h2></div>
+  <div class="carte-corps formulaire">
+    <div class="ligne-champs">
+      <label class="champ"><span>Après (jours sans vente)</span><input type="text" inputmode="numeric" name="baisse_jours" value="{{ reg.baisse_jours|int }}"></label>
+      <label class="champ"><span>Baisse (%)</span><input type="text" inputmode="decimal" name="baisse_pct" value="{{ reg.baisse_pct|round(1) }}"></label>
+      <label class="champ"><span>Plancher (% du prix de départ)</span><input type="text" inputmode="decimal" name="plancher_pct" value="{{ reg.plancher_pct|round(1) }}"></label>
+      <label class="champ"><span>Prix minimum (€)</span><input type="text" inputmode="decimal" name="prix_minimum" value="{{ reg.prix_minimum|round(2) }}"></label>
+    </div>
+    <p class="aide">Le plancher est le plus haut des deux : le prix minimum, ou le pourcentage du prix de départ de l'annonce. Le prix d'achat n'est jamais réparti au hasard entre les pièces : fixez le prix minimum en fonction de ce que vous payez.</p>
+  </div>
+  <div class="carte-pied"><button type="submit" class="secondaire">{{ icone('valider') }}Enregistrer la règle</button></div>
+</form>
+<script>
+  (function () {
+    var t = document.querySelector('[data-tout-cocher]');
+    if (t) { t.addEventListener('change', function () { document.querySelectorAll('#form-baisses input[name="baisser"]').forEach(function (c) { c.checked = t.checked; }); }); }
+  })();
+</script>
+{% endblock %}

@@ -505,26 +505,88 @@ def _enregistrer_revue(c, lignes: dict) -> int:
 def pret_a_publier():
     """Pièces en stock pas encore en ligne : prêtes (tout est rempli) ou ce qui leur manque. Rien n'est publié ici :
     la sélection s'ouvre dans l'atelier d'annonces, où la publication demande toujours un clic."""
+    from . import automatismes
     c = conn()
-    lignes = c.execute(produits.SQL_PRODUIT + " WHERE (a.id IS NULL OR a.statut IN ('brouillon', 'erreur'))"
-                       " AND (SELECT COUNT(*) FROM pieces p WHERE p.groupe_id = g.id AND p.statut = 'en_stock') > 0"
-                       " ORDER BY g.libelle, pr.id LIMIT 400").fetchall()
-    prets, incomplets = [], []
-    for pr in lignes:
-        liste, _ = photos_mod.pour_produit(c, pr)
-        try:
-            a = produits_ebay.brouillon(c, pr)
-            manque = produits_ebay.problemes(a, pr, len(liste))
-        except Exception as exc:  # noqa: BLE001 — un produit mal rempli ne bloque pas toute la page
-            a, manque = {"titre": "", "prix": ""}, [f"à vérifier ({exc})"]
-        n = atelier_mod.non_controlees(c, pr["groupe_id"])
-        if n:
-            manque.insert(0, f"{n} pièce(s) à contrôler")
-        ligne = {"pr": pr, "titre": a.get("titre") or pr["libelle"],
-                 "prix": a.get("prix"), "photos": len(liste), "vignette": liste[0]["id"] if liste else None,
-                 "manque": manque, "dispo": pr["disponibles"]}
-        (incomplets if manque else prets).append(ligne)
-    return render_template("pret_a_publier.html", prets=prets, incomplets=incomplets)
+    prets, incomplets = automatismes.pret_a_publier(c, dossier_photos())
+    return render_template("pret_a_publier.html", prets=prets, incomplets=incomplets,
+                           nb_baisses=len(automatismes.baisses_proposees(c)))
+
+
+@bp.route("/api/bilan-matin")
+def api_bilan_matin():
+    from . import automatismes
+    b = automatismes.bilan_du_matin(conn(), dossier_photos(), str(current_app.config["CHEMIN_DB"]))
+    return jsonify({k: v for k, v in b.items() if not k.startswith("_")})
+
+
+@bp.route("/pret-a-publier/prix-suggeres", methods=["POST"])
+def appliquer_prix_suggeres():
+    """« Utiliser le prix suggéré » : enregistre le prix dans le produit (rien ne part sur eBay)."""
+    from . import automatismes
+    codes = [x for x in request.form.getlist("produits") if x]
+
+    def faire(cx):
+        n = 0
+        for code in codes:
+            pr = produits.produit_par_code(cx, code)
+            s = automatismes.prix_suggere(cx, pr) if pr else None
+            if s:
+                cx.execute("UPDATE produits SET prix = ? WHERE id = ?", (f"{s['prix']:.2f}", pr["id"]))
+                cx.execute("UPDATE annonces SET prix = ? WHERE produit_id = ? AND statut IN ('brouillon', 'erreur')",
+                           (f"{s['prix']:.2f}", pr["id"]))
+                n += 1
+        return n
+    ecrire(faire, lambda n: f"Prix suggéré appliqué à {n} produit(s)." if n else "Aucun prix suggéré pour ces produits.")
+    automatismes.oublier_bilan()
+    return redirect(url_for("stock.pret_a_publier"))
+
+
+@bp.route("/baisses-prix", methods=["GET", "POST"])
+def baisses_prix():
+    """Invendus : baisses de prix proposées (règle réglable), appliquées seulement sur clic."""
+    from . import automatismes
+    c = conn()
+    if request.method == "POST":
+        f = request.form
+        if f.get("action") == "reglages":
+            valeurs = {}
+            for cle in automatismes.DEFAUTS:
+                v = (f.get(cle) or "").replace(",", ".").strip()
+                try:
+                    if float(v) < 0:
+                        raise ValueError
+                except ValueError:
+                    flash("Réglage refusé : des nombres positifs uniquement.", "erreur")
+                    return redirect(url_for("stock.baisses_prix"))
+                valeurs[cle] = v
+            ecrire(lambda cx: services.enregistrer_parametres(cx, valeurs), "Règle de baisse enregistrée.")
+            automatismes.oublier_bilan()
+            return redirect(url_for("stock.baisses_prix"))
+        codes = [x for x in f.getlist("baisser") if x]
+        if not codes:
+            flash("Cochez les annonces à baisser.", "erreur")
+            return redirect(url_for("stock.baisses_prix"))
+        if current_app.config.get("DEMO"):
+            from . import MESSAGE_EBAY_DEMO
+            flash(MESSAGE_EBAY_DEMO, "attention")
+            return redirect(url_for("stock.baisses_prix"))
+        faits, erreur = ecrire(lambda cx: automatismes.appliquer_baisses(cx, operateur(), codes))
+        automatismes.oublier_bilan()
+        if erreur or not faits:
+            return redirect(url_for("stock.baisses_prix"))
+        # Mise à jour des annonces en ligne (même chemin que « Publier » : l'annonce existante est modifiée)
+        if current_app.config.get("TESTING"):
+            flash(f"{len(faits)} prix baissé(s) dans le logiciel.", "ok")
+        elif not compte.connecte(compte.reglages(c)):
+            flash(f"{len(faits)} prix baissé(s) dans le logiciel. Connectez eBay pour les envoyer.", "attention")
+        elif produits_ebay.lancer_publication(current_app.config["CHEMIN_DB"], faits, operateur(), dossier_photos()):
+            flash(f"{len(faits)} prix baissé(s) : mise à jour des annonces eBay lancée.", "ok")
+        else:
+            flash(f"{len(faits)} prix baissé(s) dans le logiciel. Une publication est déjà en cours : relancez"
+                  " « Publier » dans l'atelier d'annonces ensuite.", "attention")
+        return redirect(url_for("stock.baisses_prix"))
+    return render_template("baisses_prix.html", baisses=automatismes.baisses_proposees(c),
+                           reg=automatismes.reglages(c), publication=produits_ebay.etat_publication())
 
 
 @bp.route("/ebay/revue", methods=["GET", "POST"])

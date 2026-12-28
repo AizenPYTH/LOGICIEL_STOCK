@@ -274,6 +274,11 @@ def _v2_tables(conn) -> None:
             id INTEGER PRIMARY KEY AUTOINCREMENT, lot_id INTEGER NOT NULL REFERENCES lots(id) ON DELETE CASCADE,
             source TEXT, lignes TEXT NOT NULL, statut TEXT NOT NULL DEFAULT 'a_valider',
             cree_le TEXT NOT NULL, valide_le TEXT)""",
+        # Historique des prix d'annonce (prix de départ, baisses proposées et validées)
+        """CREATE TABLE IF NOT EXISTS prix_historique (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, produit_id INTEGER NOT NULL REFERENCES produits(id) ON DELETE CASCADE,
+            prix REAL NOT NULL, raison TEXT NOT NULL, le TEXT NOT NULL)""",
+        "CREATE INDEX IF NOT EXISTS idx_prix_historique ON prix_historique(produit_id, id)",
         # File d'impression des étiquettes
         """CREATE TABLE IF NOT EXISTS impressions (
             id INTEGER PRIMARY KEY AUTOINCREMENT,

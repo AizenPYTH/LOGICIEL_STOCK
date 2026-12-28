@@ -22,6 +22,31 @@
 ] %}
 {% set restantes = taches|selectattr(0)|list %}
 
+{% if poste_ebay %}
+<section class="carte" id="bilan-matin" data-url="{{ url_for('stock.api_bilan_matin') }}" style="margin-bottom:16px">
+  <div class="carte-tete"><h2>{{ icone('etoile') }}Bilan du jour</h2><span class="doux petit" data-bilan-etat>calcul…</span></div>
+  <div class="carte-corps" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px">
+    {% for cle, libelle, lien in [('prets', 'prêtes à publier', url_for('stock.pret_a_publier')),
+                                   ('sans_photo', 'sans photo', url_for('stock.pret_a_publier') ~ '#incompletes'),
+                                   ('photos_douteuses', 'photos floues ou sombres ?', url_for('stock.pret_a_publier')),
+                                   ('baisses', 'invendues : baisse proposée', url_for('stock.baisses_prix')),
+                                   ('a_expedier', 'ventes à expédier', url_for('stock.ventes'))] %}
+    <a href="{{ lien }}" class="bilan-case" style="display:block;padding:12px;border:1px solid var(--bord);border-radius:12px;text-decoration:none;color:inherit">
+      <div style="font-size:26px;font-weight:800" data-bilan="{{ cle }}">–</div><div class="doux petit">{{ libelle }}</div></a>
+    {% endfor %}
+  </div>
+</section>
+<script>
+  (function () {
+    var b = document.getElementById('bilan-matin'); if (!b) { return; }
+    fetch(b.dataset.url, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
+      Object.keys(d).forEach(function (k) { var e = b.querySelector('[data-bilan="' + k + '"]'); if (e) { e.textContent = d[k]; if (d[k] && k !== 'prets') { e.style.color = 'var(--attention, #b54708)'; } } });
+      b.querySelector('[data-bilan-etat]').textContent = d.pieces_pretes ? d.pieces_pretes + ' pièce(s) prête(s) à vendre' : '';
+    }).catch(function () { b.querySelector('[data-bilan-etat]').textContent = ''; });
+  })();
+</script>
+{% endif %}
+
 <div class="grille g-principal">
   <div class="pile">
     <section class="carte">
