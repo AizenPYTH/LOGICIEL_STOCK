@@ -1,0 +1,40 @@
+{
+  "expo": {
+    "name": "SNOWOLF",
+    "slug": "snowolf",
+    "scheme": "snowolf",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0A1226",
+    "ios": {
+      "bundleIdentifier": "com.snowolf.stock",
+      "buildNumber": "1",
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "SNOWOLF cherche le PC du logiciel sur le Wi-Fi de l'atelier pour s'y connecter.",
+        "NSAppTransportSecurity": { "NSAllowsLocalNetworking": true, "NSAllowsArbitraryLoadsInWebContent": true },
+        "ITSAppUsesNonExemptEncryption": false,
+        "UIBackgroundModes": []
+      }
+    },
+    "plugins": [
+      ["expo-camera", {
+        "cameraPermission": "SNOWOLF utilise l'appareil photo pour scanner les étiquettes et photographier les pièces.",
+        "microphonePermission": "SNOWOLF utilise le micro pour parler à Wolfy.",
+        "recordAudioAndroid": false
+      }],
+      ["expo-speech-recognition", {
+        "microphonePermission": "SNOWOLF utilise le micro pour parler à Wolfy (contrôle à la voix, questions).",
+        "speechRecognitionPermission": "SNOWOLF transforme ta voix en texte pour Wolfy."
+      }],
+      ["expo-splash-screen", {
+        "image": "./assets/splash-icon.png",
+        "imageWidth": 160,
+        "resizeMode": "contain",
+        "backgroundColor": "#0A1226"
+      }]
+    ]
+  }
+}
