@@ -56,14 +56,14 @@
     texte = (texte || '').trim();
     if (!texte) { return; }
     if (occupe) { attente.push(texte); return; }
-    occupe = true;
+    occupe = true; zone.classList.add('ia-wolfy-pense');
     afficher('Wolfy réfléchit… « ' + texte + ' »');
     fetch('/controle/voix', {
       method: 'POST', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
       body: JSON.stringify({ piece: piece, texte: texte, etat: etat() })
     }).then(function (r) { return r.json(); }).then(function (d) {
-      occupe = false;
+      occupe = false; zone.classList.remove('ia-wolfy-pense');
       if (!d.ok) { afficher(d.erreur, true); dire(d.erreur); return; }
       remplir(d);
       afficher('Wolfy : ' + d.reponse, !!d.incoherence);
@@ -78,7 +78,7 @@
       }
       dire(d.reponse);
       if (attente.length) { envoyer(attente.splice(0).join(', ')); }
-    }).catch(function () { occupe = false; afficher('Pas de réponse de Wolfy (connexion ?).', true); });
+    }).catch(function () { occupe = false; zone.classList.remove('ia-wolfy-pense'); afficher('Pas de réponse de Wolfy (connexion ?).', true); });
   }
 
   // ---------- Écoute continue (micro ou casque) ----------
@@ -106,13 +106,13 @@
   }
   function demarrer() {
     actif = true; sessionStorage.setItem(CLE, '1');
-    bouton.classList.add('ia-ecoute'); bouton.querySelector('.libelle').textContent = 'Wolfy écoute… (cliquer pour arrêter)'; bouton.querySelector('.wolfy-presence').classList.add('ecoute');
+    bouton.classList.add('ia-ecoute'); zone.classList.add('ia-wolfy-ecoute'); bouton.querySelector('.libelle').textContent = 'Wolfy écoute… (cliquer pour arrêter)'; bouton.querySelector('.wolfy-presence').classList.add('ecoute');
     afficher('Parlez : « grade B, petite tache en haut à gauche, coque parfaite, suivant ».');
     ecouter();
   }
   function arreter() {
     actif = false; sessionStorage.removeItem(CLE);
-    bouton.classList.remove('ia-ecoute'); bouton.querySelector('.libelle').textContent = 'Wolfy mains libres'; bouton.querySelector('.wolfy-presence').classList.remove('ecoute');
+    bouton.classList.remove('ia-ecoute'); zone.classList.remove('ia-wolfy-ecoute'); bouton.querySelector('.libelle').textContent = 'Wolfy mains libres'; bouton.querySelector('.wolfy-presence').classList.remove('ecoute');
     if (reco) { try { reco.abort(); } catch (x) { /* rien */ } }
   }
   function sansMicro() {

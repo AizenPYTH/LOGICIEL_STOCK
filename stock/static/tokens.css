@@ -36,16 +36,16 @@
   --doux: #526671;
   --tres-doux: #546873;
   /* Glacier : ce qui est vivant */
-  --accent: #0b7392;
-  --accent-fonce: #075a74;
-  --accent-doux: #dff2f8;
-  --accent-bord: #94d0e2;
+  --accent: #1263b8;
+  --accent-fonce: #0c4d90;
+  --accent-doux: #e0effd;
+  --accent-bord: #97c8f3;
   --sur-accent: #ffffff;
-  --glace: #8adcf2;
-  --halo: rgba(11, 115, 146, .22);
+  --glace: #86cdff;
+  --halo: rgba(30, 118, 214, .22);
   /* Action principale : encre polie en clair, glace en sombre */
-  --action: #10242f;
-  --action-survol: #1b3a4a;
+  --action: #0f2438;
+  --action-survol: #1a3a58;
   --sur-action: #ffffff;
   --action-reflet: rgba(255, 255, 255, .16);
   /* États */
@@ -54,13 +54,13 @@
   --danger: #b4300f;    --danger-vif: #e4502b;    --danger-doux: #fdebe5;    --danger-bord: #f2bcab;    --danger-texte: #8a230a;
   --violet: #5746b8;    --violet-doux: #eeebfb;
   /* Grades : la pureté de la glace. A plein, B franc, C pâle ; au-delà, ambre puis rouge. */
-  --grade-a: #0a5a74;   --grade-a-texte: #ffffff;
-  --grade-b: #6cc3dc;   --grade-b-texte: #06222d;
-  --grade-c: #cfe5ed;   --grade-c-texte: #14323f;
+  --grade-a: #0c4f92;   --grade-a-texte: #ffffff;
+  --grade-b: #6db8f2;   --grade-b-texte: #06213a;
+  --grade-c: #cfe3f6;   --grade-c-texte: #14324d;
   --grade-d: #f6cf8d;   --grade-d-texte: #4d2a02;
   --grade-n: #b4300f;   --grade-n-texte: #ffffff;
   /* Panneau « nuit » : le bilan du jour, la scène du studio */
-  --nuit: #0c1c26;  --nuit-2: #14303f;  --nuit-texte: #f0f7fa;  --nuit-doux: #a3bac6;  --nuit-bord: rgba(160, 215, 235, .16);
+  --nuit: #0b1a29;  --nuit-2: #123350;  --nuit-texte: #f0f7fd;  --nuit-doux: #a6bcd0;  --nuit-bord: rgba(160, 205, 245, .16);
 
   /* Typographie */
   --police: "Mona Sans", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
@@ -99,23 +99,23 @@
   --verre: rgba(17, 29, 37, .8);
   --bord: #1f2f39;  --bord-fort: #3a4f5b;
   --texte: #ecf4f7;  --texte-2: #bccbd3;  --doux: #93a7b2;  --tres-doux: #8397a2;
-  --accent: #7dd3eb;  --accent-fonce: #a8e4f4;  --accent-doux: #12313d;  --accent-bord: #2d6377;  --sur-accent: #04222d;
-  --glace: #8adcf2;  --halo: rgba(125, 211, 235, .28);
-  --action: #a5e3f4;  --action-survol: #c4eefa;  --sur-action: #05202b;  --action-reflet: rgba(255, 255, 255, .5);
+  --accent: #7cc4fb;  --accent-fonce: #abdafe;  --accent-doux: #12304b;  --accent-bord: #2c608f;  --sur-accent: #04203a;
+  --glace: #86cdff;  --halo: rgba(110, 185, 255, .3);
+  --action: #a4d7ff;  --action-survol: #c8e7ff;  --sur-action: #051f36;  --action-reflet: rgba(255, 255, 255, .5);
   --ok: #5fd3a5;        --ok-vif: #2fbd86;        --ok-doux: #0f2f26;        --ok-bord: #1f5b48;        --ok-texte: #a6ebcf;
   --attention: #f0b45c; --attention-vif: #e2901b; --attention-doux: #33260f; --attention-bord: #644a1b; --attention-texte: #f7d49b;
   --danger: #ff947a;    --danger-vif: #ec5f3b;    --danger-doux: #3a1a13;    --danger-bord: #703020;    --danger-texte: #ffc2b2;
   --violet: #b4a8f5;    --violet-doux: #262044;
-  --grade-a: #9be2f5;  --grade-a-texte: #04222d;
-  --grade-b: #3f8ea9;  --grade-b-texte: #ffffff;
-  --grade-c: #20414f;  --grade-c-texte: #cdebf4;
+  --grade-a: #9bd3fe;  --grade-a-texte: #04203a;
+  --grade-b: #2f79b8;  --grade-b-texte: #ffffff;
+  --grade-c: #1f3f5c;  --grade-c-texte: #cfe6fb;
   --grade-d: #7a5213;  --grade-d-texte: #ffe9c4;
   --grade-n: #d8512f;  --grade-n-texte: #180400;
-  --nuit: #0f2029;  --nuit-2: #17394a;
+  --nuit: #0e1f30;  --nuit-2: #163b5c;
   --ombre: none;
   --ombre-posee: 0 1px 2px rgba(0, 0, 0, .4);
-  --ombre-haute: 0 0 0 1px rgba(160, 215, 235, .08), 0 24px 60px -12px rgba(0, 0, 0, .75);
+  --ombre-haute: 0 0 0 1px rgba(160, 205, 245, .08), 0 24px 60px -12px rgba(0, 0, 0, .75);
   --reflet: inset 0 1px 0 rgba(190, 230, 245, .06);
   --voile: rgba(3, 8, 12, .66);
 }
-:root[data-theme="sombre"] .grade.B, :root[data-theme="sombre"] input[value="B"]:checked + span { --grade-b: #2f7b95; }
+:root[data-theme="sombre"] .grade.B, :root[data-theme="sombre"] input[value="B"]:checked + span { --grade-b: #2c74b0; }

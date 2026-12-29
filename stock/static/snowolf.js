@@ -37,7 +37,7 @@
   try {
     if (document.body.hasAttribute('data-bureau') && !sessionStorage.getItem('intro') && !calme.matches) {
       sessionStorage.setItem('intro', '1');
-      var d = document.createElement('div'); d.className = 'intro'; d.innerHTML = '<div><img alt="" src="/static/marque/logo.svg"><strong>SNOWOLF</strong></div>';
+      var d = document.createElement('div'); d.className = 'intro'; d.innerHTML = '<div><img alt="" src="/static/img/snowolf.png"><strong>SNOWOLF</strong></div>';
       document.body.appendChild(d);
       var finir = function () { d.remove(); };
       setTimeout(finir, 1400); d.addEventListener('pointerdown', finir); document.addEventListener('keydown', finir, { once: true });

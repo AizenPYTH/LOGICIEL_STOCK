@@ -1,17 +1,16 @@
 # SNOWOLF · handoff « Nuit polaire »
 
 Nouvelle identité et nouvelle interface, déjà appliquées au vrai code (Flask + Jinja, CSS et JS sans dépendance, hors ligne).
-Point de départ : la branche `claude/stock-mac-1.1`, commit `7e9d501`. Aucune route, aucun champ `name`, aucun formulaire n'a changé.
+Déjà fusionné avec la branche `claude/stock-mac-1.1` jusqu'au commit `b39313e` (vos logos compris). Aucune route, aucun champ `name`, aucun formulaire n'a changé.
 
 Maquettes : https://claude.ai/artifact/N6SyTRHhuF3uKu5TCAAJEd (privé, compte de LUO)
 
 ## À faire par Claude Code
 
-1. Fusionner la branche `design/nuit-polaire` dans `claude/stock-mac-1.1`. Si cette branche a avancé depuis `7e9d501`, garder la logique nouvelle et l'apparence d'ici.
-2. Remplacer les deux logos provisoires par ceux de LUO (section « Logos »).
-3. Lancer `python -m pytest -q` (472 tests passent sur cette version).
-4. Ouvrir le logiciel en `--demo`, en clair et en sombre, puis dans la fenêtre WebView2 sous Windows : ce dernier point n'a pas pu être vérifié ici.
-5. Un push sur `claude/**` fabrique et publie un `.exe`. Ne fusionner que lorsque LUO est prêt à le recevoir.
+1. Fusionner la branche `design/nuit-polaire` dans `claude/stock-mac-1.1`. Si cette branche a avancé depuis `b39313e`, garder la logique nouvelle et l’apparence d’ici.
+2. Lancer `python -m pytest -q` (472 tests passent sur cette version).
+3. Ouvrir le logiciel en `--demo`, en clair et en sombre, puis dans la fenêtre WebView2 sous Windows : ce dernier point n'a pas pu être vérifié ici.
+4. Un push sur `claude/**` fabrique et publie un `.exe`. Ne fusionner que lorsque LUO est prêt à le recevoir.
 
 ## Fichiers
 
@@ -25,21 +24,23 @@ Maquettes : https://claude.ai/artifact/N6SyTRHhuF3uKu5TCAAJEd (privé, compte de
 | `stock/templates/_logo.html`, `_wolfy_tete.html` | Logo du logiciel, présence de Wolfy |
 | `stock/static/polices/` | Mona Sans et JetBrains Mono (woff2, licence OFL), `chiffres-tabulaires.woff2` pour les colonnes de prix |
 | `stock/icones.py` | Trait passé de 2 à 1,7 px ; ajouts : `micro`, `soleil`, `lune`, `flocon`, `pedale` |
+| `stock/static/img/` | Logos SNOWOLF et Wolfy, fournis par LUO |
 | `design/icones/` | Les icônes en SVG séparés |
 | `design/composants.html` | Tous les composants et leurs états, à ouvrir dans un navigateur |
 
 ## Logos
 
-Les fichiers de `stock/static/marque/` sont **provisoires** :
+Les logos de `stock/static/img/` sont utilisés tels quels :
 
-- `logo.svg` : le logiciel (menu 30 px, téléphone 32 px, intro 84 px). Prévoir une version lisible sur fond clair et sur fond sombre.
-- `wolfy.svg` : l'IA (22 px en ligne, 38 px dans la discussion, 64 px à l'accueil). Format carré ou rond.
+- `snowolf.png` : menu (34 px), scanner et studio (34 px), intro (120 px), via `_logo.html`.
+- `wolfy.png` : accueil (76 px), bulles (38 px), bandeau mains libres (26 px). Un disque clair est posé derrière : le PNG est en partie transparent et grisait sur fond sombre.
+- `wolfy_ecoute.png` : quand Wolfy écoute ou réfléchit, avec une onde ou une respiration.
 
-Pour un PNG, changer l'extension dans `_logo.html`, `scan.html`, `studio.html`, `snowolf.js` et `snowolf.css`. L'icône Windows (`logiciel.ico`, `logiciel.png`) n'a pas été touchée.
+L'intro du commit `b39313e` (dans le menu) est remplacée par une intro plein écran avec le même logo, une fois par lancement, dans la fenêtre du logiciel. Les classes `ia-wolfy-ecoute` et `ia-wolfy-pense` sont gardées.
 
 ## Règles
 
-1. **Le bleu glacier signale ce qui est vivant** : focus, sélection, micro, scan. Jamais de décor.
+1. **Le bleu glacier (accordé au bleu du logo) signale ce qui est vivant** : focus, sélection, micro, scan. Jamais de décor.
 2. **Une seule action pleine par écran** (`.primaire`). Dans une barre collante, seule la dernière reste pleine : c'est automatique.
 3. **Aucune couleur en dur** : toujours une variable de `tokens.css`, sinon le thème sombre casse.
 4. **Les codes** (P-000245, R-01, A1932) en `.code` ; les noms de palettes en `.nom-palette`.
@@ -198,7 +199,7 @@ Non vérifié ici : le rendu dans WebView2 sous Windows, la caméra et la douche
 | Paramètres : téléphone Zebra | `parametres_zebra` | une colonne | onglets, section repliable, journal | dépliage 220 ms |
 | Paramètres : eBay | `parametres_ebay` | une colonne | onglets, section repliable | dépliage 220 ms |
 | Paramètres : pièces et données | `parametres_donnees` | deux colonnes (contenu + 420 px) | onglets, tableau, section repliable | cascade, dépliage 220 ms |
-| Paramètres : sauvegardes | `parametres_sauvegardes` | deux colonnes (contenu + 420 px) | compteurs, onglets, section repliable, état vide, journal | dépliage 220 ms |
+| Paramètres : sauvegardes | `parametres_sauvegardes` | deux colonnes (contenu + 420 px) | compteurs, onglets, tableau, section repliable, état vide, journal | cascade, dépliage 220 ms |
 | Historique | `historique` | une colonne | tableau | cascade |
 | Plusieurs PC | `poste` | une colonne | carte | changement de page |
 | Mise à jour | `mise_a_jour` | une colonne | chiffres clés, onglets, section repliable, encart | dépliage 220 ms |
