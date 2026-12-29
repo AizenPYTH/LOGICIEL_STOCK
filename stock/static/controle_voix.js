@@ -117,7 +117,10 @@
   }
   function sansMicro() {
     champ.focus();
-    fetch('/assistant/api/dictee', { method: 'POST', credentials: 'same-origin' }).catch(function () { /* rien */ });
+    setTimeout(function () {   // Windows doit voir le curseur dans la case avant Windows + H
+      champ.focus();
+      fetch('/assistant/api/dictee', { method: 'POST', credentials: 'same-origin' }).catch(function () { /* rien */ });
+    }, 400);
   }
 
   bouton.addEventListener('click', function () {

@@ -157,13 +157,16 @@
   function info(t) { aide.hidden = !t; aide.textContent = t || ''; }
   function dicteeWindows() {
     champ.focus();
-    fetch('/assistant/api/dictee', { method: 'POST', credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+    try { champ.setSelectionRange(champ.value.length, champ.value.length); } catch (x) { /* rien */ }
+    // Laisser le temps à Windows de voir le curseur dans la case, sinon « sélectionnez un champ de texte ».
+    setTimeout(function () { champ.focus(); fetch('/assistant/api/dictee', { method: 'POST', credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
       .then(function (r) { return r.json(); })
       .then(function (d) {
         info(d.windows ? '🎤 Parlez : la dictée de Windows écrit dans la case. Puis Entrée pour envoyer.'
                        : '🎤 Pour dicter : touches Windows + H (sur téléphone, le micro du clavier).');
       })
       .catch(function () { info('🎤 Pour dicter : touches Windows + H.'); });
+    }, 400);
   }
   function arreter() { ecoute = false; micro.classList.remove('ia-ecoute'); if (reco) { try { reco.stop(); } catch (e) { /* déjà fini */ } } }
   micro.addEventListener('click', function () {

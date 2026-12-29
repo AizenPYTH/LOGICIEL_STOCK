@@ -68,6 +68,7 @@ def _touches_dictee_windows() -> bool:
     import ctypes
     import time
     user32 = ctypes.windll.user32
+    time.sleep(0.25)   # la case vient de recevoir le curseur
     vk_win, vk_h, relacher = 0x5B, 0x48, 0x0002
     user32.keybd_event(vk_win, 0, 0, 0)
     user32.keybd_event(vk_h, 0, 0, 0)
