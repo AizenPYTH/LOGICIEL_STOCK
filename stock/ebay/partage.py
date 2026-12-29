@@ -60,7 +60,7 @@ def importer(conn, contenu: bytes, mot_de_passe: str) -> str:
     from cryptography.exceptions import InvalidTag
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     if not contenu or len(contenu) > TAILLE_MAX or not contenu.startswith(EN_TETE):
-        raise ErreurMetier("Ce fichier n'est pas une connexion eBay exportée par Stock Mac.")
+        raise ErreurMetier("Ce fichier n'est pas une connexion eBay exportée par SNOWOLF.")
     try:
         brut = base64.b64decode(contenu[len(EN_TETE):].strip(), validate=True)
     except ValueError as exc:

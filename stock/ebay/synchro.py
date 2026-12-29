@@ -185,7 +185,7 @@ def enregistrer_annonce(conn, a: dict, source: str = "importee", piece_id: int |
                         produit_id: int | None = None) -> bool:
     """Ajoute ou met à jour une annonce relue chez eBay. Renvoie True si elle est nouvelle."""
     if source == "importee" and poste.etranger(conn, a.get("sku"), a["item_id"]):
-        return False  # annonce publiée par un autre poste Stock Mac sur ce compte
+        return False  # annonce publiée par un autre poste SNOWOLF sur ce compte
     avant = conn.execute("SELECT piece_id, produit_id FROM ebay_annonces WHERE item_id = ?", (a["item_id"],)).fetchone()
     if produit_id is None and not (avant and avant["produit_id"]):
         pr = produits_ebay.produit_pour(conn, a.get("sku"), a["item_id"])
@@ -336,7 +336,7 @@ def traiter_commande(conn, commande: dict) -> dict:
         envoi = ("expediee" if statut_ligne == "FULFILLED" else "a_expedier") if statut_ligne else envoi_commande
         item_id, sku = li.get("legacyItemId") or li.get("itemId"), li.get("sku")
         if poste.etranger(conn, sku, item_id):
-            continue  # vente d'un produit d'un autre poste Stock Mac : c'est lui qui la traite
+            continue  # vente d'un produit d'un autre poste SNOWOLF : c'est lui qui la traite
         montant, devise = _montant(li)
         avant = conn.execute("SELECT * FROM ebay_ventes WHERE commande_id = ? AND ligne_id = ?",
                              (commande_id, ligne_id)).fetchone()

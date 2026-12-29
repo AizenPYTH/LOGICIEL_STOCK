@@ -249,7 +249,7 @@ def recevoir(donnees: Path, adresse: str, code: str, port_defaut: int) -> dict:
             code_http = getattr(exc, "code", None)
             if code_http in (403, 404):
                 raise ErreurSauvegarde("L'autre PC refuse : code faux ou expiré. Recréez un code sur l'autre PC.")
-            raise ErreurSauvegarde(f"Impossible de joindre l'autre PC ({ip}) : vérifiez que Stock Mac y est ouvert "
+            raise ErreurSauvegarde(f"Impossible de joindre l'autre PC ({ip}) : vérifiez que SNOWOLF y est ouvert "
                                    f"et que les deux PC sont sur le même Wi-Fi. ({exc})")
         v = verifier_archive(essai)
         if not v["ok"]:
@@ -334,7 +334,7 @@ def verifier_archive(chemin: Path) -> dict:
     manquantes = {"lots", "macs", "pieces", "historique"} - tables
     if manquantes:
         ok = False
-        messages.append("Ce n'est pas une sauvegarde de Stock Mac (tables manquantes : " + ", ".join(sorted(manquantes)) + ").")
+        messages.append("Ce n'est pas une sauvegarde de SNOWOLF (tables manquantes : " + ", ".join(sorted(manquantes)) + ").")
     if ok:
         messages.append(f"Base intacte (version {version}) : " + ", ".join(
             f"{v} {k}" for k, v in comptes.items() if v is not None and k in ("lots", "macs", "pieces", "produits")) + ".")
@@ -371,7 +371,7 @@ def restaurer(conn, donnees: Path, nom: str, operateur: str | None = None) -> di
                                "Elle ne peut pas remplacer vos vraies données.")
     if est_demo(conn) and not v.get("demo"):
         raise ErreurSauvegarde("Restauration refusée : la démonstration ne reprend pas de vraies données. "
-                               "Restaurez cette sauvegarde dans Stock Mac ouvert normalement.")
+                               "Restaurez cette sauvegarde dans SNOWOLF ouvert normalement.")
     conn.commit()
     avant = creer(conn, donnees, "avant-restauration", operateur, f"avant de restaurer {nom}")
     donnees = Path(donnees)

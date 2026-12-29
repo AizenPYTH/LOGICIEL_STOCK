@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
   <meta name="mobile-web-app-capable" content="yes">
-  <title>{{ "DÉMO · " if mode_demo }}Scanner — Stock Mac</title>
+  <title>{{ "DÉMO · " if mode_demo }}Scanner — SNOWOLF</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ version }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='scan.css') }}?v={{ version }}">
 </head>
 <body class="page-scan"{{ " data-demo" if mode_demo }}>
   <header class="scan-entete">
-    <a class="scan-marque" href="{{ url_for('stock.accueil') }}"><span class="carre-marque">SM</span><span>Stock Mac</span></a>
+    <a class="scan-marque" href="{{ url_for('stock.accueil') }}"><span class="carre-marque">SW</span><span>SNOWOLF</span></a>
     <a class="bouton discret petit" href="{{ url_for('stock.studio') }}">Studio photo</a>
     <span class="liaison" id="liaison" data-etat="attente"><i class="point attente"></i><span>Connexion…</span></span>
     <form action="{{ url_for('stock.choisir_operateur') }}" method="post" class="scan-operateur">

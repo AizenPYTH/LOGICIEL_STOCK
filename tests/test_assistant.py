@@ -135,3 +135,10 @@ def test_sans_cle(client):
     cid = client.post("/assistant/api/nouvelle").get_json()["conversation"]
     d = client.post("/assistant/api/message", json={"conversation": cid, "texte": "bonjour"}).get_json()
     assert not d["ok"] and "clé Anthropic" in d["erreur"]
+
+
+def test_wolfy_et_dictee(client):
+    page = client.get("/assistant").get_data(as_text=True)
+    assert "Wolfy" in page and 'id="ia-micro"' in page and "SNOWOLF" in page
+    assert client.post("/assistant/api/dictee").get_json() == {"ok": True, "windows": False}
+    assert assistant.CONSIGNES.startswith("Tu t'appelles Wolfy")

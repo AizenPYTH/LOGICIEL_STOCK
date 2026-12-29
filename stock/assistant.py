@@ -618,7 +618,9 @@ def schema_base(chemin_db) -> str:
     return "\n".join(r["sql"] for r in rows if r["name"] not in TABLES_INTERDITES) + f"\n-- Catégories : {cats}"
 
 
-CONSIGNES = """Tu es l'assistant intégré à « Stock Mac », le logiciel de gestion de stock d'un vendeur de pièces \
+NOM = "Wolfy"
+
+CONSIGNES = """Tu t'appelles Wolfy. Tu es l'assistant intégré à « SNOWOLF », le logiciel de gestion de stock d'un vendeur de pièces \
 détachées de MacBook (et de téléphones) sur eBay (boutique snowolf_store). Tu parles français, simplement, en phrases \
 courtes : l'utilisateur va vite et n'aime pas les longs textes.
 

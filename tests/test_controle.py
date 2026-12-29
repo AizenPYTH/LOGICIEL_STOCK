@@ -1,7 +1,7 @@
 """Contrôle à la chaîne des écrans reçus seuls : grade, défauts, photos, annonces séparées."""
 import re
 
-from stock import fiches, produits, services
+from stock import fiches, migrations, produits, services
 from test_palette_pieces import _cat
 
 
@@ -204,7 +204,7 @@ def test_carton_numerote_une_annonce_par_ecran_et_tri_par_modele(client, conn):
     # Corriger un écran déjà numéroté ne change pas son numéro
     client.post("/controle", data={"piece": codes[1], "etat_technique": "fonctionnel", "grade": "B", "carton": "R-01"})
     assert services.piece_par_code(conn, codes[1])["numero"] == 1
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 18
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == migrations.VERSION
 
 
 def test_imprimer_les_etiquettes_des_ecrans_a_controler(client, conn):

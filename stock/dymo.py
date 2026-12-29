@@ -254,7 +254,7 @@ def papier_makeid(noms: list[str], longueur_mm: float) -> str | None:
 
 
 def imprimer(nom: str, pages: list, rouleau: str | None = None, format_papier: str | None = None,
-             titre: str = "Etiquettes Stock Mac", fichier_sortie: str | None = None, strict: bool = False,
+             titre: str = "Etiquettes SNOWOLF", fichier_sortie: str | None = None, strict: bool = False,
              format_auto: str | None = None, taille_mm: tuple[float, float] | None = None,
              longueur_makeid: float | None = None) -> dict:
     """Envoie des étiquettes (une page = une étiquette, ou une rangée de deux) dans un seul travail Windows.
@@ -340,7 +340,7 @@ def imprimer(nom: str, pages: list, rouleau: str | None = None, format_papier: s
         titre = f"{titre} · {int(time.time() * 1000) % 100_000_000}"
         if longueur_makeid:  # le service MakeID n'aime pas les accents ni les tirets longs dans le nom du travail
             import unicodedata
-            titre = unicodedata.normalize("NFKD", titre).encode("ascii", "ignore").decode() or "Stock Mac"
+            titre = unicodedata.normalize("NFKD", titre).encode("ascii", "ignore").decode() or "SNOWOLF"
         # win32print.StartDoc renvoie le numéro du travail Windows (suivi, reprise si la DYMO
         # est débranchée) ; win32ui.StartDoc ne le renvoie pas : seulement en dernier recours.
         try:
@@ -468,7 +468,7 @@ def controle_direct() -> dict:
         # Rangée DYMO 11353 (deux étiquettes 13 × 25 mm, deux QR différents) par le même chemin GDI
         paire = [etiquettes.etiquette_test(c) for c in etiquettes.CODES_TEST_PAIRE]
         pages.append(lambda L, H, dpi: etiquettes.image_rangee(paire, etiquettes.Rangee(), L, H, dpi))
-        r = imprimer(cible, pages, rouleau="gauche", titre="Contrôle Stock Mac", fichier_sortie=sortie)
+        r = imprimer(cible, pages, rouleau="gauche", titre="Contrôle SNOWOLF", fichier_sortie=sortie)
         resultat.update(r)
         taille, suivi = 0, {}
         for _ in range(60):  # le spouleur Windows écrit le fichier après la fin du travail

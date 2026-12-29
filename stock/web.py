@@ -1130,14 +1130,14 @@ def poste_connecte():
             essai = poste.tester(principal)
             if not essai["ok"] and not f.get("forcer"):
                 flash(essai["message"] + " Rien n'est changé : vérifiez l'adresse, que le PC principal est allumé"
-                      " et que Stock Mac y est ouvert.", "erreur")
+                      " et que SNOWOLF y est ouvert.", "erreur")
                 return redirect(url_for("stock.poste_connecte"))
             poste.ecrire(dossier, principal, f.get("nom", ""))
-            flash(f"Ce PC devient un poste connecté à {principal}. Fermez puis rouvrez Stock Mac pour basculer."
+            flash(f"Ce PC devient un poste connecté à {principal}. Fermez puis rouvrez SNOWOLF pour basculer."
                   " Vos données locales sont conservées (mises de côté).", "ok")
         else:
             poste.ecrire(dossier, "", f.get("nom", ""))
-            flash("Ce PC travaille seul (ou en PC principal). Fermez puis rouvrez Stock Mac pour basculer.", "ok")
+            flash("Ce PC travaille seul (ou en PC principal). Fermez puis rouvrez SNOWOLF pour basculer.", "ok")
         return redirect(url_for("stock.poste_connecte"))
     reglage = poste.lire(dossier)
     return render_template("poste.html", reglage=reglage, actif=current_app.config.get("POSTE_PRINCIPAL"),

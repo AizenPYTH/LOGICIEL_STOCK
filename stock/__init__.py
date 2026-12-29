@@ -13,7 +13,7 @@ __version__ = "1.1.0"
 
 
 MESSAGE_EBAY_DEMO = ("Mode démonstration : eBay est désactivé, rien n'est envoyé ni publié. "
-                     "Fermez la démonstration et ouvrez Stock Mac normalement pour utiliser votre compte eBay.")
+                     "Fermez la démonstration et ouvrez SNOWOLF normalement pour utiliser votre compte eBay.")
 
 
 def create_app(dossier: Path | None = None, port: int = PORT_PAR_DEFAUT, demo: bool = False) -> Flask:

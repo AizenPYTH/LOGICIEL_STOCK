@@ -408,7 +408,7 @@ def _envoyer_dymo(conn, params, nom, rouleau, lot):
     from . import dymo
     reglages = reglages_rouleau(params, rouleau)
     pages = pages_dymo(params, rouleau, [e for _, e in lot])
-    titre = f"Stock Mac — {lot[0][1].code}" + (f" (+{len(lot) - 1})" if len(lot) > 1 else "")
+    titre = f"SNOWOLF — {lot[0][1].code}" + (f" (+{len(lot) - 1})" if len(lot) > 1 else "")
     format_auto = FORMAT_11353 if reglages["par_rangee"] == 2 else None
     if params.get("_makeid"):
         # Une étiquette par travail : longueur de découpe sur mesure, et la D50 coupe à la fin de chaque travail.

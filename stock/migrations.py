@@ -11,7 +11,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-VERSION = 18
+VERSION = 19
 
 # Nomenclature des pièces MacBook : code, nom, parent (ensemble qui la contient),
 # rôle, attributs qui distinguent deux pièces commercialement différentes,
@@ -160,6 +160,10 @@ def appliquer(conn: sqlite3.Connection) -> int:
         # Numéro de la pièce dans son carton (R-01 17) : une annonce par pièce, SKU « R-01 17 ».
         _ajouter(conn, "pieces", "numero", "INTEGER")
         conn.execute("PRAGMA user_version = 18")
+        conn.commit()
+    if version < 19:
+        _v19(conn)
+        conn.execute("PRAGMA user_version = 19")
         conn.commit()
     _index_rapidite(conn)
     from . import apple
@@ -750,3 +754,16 @@ def _index_rapidite(conn) -> None:
         except Exception:  # noqa: BLE001 — table ou colonne absente sur une ancienne base : ignoré
             pass
     conn.commit()
+
+
+def _v19(conn) -> None:
+    """Rattrapage pour les bases déjà en service : ces ajouts n'avaient été prévus que pour les bases neuves.
+    Uniquement des créations (table, index, colonne vide) : aucune donnée existante n'est modifiée."""
+    conn.execute("""CREATE TABLE IF NOT EXISTS prix_historique (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, produit_id INTEGER NOT NULL REFERENCES produits(id) ON DELETE CASCADE,
+        prix REAL NOT NULL, raison TEXT NOT NULL, le TEXT NOT NULL)""")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_prix_historique ON prix_historique(produit_id, id)")
+    conn.execute("""CREATE TABLE IF NOT EXISTS assistant_usage (
+        jour TEXT PRIMARY KEY, cout REAL NOT NULL DEFAULT 0, demandes INTEGER NOT NULL DEFAULT 0)""")
+    _ajouter(conn, "impressions", "poste", "TEXT")
+    _ajouter(conn, "lots", "nom", "TEXT")

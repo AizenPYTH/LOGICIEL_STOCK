@@ -58,3 +58,31 @@ def assistant_confirmer():
     d = request.get_json(silent=True) or {}
     return _repondre(lambda: {**assistant.confirmer(d.get("conversation"), bool(d.get("ok")), _ctx()),
                               "depense": assistant.depense_du_jour_chemin(current_app.config["CHEMIN_DB"])})
+
+
+def _touches_dictee_windows() -> bool:
+    """Ouvre la dictée vocale de Windows (Windows + H) dans la case où se trouve le curseur."""
+    import sys
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    import time
+    user32 = ctypes.windll.user32
+    vk_win, vk_h, relacher = 0x5B, 0x48, 0x0002
+    user32.keybd_event(vk_win, 0, 0, 0)
+    user32.keybd_event(vk_h, 0, 0, 0)
+    time.sleep(0.05)
+    user32.keybd_event(vk_h, 0, relacher, 0)
+    user32.keybd_event(vk_win, 0, relacher, 0)
+    return True
+
+
+@bp.route("/assistant/api/dictee", methods=["POST"])
+def assistant_dictee():
+    # Seulement sur le PC lui-même (la fenêtre du logiciel) : un téléphone ou un autre PC dicte avec son propre micro.
+    if request.remote_addr not in ("127.0.0.1", "::1") or current_app.config.get("TESTING"):
+        return jsonify({"ok": True, "windows": False})
+    try:
+        return jsonify({"ok": True, "windows": _touches_dictee_windows()})
+    except Exception as exc:  # noqa: BLE001
+        return jsonify({"ok": False, "windows": False, "erreur": str(exc)})

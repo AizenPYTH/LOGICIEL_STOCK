@@ -135,7 +135,7 @@ PAGE_INJOIGNABLE = """<!DOCTYPE html><html lang="fr"><meta charset="utf-8"><titl
 <body style="font-family:system-ui;max-width:640px;margin:60px auto;padding:0 20px;color:#101828">
 <h1 style="font-size:22px">Le PC principal ne répond pas</h1>
 <p>Ce PC est un <strong>poste connecté</strong> : il affiche les données du PC principal ({{ principal }}).</p>
-<ol><li>Vérifiez que le PC principal est <strong>allumé</strong> et que <strong>Stock Mac y est ouvert</strong>.</li>
+<ol><li>Vérifiez que le PC principal est <strong>allumé</strong> et que <strong>SNOWOLF y est ouvert</strong>.</li>
 <li>Vérifiez que les deux PC sont sur le <strong>même réseau</strong> (même box / Wi-Fi).</li></ol>
 <p><a href="/" style="font-weight:600">Réessayer</a> · <a href="/poste">Changer de mode (travailler seul sur ce PC)</a></p>
 <p style="color:#667085;font-size:13px">Détail : {{ erreur }}</p></body></html>"""

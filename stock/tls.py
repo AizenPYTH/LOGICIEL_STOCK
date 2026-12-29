@@ -27,5 +27,5 @@ def message(exc: BaseException) -> str:
     if "CERTIFICATE_VERIFY_FAILED" in texte or "certificate verify failed" in texte:
         return ("connexion sécurisée refusée (certificat). Vérifiez la date et l'heure de Windows "
                 "(clic droit sur l'horloge → Ajuster la date et l'heure → Régler automatiquement), "
-                "puis réessayez. Si un antivirus analyse les connexions HTTPS, autorisez Stock Mac.")
+                "puis réessayez. Si un antivirus analyse les connexions HTTPS, autorisez SNOWOLF.")
     return texte

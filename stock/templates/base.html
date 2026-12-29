@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f7f9">
   <link rel="icon" href="{{ url_for('static', filename='logiciel.png') }}">
-  <title>{{ "DÉMO · " if mode_demo }}{% block titre %}Stock Mac{% endblock %} — Stock Mac</title>
+  <title>{{ "DÉMO · " if mode_demo }}{% block titre %}SNOWOLF{% endblock %} — SNOWOLF</title>
   <link rel="preload" href="{{ url_for('static', filename='polices/instrument-sans-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="{{ url_for('static', filename='polices/jetbrains-mono-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ version }}">
@@ -23,12 +23,12 @@
 <div class="cadre">
   <aside class="rail">
     <a class="rail-marque" href="{{ url_for('stock.accueil') }}">
-      <span class="carre-marque">SM</span>
-      <span><strong>Stock Mac</strong><small>Pièces détachées MacBook</small></span>
+      <span class="carre-marque">SW</span>
+      <span><strong>SNOWOLF</strong><small>Pièces détachées MacBook</small></span>
     </a>
     <nav aria-label="Menu principal">
       {{ lien('stock.accueil', ('stock.accueil', 'stock.historique', 'stock.recherche'), "Aujourd'hui", 'tableau') }}
-      {{ lien('stock.assistant_page', ('stock.assistant_page',), 'Assistant IA', 'magie') }}
+      {{ lien('stock.assistant_page', ('stock.assistant_page',), 'Wolfy (IA)', 'magie') }}
       <div class="rail-section">Atelier</div>
       {{ lien('stock.lots', ('stock.lots', 'stock.lot', 'stock.fournisseur', 'stock.reception', 'stock.import_apercu', 'stock.lot_identifier'), 'Palettes', 'palette') }}
       {{ lien('stock.macs', ('stock.macs', 'stock.mac'), 'MacBook', 'portable', nav.macs) }}
@@ -126,7 +126,7 @@
   ('Pièces une par une (QR)', url_for('stock.pieces'), 'Aller à', 'stock qr pièces physiques', 'g i'),
   ('Rangement (bacs)', url_for('stock.bacs'), 'Aller à', 'stock bacs ranger emplacement', 'g s'),
   ('Prêt à publier', url_for('stock.pret_a_publier'), 'Aller à', 'pret publier annonces completes', ''),
-  ('Assistant IA', url_for('stock.assistant_page'), 'Aller à', 'ia assistant claude question demander', ''),
+  ('Wolfy (assistant IA)', url_for('stock.assistant_page'), 'Aller à', 'wolfy ia assistant claude question demander vocal', ''),
   ('Annonces eBay', url_for('stock.ebay_annonces'), 'Aller à', 'ebay en ligne', 'g a'),
   ('Ventes eBay', url_for('stock.ventes'), 'Aller à', 'commandes expedier', 'g v'),
   ('Rentabilité', url_for('stock.rentabilite'), 'Aller à', 'marge palettes chiffres', 'g f'),

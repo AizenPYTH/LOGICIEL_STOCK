@@ -1473,3 +1473,5 @@ On lui écrit en français : « quels trackpads ne se vendent pas ? », « ajout
 - **Mise en route** : créez un compte sur console.anthropic.com (séparé de l'abonnement Claude, payé à l'usage), ajoutez un crédit, créez une clé (API Keys) et collez-la sur la page. La clé est rangée chiffrée sur le PC.
 - **Coût** : quelques centimes par question simple. Une limite de dépense par jour (3 $ par défaut) se règle dans « Réglages » de la page ; la dépense du jour est affichée sous la zone de saisie.
 - Modèle utilisé : Claude Opus 5.6 (Anthropic conserve les échanges 30 jours, règle de ce modèle).
+
+**Nom du logiciel : SNOWOLF.** L'assistant s'appelle **Wolfy**. Bouton 🎤 à côté d'« Envoyer » : on parle, le texte s'écrit dans la case (micro du navigateur, ou dictée de Windows — touches Windows + H — dans la fenêtre du logiciel), on relit, Entrée pour envoyer. Gratuit, sans clé en plus.

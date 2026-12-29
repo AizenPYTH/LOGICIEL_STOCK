@@ -75,6 +75,7 @@
   function attente(on) {
     occupe = on;
     bouton.disabled = on || zone.getAttribute('data-actif') !== '1';
+    if (micro) { micro.disabled = bouton.disabled; }
     var r = document.getElementById('ia-reflechit');
     if (on && !r) {
       r = ajouter('ia-bot', '<span class="ia-points"><i></i><i></i><i></i></span> Je regarde…');
@@ -148,7 +149,46 @@
     });
   }
 
-  form.addEventListener('submit', function (e) { e.preventDefault(); envoyer(); });
+  // ---------- Dictée : micro du navigateur si disponible, sinon dictée de Windows (Windows + H) ----------
+  var micro = document.getElementById('ia-micro');
+  var aide = document.getElementById('ia-dictee');
+  var Reco = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var reco = null, ecoute = false;
+  function info(t) { aide.hidden = !t; aide.textContent = t || ''; }
+  function dicteeWindows() {
+    champ.focus();
+    fetch('/assistant/api/dictee', { method: 'POST', credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        info(d.windows ? '🎤 Parlez : la dictée de Windows écrit dans la case. Puis Entrée pour envoyer.'
+                       : '🎤 Pour dicter : touches Windows + H (sur téléphone, le micro du clavier).');
+      })
+      .catch(function () { info('🎤 Pour dicter : touches Windows + H.'); });
+  }
+  function arreter() { ecoute = false; micro.classList.remove('ia-ecoute'); if (reco) { try { reco.stop(); } catch (e) { /* déjà fini */ } } }
+  micro.addEventListener('click', function () {
+    if (ecoute) { arreter(); return; }
+    if (!Reco) { dicteeWindows(); return; }
+    var avant = champ.value ? champ.value.replace(/\s*$/, ' ') : '';
+    var entendu = false;
+    reco = new Reco();
+    reco.lang = 'fr-FR'; reco.interimResults = true; reco.continuous = true;
+    reco.onresult = function (e) {
+      entendu = true;
+      var t = '';
+      for (var i = 0; i < e.results.length; i++) { t += e.results[i][0].transcript; }
+      champ.value = avant + t;
+    };
+    reco.onerror = function (e) {
+      arreter();
+      if (!entendu && e.error !== 'no-speech' && e.error !== 'aborted') { Reco = null; dicteeWindows(); }
+    };
+    reco.onend = function () { var etait = ecoute; arreter(); if (etait && entendu) { info('Relisez puis Entrée pour envoyer.'); champ.focus(); } };
+    try { reco.start(); ecoute = true; micro.classList.add('ia-ecoute'); info('🎤 Je vous écoute… (cliquez encore sur 🎤 pour arrêter)'); }
+    catch (e) { Reco = null; dicteeWindows(); }
+  });
+
+  form.addEventListener('submit', function (e) { e.preventDefault(); arreter(); info(''); envoyer(); });
   champ.addEventListener('keydown', function (e) {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); envoyer(); }
   });

@@ -1192,3 +1192,6 @@ html { scrollbar-gutter: stable; }
 .ia-points i:nth-child(2) { animation-delay: .15s; } .ia-points i:nth-child(3) { animation-delay: .3s; }
 @keyframes ia-p { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
 .ia-saisie .bouton { align-self: flex-end; }
+.ia-dictee { padding: 6px 14px 0; background: var(--surface); }
+#ia-micro { align-self: flex-end; font-size: 18px; }
+#ia-micro.ia-ecoute { background: var(--danger-doux); border-color: var(--danger-bord); animation: ia-p 1.2s infinite; }

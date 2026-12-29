@@ -25,13 +25,13 @@ from pathlib import Path
 
 journal = logging.getLogger("stock.bureau")
 
-TITRE = "Stock Mac"
+TITRE = "SNOWOLF"
 FOND = "#0a0b0d"
 HOTES_EBAY = ("ebay.com", "ebay.fr", "ebay.de", "ebay.co.uk", "ebay.it", "ebay.es", "ebay.be", "ebaystatic.com")
 DUREE_CONNEXION_EBAY = 15 * 60
 
 TEXTES = {
-    "global.quitConfirmation": "Fermer Stock Mac ?\n\nLe téléphone Zebra ne pourra plus se connecter "
+    "global.quitConfirmation": "Fermer SNOWOLF ?\n\nLe téléphone Zebra ne pourra plus se connecter "
                                "et la synchronisation eBay s'arrête jusqu'à la prochaine ouverture.",
     "global.ok": "OK",
     "global.quit": "Fermer",
@@ -82,7 +82,7 @@ def message(texte: str, erreur: bool = False, question: bool = False) -> bool:
 # --------------------------------------------------------------------------
 
 def deja_ouvert(adresse: str) -> bool:
-    """Vrai si c'est Stock Mac qui répond déjà sur ce port (et pas un autre programme)."""
+    """Vrai si c'est SNOWOLF qui répond déjà sur ce port (et pas un autre programme)."""
     try:
         with urllib.request.urlopen(adresse + "/api/logiciel", timeout=3) as r:
             return json.loads(r.read().decode("utf-8")).get("logiciel") == "Stock Mac"
@@ -228,7 +228,7 @@ def fenetre_connexion_ebay(adresse_connexion: str, duree: int = DUREE_CONNEXION_
         return False
 
     fenetre = webview.create_window(
-        "Connexion eBay — Stock Mac", adresse_connexion, width=560, height=800, min_size=(420, 560),
+        "Connexion eBay — SNOWOLF", adresse_connexion, width=560, height=800, min_size=(420, 560),
         background_color="#FFFFFF", text_select=True,
     )
 
@@ -343,7 +343,7 @@ def _autoriser_camera(fenetre) -> None:
             from Microsoft.Web.WebView2.Core import CoreWebView2PermissionKind, CoreWebView2PermissionState
 
             def demande(_s, args):
-                if args.PermissionKind == CoreWebView2PermissionKind.Camera and (
+                if args.PermissionKind in (CoreWebView2PermissionKind.Camera, CoreWebView2PermissionKind.Microphone) and (
                         args.Uri.startswith("http://127.0.0.1") or args.Uri.startswith("http://localhost")):
                     args.State = CoreWebView2PermissionState.Allow
             fenetre.native.webview.CoreWebView2.PermissionRequested += demande

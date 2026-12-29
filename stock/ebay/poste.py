@@ -1,4 +1,4 @@
-"""Plusieurs postes Stock Mac sur le même compte eBay (un collègue, avec son propre stock).
+"""Plusieurs postes SNOWOLF sur le même compte eBay (un collègue, avec son propre stock).
 
 Chaque logiciel numérote ses produits de la même façon (PR-00001, P-000001…). Sans précaution,
 le PR-00001 d'un collègue remplacerait sur eBay l'annonce PR-00001 du poste principal (même SKU).
@@ -14,7 +14,7 @@ import re
 
 PARAMETRE = "poste_prefixe_sku"
 FORMAT = re.compile(r"^[A-Z0-9]{1,6}$")
-# SKU publié par un autre poste Stock Mac (préfixe + code de produit ou de pièce).
+# SKU publié par un autre poste SNOWOLF (préfixe + code de produit ou de pièce).
 SKU_AUTRE_POSTE = re.compile(r"^([A-Z0-9]{1,6})-(PR-\d{4,}|P-\d{4,})$")
 
 
@@ -43,7 +43,7 @@ def code_du_sku(conn, valeur: str | None) -> str | None:
 
 def etranger(conn, valeur: str | None, item_id: str | None = None) -> bool:
     """Annonce ou vente d'un AUTRE poste (à ignorer ici). Le poste principal ne voit comme étrangères
-    que les annonces au SKU préfixé d'un autre Stock Mac : ses autres annonces (EBAY MANAGER…) restent."""
+    que les annonces au SKU préfixé d'un autre SNOWOLF : ses autres annonces (EBAY MANAGER…) restent."""
     if item_id and conn.execute("SELECT 1 FROM annonces WHERE annonce_id = ?", (str(item_id),)).fetchone():
         return False  # publiée par ce logiciel
     if valeur and valeur.strip() and conn.execute("SELECT 1 FROM annonces WHERE UPPER(sku) = UPPER(?) OR UPPER(sku_ebay) = UPPER(?)",

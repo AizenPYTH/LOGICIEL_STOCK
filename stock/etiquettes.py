@@ -604,7 +604,7 @@ def _couper_lignes(d, texte: str, police, largeur: int, maxi: int) -> list[str]:
 
 
 # Petite étiquette : jamais de texte plus petit que 2 mm (environ 6 points) ; ce qui ne tient pas est
-# abrégé ou laissé de côté (le QR renvoie à la fiche complète dans Stock Mac).
+# abrégé ou laissé de côté (le QR renvoie à la fiche complète dans SNOWOLF).
 TEXTE_MINI_MM = 2.0
 MARGE_PETITE_MM = 0.7
 _ABREVIATIONS = {

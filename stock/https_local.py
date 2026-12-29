@@ -29,7 +29,7 @@ def certificat(dossier: Path) -> tuple[Path, Path]:
     from .reseau import adresses_locales
     dossier.mkdir(parents=True, exist_ok=True)
     k = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    nom = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Stock Mac")])
+    nom = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "SNOWOLF")])
     noms = [x509.DNSName("localhost")]
     for ip in set(adresses_locales() + ["127.0.0.1"]):
         try:
