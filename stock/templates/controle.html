@@ -36,6 +36,11 @@
           <a class="bouton discret petit" href="{{ url_for('stock.piece', code=courant.code) }}">Fiche</a>
         </div>
       </div>
+      <div class="wolfy-voix" id="wolfy-voix" data-piece="{{ courant.code }}">
+        <button type="button" class="bouton secondaire" id="wolfy-mains-libres" title="Wolfy écoute en continu : dites le grade, les défauts, puis « suivant »">🎤 Wolfy mains libres</button>
+        <input type="text" id="wolfy-texte" placeholder="Ou écrivez / dictez (Windows + H) : « grade B, tache en haut à gauche, suivant » puis Entrée" autocomplete="off">
+        <span class="wolfy-reponse doux petit" id="wolfy-reponse" aria-live="polite"></span>
+      </div>
       <div class="carte-corps formulaire controle-corps">
         <div class="controle-ligne"><span class="controle-libelle">Fonctionne</span>
           <span class="segmente grand">
@@ -139,4 +144,5 @@
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='controle.js') }}?v={{ version }}"></script>
+<script src="{{ url_for('static', filename='controle_voix.js') }}?v={{ version }}"></script>
 {% endblock %}

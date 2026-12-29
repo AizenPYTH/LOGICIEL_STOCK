@@ -86,3 +86,12 @@ def assistant_dictee():
         return jsonify({"ok": True, "windows": _touches_dictee_windows()})
     except Exception as exc:  # noqa: BLE001
         return jsonify({"ok": False, "windows": False, "erreur": str(exc)})
+
+
+@bp.route("/controle/voix", methods=["POST"])
+def controle_voix():
+    """Contrôle à la voix : ce que l'opérateur a dit → formulaire rempli + phrase à dire dans son casque."""
+    from . import controle_voix as cv
+    d = request.get_json(silent=True) or {}
+    return _repondre(lambda: cv.comprendre(Path(current_app.config["CHEMIN_DB"]), d.get("piece") or "",
+                                           d.get("texte") or "", d.get("etat") or {}))

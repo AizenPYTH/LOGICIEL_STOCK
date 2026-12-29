@@ -1195,3 +1195,8 @@ html { scrollbar-gutter: stable; }
 .ia-dictee { padding: 6px 14px 0; background: var(--surface); }
 #ia-micro { align-self: flex-end; font-size: 18px; }
 #ia-micro.ia-ecoute { background: var(--danger-doux); border-color: var(--danger-bord); animation: ia-p 1.2s infinite; }
+.wolfy-voix { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid var(--bord); background: var(--surface); }
+.wolfy-voix input { flex: 1; min-width: 260px; }
+.wolfy-voix .wolfy-reponse { flex-basis: 100%; }
+.wolfy-voix .wolfy-reponse.alerte { color: var(--danger); font-weight: 600; }
+#wolfy-mains-libres.ia-ecoute { background: var(--danger-doux); border-color: var(--danger-bord); animation: ia-p 1.2s infinite; }
