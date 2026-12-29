@@ -3,24 +3,24 @@
 
 body.page-scan { background: var(--fond); padding: 0 0 calc(24px + env(safe-area-inset-bottom)); font-size: 15px; min-height: 100vh; }
 .page-scan .scan-entete { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 10px; padding: 10px 12px;
-  background: rgba(255, 255, 255, .94); backdrop-filter: blur(10px); border-bottom: 1px solid var(--bord); }
+  background: var(--verre); backdrop-filter: blur(10px); border-bottom: 1px solid var(--bord); }
 .scan-marque { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--texte); }
 .scan-marque .carre-marque { width: 28px; height: 28px; font-size: 11px; }
 .liaison { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--doux); margin-left: auto; white-space: nowrap; }
 .liaison .point.ko { background: var(--danger); box-shadow: 0 0 0 3px var(--danger-doux); }
 .scan-operateur input { width: 96px; height: 34px; font-size: 14px; }
-.scan-message { margin: 10px 12px 0; padding: 10px 12px; border-radius: 10px; background: var(--attention-doux); border: 1px solid var(--attention-bord); color: #7a4105; font-size: 13.5px; }
+.scan-message { margin: 10px 12px 0; padding: 10px 12px; border-radius: 10px; background: var(--attention-doux); border: 1px solid var(--attention-bord); color: var(--attention-texte); font-size: 13.5px; }
 
 .modes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; padding: 12px 12px 0; }
 .modes button { display: flex; flex-direction: column; align-items: center; gap: 4px; height: auto; padding: 10px 2px; border-radius: 12px;
   background: var(--surface); border: 1px solid var(--bord); color: var(--texte-2); font-size: 11.5px; font-weight: 600; box-shadow: var(--ombre); }
 .modes button .ico { width: 21px; height: 21px; }
-.modes button.actif { background: var(--accent); border-color: var(--accent); color: #fff; box-shadow: 0 6px 16px -6px rgba(62, 99, 221, .6); }
+.modes button.actif { background: var(--accent); border-color: var(--accent); color: var(--sur-accent); box-shadow: 0 6px 16px -6px rgba(62, 99, 221, .6); }
 
 .consigne { margin: 10px 12px 0; color: var(--texte-2); font-size: 14px; line-height: 1.45; }
 .bac-actif { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; padding: 10px 12px; border-radius: 10px;
   background: var(--surface); border: 1px dashed var(--bord-fort); color: var(--doux); font-size: 13.5px; }
-.bac-actif.oui { border: 1px solid var(--ok-bord); background: var(--ok-doux); color: #0b5e42; font-weight: 600; }
+.bac-actif.oui { border: 1px solid var(--ok-bord); background: var(--ok-doux); color: var(--ok-texte); font-weight: 600; }
 .bac-actif .code { font-size: 17px; }
 
 .zone-scan { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; position: sticky; top: 55px; z-index: 9; background: var(--fond); }
@@ -44,8 +44,8 @@ body.page-scan { background: var(--fond); padding: 0 0 calc(24px + env(safe-area
 
 .fiche-scan { border-radius: 16px; overflow: hidden; background: var(--surface); border: 1px solid var(--bord); box-shadow: var(--ombre-haute); animation: apparaitre .2s ease; }
 .message-scan { display: flex; gap: 8px; align-items: center; padding: 11px 14px; font-weight: 600; font-size: 14.5px; }
-.fiche-scan.succes .message-scan { background: var(--ok-doux); color: #0b5e42; border-bottom: 1px solid var(--ok-bord); }
-.fiche-scan.echec .message-scan { background: var(--danger-doux); color: #8f2709; }
+.fiche-scan.succes .message-scan { background: var(--ok-doux); color: var(--ok-texte); border-bottom: 1px solid var(--ok-bord); }
+.fiche-scan.echec .message-scan { background: var(--danger-doux); color: var(--danger-texte); }
 .corps-scan { padding: 14px; display: grid; gap: 12px; }
 .tete-scan { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .code-grand { font-family: var(--mono); font-size: 24px; font-weight: 700; letter-spacing: -.01em; }
@@ -53,11 +53,11 @@ body.page-scan { background: var(--fond); padding: 0 0 calc(24px + env(safe-area
 .etiquettes-scan { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 
 /* L'emplacement, en premier et en grand */
-.emplacement-scan { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: var(--accent-doux); border: 1px solid var(--accent-bord); color: #26408f; }
+.emplacement-scan { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: var(--accent-doux); border: 1px solid var(--accent-bord); color: var(--accent-fonce); }
 .emplacement-scan .ico { width: 26px; height: 26px; flex: none; color: var(--accent); }
 .emplacement-scan .bac { font-family: var(--mono); font-size: 20px; font-weight: 700; color: var(--texte); display: block; }
 .emplacement-scan .lieu { font-size: 14px; }
-.emplacement-scan.vide { background: var(--attention-doux); border-color: var(--attention-bord); color: #7a4105; }
+.emplacement-scan.vide { background: var(--attention-doux); border-color: var(--attention-bord); color: var(--attention-texte); }
 .emplacement-scan.vide .ico { color: var(--attention); }
 .commande-scan { padding: 10px 12px; border-radius: 10px; background: var(--violet-doux); color: var(--violet); font-weight: 600; font-size: 14px; }
 
@@ -98,8 +98,18 @@ body.flash-ko .champ-scan { animation: flash-ko .6s ease; }
 
 /* Téléphone ordinaire : scan par l'appareil photo */
 .zone-scan .bouton-camera { flex-basis: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; height: 54px;
-  border-radius: 12px; border: 0; background: var(--texte); color: #fff; font-size: 17px; font-weight: 600; }
+  border-radius: 12px; border: 0; background: var(--texte); color: var(--sur-accent); font-size: 17px; font-weight: 600; }
 .bouton-camera svg { width: 24px; height: 24px; }
 .bouton-camera:disabled { opacity: .6; }
 .choix-codes { display: flex; flex-direction: column; gap: 10px; padding: 16px; }
 .choix-codes .code { font-size: 18px; }
+
+/* ========== Identité « Nuit polaire » ========== */
+body.page-scan { background: var(--fond); } .page-scan .scan-entete { height: 60px; padding: 0 14px; background: var(--cadre); border-bottom: 0; backdrop-filter: none; } .scan-marque { gap: 10px; font-size: 16px; font-weight: 660; font-stretch: var(--large); letter-spacing: -.01em; } .page-scan .scan-entete > .bouton.discret { margin-left: auto; } .page-scan .scan-entete > .liaison { margin-left: 0; }
+.modes { gap: 4px; margin: 12px 12px 0; padding: 4px; border-radius: 14px; background: var(--fond-2); } .modes button { min-height: 62px; padding: 9px 2px; border: 0 !important; border-radius: 11px; background: transparent !important; box-shadow: none !important; font-size: 12px; font-weight: 580; color: var(--texte-2); } .modes button.actif { background: var(--surface) !important; color: var(--texte); box-shadow: var(--ombre-posee), var(--reflet) !important; } .modes button.actif .ico { color: var(--accent); } .modes button .ico { width: 23px; height: 23px; }
+.champ-scan, .zone-scan button { height: 56px; border-radius: 13px; } .champ-scan { border-width: 1.5px; border-color: var(--accent); } .champ-scan:focus-within { box-shadow: 0 0 0 5px var(--halo); } .champ-scan input, .champ-scan input:hover, .champ-scan input:focus { border: 0 !important; box-shadow: none; } .champ-scan input::placeholder { font-family: var(--police); font-size: 15px; letter-spacing: 0; }
+.zone-scan .bouton-camera { height: 60px; border-radius: 14px; background: var(--action); color: var(--sur-action); font-size: 17px; box-shadow: inset 0 1px 0 var(--action-reflet); } .aide-camera { padding: 0 14px; color: var(--doux); opacity: 1 !important; font-size: 13.5px !important; line-height: 1.5; }
+.fiche-scan { border-radius: 18px; } .fiche-scan.succes .message-scan { background: var(--ok-doux); color: var(--ok-texte); border-bottom: 0; } .fiche-scan.succes .message-scan .ico { animation: tamponner var(--d-lent) var(--c-ressort); } .fiche-scan.echec .message-scan { color: var(--danger-texte); }
+.code-grand { font-size: 30px; letter-spacing: -.04em; } .titre-scan { font-size: 17px; } .emplacement-scan { padding: 16px; border: 0; border-radius: 14px; background: var(--nuit); color: var(--nuit-doux); } .emplacement-scan .bac { font-size: 27px; letter-spacing: -.04em; color: var(--glace); } .emplacement-scan .ico { color: var(--glace); } .emplacement-scan.vide { background: var(--attention-doux); } .emplacement-scan.vide .bac { color: var(--attention-texte); } .corps-scan .actions button, .corps-scan .actions .bouton { height: 52px; border-radius: 12px; font-size: 15px; } .attente-scan { border-radius: 18px; padding: 44px 20px; } .session { border-radius: 14px; } .scan-operateur input { height: 40px; border-color: transparent; background: color-mix(in srgb, var(--surface) 70%, transparent); }
+.page-scan .scan-entete { height: auto; min-height: 60px; flex-wrap: wrap; gap: 0 10px; padding: 9px 14px; } .page-scan .scan-entete > .liaison { order: 5; flex-basis: 100%; justify-content: flex-start; padding: 5px 0 0 1px; font-size: 13px; } .scan-operateur input { width: 104px; }
+.page-scan .zone-scan { top: 84px; } #resultat { margin-top: 14px; } .corps-scan > * { min-width: 0; }

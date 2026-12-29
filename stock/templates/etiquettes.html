@@ -7,28 +7,28 @@
   <style>
     {% if a4 %}@page { size: A4; margin: 10mm; }{% else %}@page { size: {{ format.largeur_mm }}mm {{ format.hauteur_mm }}mm; margin: 0; }{% endif %}
     * { box-sizing: border-box; }
-    @font-face { font-family: "Instrument Sans"; font-weight: 400 700; font-display: swap;
-      src: url("{{ url_for('static', filename='polices/instrument-sans-latin.woff2') }}") format("woff2"); }
-    body { margin: 0; font-family: "Arial Narrow", Arial, "Helvetica Neue", sans-serif; color: #000; background: #eef0f3; }
+    @font-face { font-family: "Mona Sans"; font-weight: 400 700; font-display: swap;
+      src: url("{{ url_for('static', filename='polices/mona-sans-latin.woff2') }}") format("woff2"); }
+    body { margin: 0; font-family: "Arial Narrow", Arial, "Helvetica Neue", sans-serif; color: #000; background: #dfe7ec; }
     .barre {
       position: sticky; top: 0; z-index: 2; background: rgba(255, 255, 255, .94); backdrop-filter: blur(10px);
-      border-bottom: 1px solid #e4e7ec; color: #14171c; padding: 10px 18px; display: flex; gap: 10px;
-      align-items: center; flex-wrap: wrap; font-family: "Instrument Sans", "Segoe UI", system-ui, sans-serif; font-size: 13px;
+      border-bottom: 1px solid #dbe4e9; color: #0b1a24; padding: 10px 18px; display: flex; gap: 10px;
+      align-items: center; flex-wrap: wrap; font-family: "Mona Sans", "Segoe UI", system-ui, sans-serif; font-size: 13px;
     }
     .barre button, .barre a {
       display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border-radius: 8px; font: inherit;
-      font-weight: 600; cursor: pointer; text-decoration: none; border: 1px solid #d0d5dd; background: #fff; color: #14171c;
+      font-weight: 600; cursor: pointer; text-decoration: none; border: 1px solid #b9c8d1; background: #fff; color: #0b1a24;
     }
-    .barre button.primaire { background: #3e63dd; border-color: #3e63dd; color: #fff; }
-    .barre button.primaire:hover { background: #3351b8; }
-    .barre a:hover, .barre button:hover { border-color: #98a2b3; }
-    .barre .aide { font-size: 12px; color: #667085; }
+    .barre button.primaire { background: #10242f; border-color: #10242f; color: #fff; }
+    .barre button.primaire:hover { background: #1b3a4a; }
+    .barre a:hover, .barre button:hover { border-color: #5e727d; }
+    .barre .aide { font-size: 12px; color: #526671; }
     .barre form { margin: 0; }
     .planche { display: flex; flex-wrap: wrap; gap: 6mm; padding: 8mm; }
     .etiquette {
       position: relative; overflow: hidden; background: #fff;
       width: {{ format.largeur_mm }}mm; height: {{ format.hauteur_mm }}mm;
-      outline: 1px solid #d0d5dd; border-radius: 1mm; box-shadow: 0 1px 3px rgba(16,24,40,.08);
+      outline: 1px solid #b9c8d1; border-radius: 1mm; box-shadow: 0 1px 3px rgba(16,24,40,.08);
     }
     .etiquette > * { position: absolute; }
     .etiquette svg { display: block; width: 100%; height: 100%; }

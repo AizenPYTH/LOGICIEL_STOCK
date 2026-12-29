@@ -5,6 +5,11 @@ from __future__ import annotations
 from markupsafe import Markup
 
 _TRACES = {
+    "micro": '<rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11v.5a7 7 0 0 0 14 0V11"/><path d="M12 18.5V22"/><path d="M8.5 22h7"/>',
+    "soleil": '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
+    "lune": '<path d="M20 14.2A8.3 8.3 0 1 1 9.8 4 6.6 6.6 0 0 0 20 14.2z"/>',
+    "flocon": '<path d="M12 2v20M3.3 7l17.4 10M20.7 7 3.3 17"/><path d="m9 4 3 2.6L15 4M9 20l3-2.6L15 20M3.4 11l3.7-1.3L6.4 5.8M20.6 13l-3.7 1.3.7 3.9M20.6 11l-3.7-1.3.7-3.9M3.4 13l3.7 1.3-.7 3.9"/>',
+    "pedale": '<path d="M3 19h18"/><path d="M5 19 8 8.5a1.5 1.5 0 0 1 2-1l9 4a1.6 1.6 0 0 1 1 1.5V19"/><path d="M12 3v2.5M8 4l.8 1.8"/>',
     "eclair": '<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>',
     "graphique": '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
     "tableau": '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/>'
@@ -100,6 +105,6 @@ def icone(nom: str, taille: int | None = None, classe: str = "") -> Markup:
     traces = _TRACES.get(nom, "")
     style = f' style="width:{taille}px;height:{taille}px"' if taille else ""
     return Markup(
-        f'<svg class="ico {classe}"{style} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"'
+        f'<svg class="ico {classe}"{style} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"'
         f' stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{traces}</svg>'
     )

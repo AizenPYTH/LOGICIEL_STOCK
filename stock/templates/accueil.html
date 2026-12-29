@@ -2,15 +2,6 @@
 {% from "macros.html" import journal, tete, vide, repli, plus with context %}
 {% block titre %}Aujourd'hui{% endblock %}
 {% block contenu %}
-{% call tete("Aujourd'hui", ("De la palette à l'annonce eBay" if poste_ebay else "De la palette à la pièce rangée") ~ " : ce qu'il y a à faire, dans l'ordre.", surtitre=aujourdhui) %}
-  {% call plus() %}
-    <a href="{{ url_for('stock.recherche_produit') }}">{{ icone('scan') }}Scanner ou chercher une pièce</a>
-    <a href="{{ url_for('stock.demontage_liste') }}">{{ icone('couches') }}Démonter en série</a>
-    {% if poste_ebay %}<a href="{{ url_for('stock.ebay_revue') }}">{{ icone('ebay') }}Préparer des annonces eBay</a>{% endif %}
-    <a href="{{ url_for('stock.historique') }}">{{ icone('historique') }}Historique complet</a>
-  {% endcall %}
-  <a class="bouton primaire" href="{{ url_for('stock.reception') }}">{{ icone('camion') }}Réceptionner une palette</a>
-{% endcall %}
 
 {% set taches = [
   (stats.ventes_a_expedier, 'ventes', 'Ventes à expédier', (a_preparer ~ " pièce(s) à mettre en colis") if a_preparer else "colis à préparer", 'euro', 'alerte'),
@@ -22,26 +13,66 @@
 ] %}
 {% set restantes = taches|selectattr(0)|list %}
 
-{% if poste_ebay %}
-<section class="carte" id="bilan-matin" data-url="{{ url_for('stock.api_bilan_matin') }}" style="margin-bottom:16px">
-  <div class="carte-tete"><h2>{{ icone('etoile') }}Bilan du jour</h2><span class="doux petit" data-bilan-etat>calcul…</span></div>
-  <div class="carte-corps" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px">
-    {% for cle, libelle, lien in [('prets', 'prêtes à publier', url_for('stock.pret_a_publier')),
-                                   ('sans_photo', 'sans photo', url_for('stock.pret_a_publier') ~ '#incompletes'),
-                                   ('photos_douteuses', 'photos floues ou sombres ?', url_for('stock.pret_a_publier')),
-                                   ('baisses', 'invendues : baisse proposée', url_for('stock.baisses_prix')),
-                                   ('a_expedier', 'ventes à expédier', url_for('stock.ventes'))] %}
-    <a href="{{ lien }}" class="bilan-case" style="display:block;padding:12px;border:1px solid var(--bord);border-radius:12px;text-decoration:none;color:inherit">
-      <div style="font-size:26px;font-weight:800" data-bilan="{{ cle }}">–</div><div class="doux petit">{{ libelle }}</div></a>
-    {% endfor %}
+{# Wolfy accueille : récap calculé par le logiciel (instantané, gratuit, hors ligne), puis la question part chez l'IA. #}
+{% macro compte(n, un, des, cible) %}<a href="{{ url_for('stock.' ~ cible) }}">{{ n }} {{ un if n == 1 else des }}</a>{% endmacro %}
+<section class="matin" id="bilan-matin" data-url="{{ url_for('stock.api_bilan_matin') if poste_ebay }}">
+  <header class="matin-tete">
+    <span class="matin-date">{{ aujourdhui }}</span>
+    <div class="tete-actions">
+  {% call plus() %}
+    <a href="{{ url_for('stock.recherche_produit') }}">{{ icone('scan') }}Scanner ou chercher une pièce</a>
+    <a href="{{ url_for('stock.demontage_liste') }}">{{ icone('couches') }}Démonter en série</a>
+    {% if poste_ebay %}<a href="{{ url_for('stock.ebay_revue') }}">{{ icone('ebay') }}Préparer des annonces eBay</a>{% endif %}
+    <a href="{{ url_for('stock.historique') }}">{{ icone('historique') }}Historique complet</a>
+  {% endcall %}
+  <a class="bouton primaire" href="{{ url_for('stock.reception') }}">{{ icone('camion') }}Réceptionner une palette</a>
+    </div>
+  </header>
+  <div class="matin-corps">
+    <div class="matin-wolfy">
+      <span class="wolfy-presence grande" aria-hidden="true"></span>
+      <div>
+        <h1>Bonjour {{ operateur or 'LUO' }}.</h1>
+        <p class="matin-recap">
+          {% if stats.ventes_a_expedier %}<span>{{ compte(stats.ventes_a_expedier, 'vente', 'ventes', 'ventes') }} à expédier : commence par là.</span>{% endif %}
+          {% if stats.impressions_erreur %}<span>{{ compte(stats.impressions_erreur, 'étiquette', 'étiquettes', 'impressions') }} en erreur, à relancer.</span>{% endif %}
+          {% if nav.a_controler %}<span>{{ compte(nav.a_controler, 'pièce attend', 'pièces attendent', 'controle') }} ton contrôle{% if stats.a_diagnostiquer %}, et {{ compte(stats.a_diagnostiquer, 'Mac', 'Mac', 'diagnostic_liste') }} un diagnostic{% endif %}.</span>
+          {% elif stats.a_diagnostiquer %}<span>{{ compte(stats.a_diagnostiquer, 'Mac attend', 'Mac attendent', 'diagnostic_liste') }} un diagnostic.</span>{% endif %}
+          {% if poste_ebay %}<span data-recap="prets" hidden>Et <a href="{{ url_for('stock.pret_a_publier') }}"><b data-recap-n></b></a> à partir sur eBay.</span>{% endif %}
+          {% if not (stats.ventes_a_expedier or stats.impressions_erreur or nav.a_controler or stats.a_diagnostiquer) %}<span>Tout est à jour. Réceptionne une palette, ou demande-moi ce qui se vend le mieux.</span>{% endif %}
+        </p>
+      </div>
+      <form class="matin-demande" action="{{ url_for('stock.assistant_page') }}" method="get">
+        <input type="text" name="demande" placeholder="Demande à Wolfy : stock, ventes, palettes, eBay…" aria-label="Demander à Wolfy" autocomplete="off">
+        <button type="submit" name="micro" value="1" class="matin-micro" title="Parler à Wolfy" aria-label="Parler à Wolfy" formnovalidate>{{ icone('micro') }}</button>
+        <button type="submit" class="matin-envoi">Demander</button>
+      </form>
+      <div class="matin-idees">
+        {% for q in ("Quelles pièces ne se vendent pas ?", "Combien j'ai gagné ce mois-ci ?", "Mets en ligne les annonces prêtes") %}<a href="{{ url_for('stock.assistant_page', demande=q) }}">{{ q }}</a>{% endfor %}
+      </div>
+    </div>
+    {% if poste_ebay %}
+    <div class="matin-bilan">
+      <div class="matin-bilan-tete"><h2>Bilan du jour</h2><span data-bilan-etat>calcul…</span></div>
+      {% for cle, libelle, lien in [('prets', 'prêtes à publier', url_for('stock.pret_a_publier')),
+                                     ('sans_photo', 'sans photo', url_for('stock.pret_a_publier') ~ '#incompletes'),
+                                     ('photos_douteuses', 'photos floues ou sombres ?', url_for('stock.pret_a_publier')),
+                                     ('baisses', 'invendues : baisse proposée', url_for('stock.baisses_prix')),
+                                     ('a_expedier', 'ventes à expédier', url_for('stock.ventes'))] %}
+      <a href="{{ lien }}" class="bilan-case"><span data-bilan="{{ cle }}">–</span>{{ libelle }}{{ icone('chevron') }}</a>
+      {% endfor %}
+    </div>
+    {% endif %}
   </div>
 </section>
+{% if poste_ebay %}
 <script>
   (function () {
     var b = document.getElementById('bilan-matin'); if (!b) { return; }
     fetch(b.dataset.url, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
-      Object.keys(d).forEach(function (k) { var e = b.querySelector('[data-bilan="' + k + '"]'); if (e) { e.textContent = d[k]; if (d[k] && k !== 'prets') { e.style.color = 'var(--attention, #b54708)'; } } });
+      Object.keys(d).forEach(function (k) { var e = b.querySelector('[data-bilan="' + k + '"]'); if (e) { e.textContent = d[k]; if (window.compter) { window.compter(e, d[k]); } e.parentNode.classList.add(!d[k] ? 'nul' : k === 'prets' ? 'pret' : 'vif'); } });
       b.querySelector('[data-bilan-etat]').textContent = d.pieces_pretes ? d.pieces_pretes + ' pièce(s) prête(s) à vendre' : '';
+      var p = b.querySelector('[data-recap="prets"]'); if (p && d.prets) { p.querySelector('[data-recap-n]').textContent = d.prets + (d.prets > 1 ? ' annonces sont prêtes' : ' annonce est prête'); p.hidden = false; }
     }).catch(function () { b.querySelector('[data-bilan-etat]').textContent = ''; });
   })();
 </script>
@@ -51,6 +82,7 @@
   <div class="pile">
     <section class="carte">
       <div class="carte-tete"><h2>{{ icone('eclair') }}À faire maintenant</h2>
+        <span class="doux petit a-faire-aide">{{ "De la palette à l'annonce eBay" if poste_ebay else 'De la palette à la pièce rangée' }} : ce qu'il y a à faire, dans l'ordre.</span>
         {% if stats.impressions_attente %}<span class="doux petit">{{ stats.impressions_attente }} étiquette(s) en cours d'impression</span>{% endif %}</div>
       {% if restantes %}
       <div class="a-faire">
@@ -92,7 +124,7 @@
   </div>
 
   <div class="pile">
-    {% call repli("Le stock en chiffres", "graphique", cle="accueil-chiffres", resume=stats.en_stock ~ " pièces dispo") %}
+    {% call repli("Le stock en chiffres", "graphique", ouvert=True, cle="accueil-chiffres", resume=stats.en_stock ~ " pièces dispo") %}
       <div class="carte-corps">
         <dl class="fiche">
           <dt>Mac reçus</dt><dd>{{ stats.macs }} <span class="doux">· {{ stats.lots }} palette{{ 's' if stats.lots != 1 }}</span></dd>
@@ -112,7 +144,7 @@
     {% endcall %}
 
     {% if dernieres_ventes %}
-    {% call repli("Dernières ventes", "euro", cle="accueil-ventes", compte=dernieres_ventes|length) %}
+    {% call repli("Dernières ventes", "euro", ouvert=True, cle="accueil-ventes", compte=dernieres_ventes|length) %}
       <div class="tableau-conteneur"><table class="tableau compact"><tbody>
         {% for v in dernieres_ventes %}
           <tr><td class="titre-ligne">{{ v.titre }}<span class="sous">{{ v.vendue_le|date_fr }}{% if v.piece_code %} · <a class="code" href="{{ url_for('stock.piece', code=v.piece_code) }}">{{ v.piece_code }}</a>{% endif %}</span></td>

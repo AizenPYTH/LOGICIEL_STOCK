@@ -121,7 +121,7 @@
       <div class="carte-corps">
         <dl class="fiche">
           <dt>Code</dt><dd class="code">{{ mac.code }}</dd>
-          <dt>Palette</dt><dd><a class="code" href="{{ url_for('stock.lot', code=mac.lot_code) }}">{{ mac.lot_code|palette }}</a> · {{ mac.fournisseur }}</dd>
+          <dt>Palette</dt><dd><a class="nom-palette" href="{{ url_for('stock.lot', code=mac.lot_code) }}">{{ mac.lot_code|palette }}</a> · {{ mac.fournisseur }}</dd>
           <dt>Modèle Apple</dt><dd>{% if modele %}{{ modele.nom_apple or modele.famille }}{% if modele.identifiant %} <span class="doux">({{ modele.identifiant }})</span>{% endif %}{% else %}<span class="inconnu">non identifié</span>{% endif %}</dd>
           <dt>Processeur</dt><dd>{% if processeur %}{{ processeur.nom }}{{ (' ' ~ ('%g'|format(processeur.frequence_ghz)).replace('.', ',') ~ ' GHz') if processeur.frequence_ghz }}{% else %}<span class="inconnu">non renseigné</span>{% endif %}</dd>
           <dt>Mémoire / SSD</dt><dd>{{ (mac.ram_go ~ ' Go') if mac.ram_go else '?' }} / {{ (mac.ssd_go ~ ' Go') if mac.ssd_go else '?' }}</dd>

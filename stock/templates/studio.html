@@ -5,65 +5,59 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
   <title>Studio photo — SNOWOLF</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ version }}">
+  {% include "_tete.html" %}
   <link rel="stylesheet" href="{{ url_for('static', filename='scan.css') }}?v={{ version }}">
-  <style>
-    .studio { padding: 14px; max-width: 560px; margin: 0 auto; }
-    .studio-piece { border: 1.5px solid var(--bord, #d0d5dd); border-radius: 14px; padding: 14px; margin: 10px 0; background: #fff; }
-    .studio-piece.vide { color: #667085; text-align: center; }
-    .studio-piece .code { font-size: 1.5em; font-weight: 800; }
-    .studio-declencheur { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%;
-      min-height: 34vh; font-size: 1.5em; font-weight: 800; border-radius: 18px; border: 0; color: #fff; background: #1d4ed8; }
-    .studio-declencheur:active { transform: scale(.98); }
-    .studio-etat { min-height: 1.6em; margin: 10px 0; font-weight: 600; }
-    .studio-etat.ok { color: #067647; } .studio-etat.erreur { color: #b42318; }
-    .studio-vignettes { display: flex; gap: 6px; overflow-x: auto; }
-    .studio-vignettes img { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; }
-    .studio-aide { font-size: .88em; color: #475467; }
-  </style>
 </head>
 <body class="page-scan">
   <header class="scan-entete">
-    <a class="scan-marque" href="{{ url_for('stock.scan') }}"><span class="carre-marque">SW</span><span>Studio photo</span></a>
+    <a class="scan-marque" href="{{ url_for('stock.scan') }}"><img class="scan-tuile" src="{{ url_for('static', filename='marque/logo.svg') }}" alt="" width="32" height="32"><span>Studio photo</span></a>
     <a class="bouton discret petit" href="{{ url_for('stock.scan') }}">Scanner</a>
   </header>
   <main class="studio">
     <div id="auto-boite" hidden>
-      <div style="position:relative;overflow:hidden;border-radius:14px;background:#000"><video id="video" playsinline muted autoplay style="width:100%;display:block;transform-origin:center"></video>
-        <div id="cadres" style="position:absolute;inset:0;touch-action:none"></div></div>
-      <div class="studio-piece" style="padding:10px;margin:8px 0">
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><strong>Gros plans</strong>
+      <div class="studio-scene"><video id="video" playsinline muted autoplay></video>
+        <div id="cadres"></div></div>
+      <div class="studio-bloc studio-cadrage">
+        <div class="studio-ligne"><strong>Gros plans</strong>
           <span class="segmente"><label><input type="radio" name="prog" value="dos" checked><span>Dos</span></label><label><input type="radio" name="prog" value="face"><span>Face</span></label><label><input type="radio" name="prog" value="aucun"><span>Aucun</span></label></span>
           <span class="studio-aide" id="nb-cadres"></span></div>
-        <label class="studio-aide" style="display:block;margin-top:6px"><input type="checkbox" id="enchainer" checked> Enchaîner tout seul : 1<sup>re</sup> photo = Dos, je retourne, 2<sup>e</sup> = Face, puis photos simples</label>
-        <p style="margin:6px 0 0;display:flex;gap:6px;flex-wrap:wrap">
+        <label class="case-ligne"><input type="checkbox" id="enchainer" checked><span>Enchaîner tout seul : 1<sup>re</sup> photo = Dos, je retourne, 2<sup>e</sup> = Face, puis photos simples</span></label>
+        <div class="studio-ligne">
           <button type="button" class="secondaire petit" id="regler">Régler les cadres</button>
-          <button type="button" class="discret petit" id="effacer-cadres" hidden>Effacer les cadres</button></p>
-        <p class="studio-aide" id="aide-cadres" hidden style="margin:6px 0 0">Dessinez au doigt un cadre sur chaque endroit à zoomer (coins, logo, charnières…). Marquez au scotch l'emplacement de la pièce sur la table : les cadres tombent toujours au même endroit. « Terminé » pour enregistrer.</p>
+          <button type="button" class="discret petit" id="effacer-cadres" hidden>Effacer les cadres</button></div>
+        <p class="studio-aide" id="aide-cadres" hidden>Dessinez au doigt un cadre sur chaque endroit à zoomer (coins, logo, charnières…). Marquez au scotch l'emplacement de la pièce sur la table : les cadres tombent toujours au même endroit. « Terminé » pour enregistrer.</p>
       </div>
-      <p style="margin:8px 0" class="segmente"><label><input type="radio" name="mode" value="auto" id="auto" checked><span>Automatique</span></label><label><input type="radio" name="mode" value="manuel" id="manuel"><span>Manuel (Espace)</span></label></p>
-      <p class="studio-aide" id="aide-mode" style="margin:0 0 6px">Photo prise toute seule dès que la pièce ne bouge plus (une seule par position).</p>
-      <p style="margin:4px 0">
-        <button type="button" class="discret petit" id="fond">Refaire le fond (table vide)</button>
-        <select id="choix-camera" hidden aria-label="Caméra"></select></p>
-      <p style="margin:4px 0 8px;display:flex;align-items:center;gap:8px"><span>Zoom</span>
-        <input type="range" id="zoom" min="1" max="4" step="0.1" value="1" style="flex:1"><strong id="zoom-valeur">×1</strong></p>
+      <div class="studio-bloc studio-prise">
+        <div class="studio-ligne"><strong>Prise de vue</strong>
+          <span class="segmente"><label><input type="radio" name="mode" value="auto" id="auto" checked><span>Automatique</span></label><label><input type="radio" name="mode" value="manuel" id="manuel"><span>Manuel (Espace)</span></label></span></div>
+        <p class="studio-aide" id="aide-mode">Photo prise toute seule dès que la pièce ne bouge plus (une seule par position).</p>
+        <div class="studio-ligne"><span>Zoom</span>
+          <input type="range" id="zoom" min="1" max="4" step="0.1" value="1" aria-label="Zoom"><strong id="zoom-valeur">×1</strong></div>
+        <div class="studio-ligne">
+          <button type="button" class="discret petit" id="fond">Refaire le fond (table vide)</button>
+          <select id="choix-camera" hidden aria-label="Caméra"></select></div>
+      </div>
     </div>
-    <div id="lien-securise" class="studio-piece" hidden>
+    <div id="lien-securise" class="studio-bloc" hidden>
       <strong>Photo automatique :</strong> ouvrez l'adresse sécurisée <a id="adresse-securisee" href="#"></a>.
       <div class="studio-aide">Le téléphone affiche une fois un avertissement : touchez « Paramètres avancés » puis « Continuer » (c'est votre PC).</div>
     </div>
-    <div class="studio-piece vide" id="piece">Aucune pièce : prenez d'abord <strong>l'étiquette</strong> en photo.</div>
-    <button type="button" class="studio-declencheur" id="declencheur">{{ icone('photo') }}<span>Photo</span></button>
-    <input type="file" id="prise" accept="image/*" capture="environment" hidden>
-    <div class="studio-etat" id="etat"></div>
+    <div class="studio-commande">
+      <div class="studio-piece vide" id="piece">Aucune pièce : prenez d'abord <strong>l'étiquette</strong> en photo.</div>
+      <button type="button" class="studio-declencheur" id="declencheur">{{ icone('photo') }}<span>Photo</span></button>
+      <input type="file" id="prise" accept="image/*" capture="environment" hidden>
+      <div class="studio-etat" id="etat" role="status"></div>
+      <button type="button" class="secondaire studio-suivante" id="terminer">Pièce suivante (oublier la pièce en cours)</button>
+    </div>
     <div class="studio-vignettes" id="vignettes"></div>
-    <p style="margin-top:12px"><label><input type="checkbox" id="garder-etiquette"> Garder aussi la photo de l'étiquette dans l'annonce</label></p>
-    <p><button type="button" class="secondaire" id="terminer">Pièce suivante (oublier la pièce en cours)</button></p>
-    <p class="studio-aide">Téléphone fixé sur son support, au-dessus de la pièce.<br>
-      1. Photo de <strong>l'étiquette</strong> : la pièce est reconnue toute seule (pas besoin du Zebra).<br>
-      2. Photos de la pièce : elles sont rangées dessus, et apparaissent sur le PC.<br>
-      3. Pièce suivante : photo de <strong>son</strong> étiquette, et ainsi de suite.</p>
+    <div class="studio-notice">
+      <label class="case-ligne"><input type="checkbox" id="garder-etiquette"><span>Garder aussi la photo de l'étiquette dans l'annonce</span></label>
+      <p class="studio-aide">Téléphone fixé sur son support, au-dessus de la pièce.</p>
+      <ol class="etapes studio-aide">
+        <li>Photo de <strong>l'étiquette</strong> : la pièce est reconnue toute seule (pas besoin du Zebra).</li>
+        <li>Photos de la pièce : elles sont rangées dessus, et apparaissent sur le PC.</li>
+        <li>Pièce suivante : photo de <strong>son</strong> étiquette, et ainsi de suite.</li></ol>
+    </div>
   </main>
   <script src="{{ url_for('static', filename='photos.js') }}?v={{ version }}"></script>
   <script>
@@ -181,7 +175,7 @@
             calque.innerHTML = '';
             cadres().forEach(function (q, i) {
               var d = document.createElement('div');
-              d.style.cssText = 'position:absolute;border:2px ' + (edition ? 'solid #facc15' : 'dashed rgba(250,204,21,.8)') + ';left:' + (q.x * 100) + '%;top:' + (q.y * 100) + '%;width:' + (q.w * 100) + '%;height:' + (q.h * 100) + '%;color:#facc15;font:700 12px sans-serif;padding:2px';
+              d.className = 'cadre-zoom' + (edition ? ' edition' : ''); d.style.cssText = 'left:' + (q.x * 100) + '%;top:' + (q.y * 100) + '%;width:' + (q.w * 100) + '%;height:' + (q.h * 100) + '%';
               d.textContent = i + 1; calque.appendChild(d);
             });
             var n = cadres().length;
@@ -202,7 +196,7 @@
           calque.addEventListener('pointerdown', function (e) {
             if (!edition) { return; }
             e.preventDefault(); depart = point(e); calque.setPointerCapture(e.pointerId);
-            trace = document.createElement('div'); trace.style.cssText = 'position:absolute;border:2px solid #22c55e'; calque.appendChild(trace);
+            trace = document.createElement('div'); trace.className = 'cadre-zoom trace'; calque.appendChild(trace);
           });
           calque.addEventListener('pointermove', function (e) {
             if (!depart) { return; }
@@ -248,7 +242,7 @@
               c.getContext('2d').drawImage(video, 0, 0);
               return new Promise(function (ok) { c.toBlob(ok, 'image/jpeg', 0.92); });
             }).then(recadrer).then(function (blob) {
-              video.style.opacity = '.3'; setTimeout(function () { video.style.opacity = '1'; }, 150);
+              var sc = video.parentNode; sc.classList.remove('obturateur'); void sc.offsetWidth; sc.classList.add('obturateur');
               en_cours++; dire('Envoi… (' + en_cours + ')');
               file = file.then(function () { return traiter(blob); }).then(function () { en_cours--; });
             }).then(function () { occupe = false; }, function () { occupe = false; });

@@ -37,7 +37,7 @@
         </div>
       </div>
       <div class="wolfy-voix" id="wolfy-voix" data-piece="{{ courant.code }}">
-        <button type="button" class="bouton secondaire" id="wolfy-mains-libres" title="Wolfy écoute en continu : dites le grade, les défauts, puis « suivant »">🎤 Wolfy mains libres</button>
+        <button type="button" class="bouton secondaire" id="wolfy-mains-libres" title="Wolfy écoute en continu : dites le grade, les défauts, puis « suivant »">{% include "_wolfy_tete.html" %}<span class="libelle">Wolfy mains libres</span></button>
         <input type="text" id="wolfy-texte" placeholder="Ou écrivez / dictez (Windows + H) : « grade B, tache en haut à gauche, suivant » puis Entrée" autocomplete="off">
         <span class="wolfy-reponse doux petit" id="wolfy-reponse" aria-live="polite"></span>
       </div>

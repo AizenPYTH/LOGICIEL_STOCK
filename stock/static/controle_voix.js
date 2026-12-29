@@ -106,13 +106,13 @@
   }
   function demarrer() {
     actif = true; sessionStorage.setItem(CLE, '1');
-    bouton.classList.add('ia-ecoute'); bouton.textContent = '🎤 Wolfy écoute… (cliquer pour arrêter)';
+    bouton.classList.add('ia-ecoute'); bouton.querySelector('.libelle').textContent = 'Wolfy écoute… (cliquer pour arrêter)'; bouton.querySelector('.wolfy-presence').classList.add('ecoute');
     afficher('Parlez : « grade B, petite tache en haut à gauche, coque parfaite, suivant ».');
     ecouter();
   }
   function arreter() {
     actif = false; sessionStorage.removeItem(CLE);
-    bouton.classList.remove('ia-ecoute'); bouton.textContent = '🎤 Wolfy mains libres';
+    bouton.classList.remove('ia-ecoute'); bouton.querySelector('.libelle').textContent = 'Wolfy mains libres'; bouton.querySelector('.wolfy-presence').classList.remove('ecoute');
     if (reco) { try { reco.abort(); } catch (x) { /* rien */ } }
   }
   function sansMicro() {

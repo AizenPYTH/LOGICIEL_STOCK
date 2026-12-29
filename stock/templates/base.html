@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f6f7f9">
+  <meta name="theme-color" content="#dfe7ec">
   <link rel="icon" href="{{ url_for('static', filename='logiciel.png') }}">
   <title>{{ "DÉMO · " if mode_demo }}{% block titre %}SNOWOLF{% endblock %} — SNOWOLF</title>
-  <link rel="preload" href="{{ url_for('static', filename='polices/instrument-sans-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="{{ url_for('static', filename='polices/mona-sans-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="{{ url_for('static', filename='polices/jetbrains-mono-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ version }}">
+  {% include "_tete.html" %}
   {% block tete %}{% endblock %}
 </head>
 <body{{ " data-bureau" if bureau }}{{ " data-demo" if mode_demo }}>
@@ -22,9 +22,8 @@
 {%- endmacro %}
 <div class="cadre">
   <aside class="rail">
-    <a class="rail-marque" href="{{ url_for('stock.accueil') }}">
-      <span class="carre-marque">SW</span>
-      <span><strong>SNOWOLF</strong><small>Pièces détachées MacBook</small></span>
+    <a class="rail-marque" href="{{ url_for('stock.accueil') }}" title="SNOWOLF · Pièces détachées MacBook">
+      {% include "_logo.html" %}
     </a>
     <nav aria-label="Menu principal">
       {{ lien('stock.accueil', ('stock.accueil', 'stock.historique', 'stock.recherche'), "Aujourd'hui", 'tableau') }}
@@ -92,13 +91,16 @@
                aria-label="Scanner ou chercher" autocomplete="off" data-scan-global>
         <kbd title="Raccourci : touche /">/</kbd>
       </form>
+      <div class="barre-droite">
       <button type="button" class="bouton-palette" data-palette title="Actions rapides et raccourcis (Ctrl+K, ou ? pour l'aide)">{{ icone('eclair') }}<span>Actions</span><kbd>Ctrl K</kbd></button>
+      <button type="button" class="bouton-theme" data-theme-bouton title="Thème clair ou sombre" aria-label="Changer de thème">{{ icone('soleil', classe='soleil') }}{{ icone('lune', classe='lune') }}</button>
       <form class="barre-operateur" action="{{ url_for('stock.choisir_operateur') }}" method="post" title="Opérateur noté dans l'historique">
         {{ icone('utilisateur') }}
         <input id="operateur" type="text" name="operateur" value="{{ operateur or '' }}" placeholder="Opérateur"
                aria-label="Opérateur" onchange="this.form.submit()">
         <input type="hidden" name="retour" value="{{ request.full_path if request.method == 'GET' else url_for('stock.accueil') }}">
       </form>
+      </div>
     </header>
     <main class="contenu">
       {% with messages = get_flashed_messages(with_categories=true) %}
@@ -157,6 +159,8 @@
 </script>
 <script src="{{ url_for('static', filename='photos.js') }}?v={{ version }}"></script>
 <script src="{{ url_for('static', filename='app.js') }}?v={{ version }}"></script>
+<script src="{{ url_for('static', filename='snowolf.js') }}?v={{ version }}"></script>
+<script type="speculationrules">{"prefetch":[{"where":{"selector_matches":".rail-lien"},"eagerness":"moderate"}]}</script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

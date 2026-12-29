@@ -1,0 +1,7 @@
+{# Thème et feuilles de style, communs à toutes les pages. #}
+  <script>/* thème posé avant le premier affichage : jamais de flash */
+    (function () { var t; try { t = localStorage.getItem('theme'); } catch (e) {} if (!t) { t = matchMedia('(prefers-color-scheme: dark)').matches ? 'sombre' : 'clair'; } document.documentElement.setAttribute('data-theme', t); })();
+  </script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='tokens.css') }}?v={{ version }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ version }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='snowolf.css') }}?v={{ version }}">

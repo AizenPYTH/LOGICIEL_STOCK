@@ -1,0 +1,121 @@
+/* ==========================================================================
+   SNOWOLF · tokens.css — « Nuit polaire »
+   Toutes les variables du logiciel. Chargé AVANT style.css et snowolf.css.
+   Les noms historiques (--fond, --surface, --bord…) sont gardés : aucun modèle à changer.
+   Thème : <html data-theme="clair | sombre">.
+   Règle d'or : le bleu glacier signale ce qui est VIVANT (focus, sélection, micro, scan), rien d'autre.
+   ========================================================================== */
+
+@font-face { font-family: "Mona Sans"; font-style: normal; font-weight: 200 900; font-stretch: 75% 125%; font-display: swap;
+  src: url("polices/mona-sans-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Mona Sans"; font-style: normal; font-weight: 200 900; font-stretch: 75% 125%; font-display: swap;
+  src: url("polices/mona-sans-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02AF, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 400 700; font-display: swap;
+  src: url("polices/jetbrains-mono-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212; }
+@font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 400 700; font-display: swap;
+  src: url("polices/jetbrains-mono-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02AF, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0; }
+/* Chiffres alignés pour les colonnes (sous-ensemble 0-9 d'Inter, 4 Ko) : ceux de Mona Sans ont un zéro barré. */
+@font-face { font-family: "Chiffres"; font-weight: 100 900; font-display: swap; src: url("polices/chiffres-tabulaires.woff2") format("woff2"); unicode-range: U+30-39; }
+
+:root {
+  color-scheme: light;
+  /* Plans, du plus loin au plus proche */
+  --cadre: #dfe7ec;            /* le châssis : menu et barre du haut */
+  --fond: #f3f6f8;             /* la feuille de glace */
+  --fond-2: #e8eef2;           /* creux : pistes, puces, pastilles */
+  --surface: #ffffff;          /* cartes, champs */
+  --surface-2: #f8fafb;        /* en-têtes, pieds, survol léger */
+  --survol: #f0f5f8;
+  --verre: rgba(255, 255, 255, .82);
+  /* Traits */
+  --bord: #dbe4e9;
+  --bord-fort: #b9c8d1;
+  /* Encres */
+  --texte: #0b1a24;
+  --texte-2: #344853;
+  --doux: #526671;
+  --tres-doux: #546873;
+  /* Glacier : ce qui est vivant */
+  --accent: #0b7392;
+  --accent-fonce: #075a74;
+  --accent-doux: #dff2f8;
+  --accent-bord: #94d0e2;
+  --sur-accent: #ffffff;
+  --glace: #8adcf2;
+  --halo: rgba(11, 115, 146, .22);
+  /* Action principale : encre polie en clair, glace en sombre */
+  --action: #10242f;
+  --action-survol: #1b3a4a;
+  --sur-action: #ffffff;
+  --action-reflet: rgba(255, 255, 255, .16);
+  /* États */
+  --ok: #0a7350;        --ok-vif: #17a673;        --ok-doux: #e0f4ec;        --ok-bord: #a4dcc6;        --ok-texte: #075a3e;
+  --attention: #8f5006; --attention-vif: #e2901b; --attention-doux: #fdf1dd; --attention-bord: #f0cf97; --attention-texte: #6f3d03;
+  --danger: #b4300f;    --danger-vif: #e4502b;    --danger-doux: #fdebe5;    --danger-bord: #f2bcab;    --danger-texte: #8a230a;
+  --violet: #5746b8;    --violet-doux: #eeebfb;
+  /* Grades : la pureté de la glace. A plein, B franc, C pâle ; au-delà, ambre puis rouge. */
+  --grade-a: #0a5a74;   --grade-a-texte: #ffffff;
+  --grade-b: #6cc3dc;   --grade-b-texte: #06222d;
+  --grade-c: #cfe5ed;   --grade-c-texte: #14323f;
+  --grade-d: #f6cf8d;   --grade-d-texte: #4d2a02;
+  --grade-n: #b4300f;   --grade-n-texte: #ffffff;
+  /* Panneau « nuit » : le bilan du jour, la scène du studio */
+  --nuit: #0c1c26;  --nuit-2: #14303f;  --nuit-texte: #f0f7fa;  --nuit-doux: #a3bac6;  --nuit-bord: rgba(160, 215, 235, .16);
+
+  /* Typographie */
+  --police: "Mona Sans", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --chiffres: "Chiffres", var(--police);
+  --mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --t-xs: 12px;  --t-s: 13px;  --t-m: 15px;  --t-l: 17px;  --t-xl: 21px;  --t-2xl: 30px;  --t-3xl: 44px;
+  --large: 112%;               /* largeur des titres (axe wdth de Mona Sans) */
+
+  /* Espacements : grille de 4 px */
+  --e1: 4px;  --e2: 8px;  --e3: 12px;  --e4: 16px;  --e5: 20px;  --e6: 24px;  --e8: 32px;  --e10: 40px;  --e12: 48px;
+
+  /* Rayons : plus l'objet est petit, plus l'angle est vif */
+  --rayon-xs: 5px;  --rayon-petit: 8px;  --rayon: 12px;  --rayon-grand: 16px;  --rayon-rond: 999px;
+
+  /* Profondeur */
+  --ombre: 0 1px 2px rgba(11, 32, 44, .05);
+  --ombre-posee: 0 1px 2px rgba(11, 32, 44, .08), 0 4px 12px -4px rgba(11, 32, 44, .08);
+  --ombre-haute: 0 2px 6px rgba(11, 32, 44, .07), 0 18px 44px -12px rgba(11, 32, 44, .26);
+  --reflet: inset 0 1px 0 rgba(255, 255, 255, .8);
+  --voile: rgba(11, 26, 36, .42);
+
+  /* Mouvement : toujours entre 90 et 300 ms */
+  --d-instant: 90ms;  --d-rapide: 150ms;  --d-normal: 220ms;  --d-lent: 300ms;
+  --c-sortie: cubic-bezier(.16, 1, .3, 1);      /* arrive vite, se pose */
+  --c-standard: cubic-bezier(.2, 0, 0, 1);
+  --c-ressort: cubic-bezier(.34, 1.4, .64, 1);  /* validation seulement */
+  --transition: var(--d-rapide) var(--c-standard);
+
+  /* Gabarit */
+  --rail: 244px;  --barre-h: 60px;  --champ-h: 40px;
+}
+
+:root[data-theme="sombre"] {
+  color-scheme: dark;
+  --cadre: #060c11;  --fond: #0b141a;  --fond-2: #17242d;  --surface: #111d25;  --surface-2: #14222b;  --survol: #182731;
+  --verre: rgba(17, 29, 37, .8);
+  --bord: #1f2f39;  --bord-fort: #3a4f5b;
+  --texte: #ecf4f7;  --texte-2: #bccbd3;  --doux: #93a7b2;  --tres-doux: #8397a2;
+  --accent: #7dd3eb;  --accent-fonce: #a8e4f4;  --accent-doux: #12313d;  --accent-bord: #2d6377;  --sur-accent: #04222d;
+  --glace: #8adcf2;  --halo: rgba(125, 211, 235, .28);
+  --action: #a5e3f4;  --action-survol: #c4eefa;  --sur-action: #05202b;  --action-reflet: rgba(255, 255, 255, .5);
+  --ok: #5fd3a5;        --ok-vif: #2fbd86;        --ok-doux: #0f2f26;        --ok-bord: #1f5b48;        --ok-texte: #a6ebcf;
+  --attention: #f0b45c; --attention-vif: #e2901b; --attention-doux: #33260f; --attention-bord: #644a1b; --attention-texte: #f7d49b;
+  --danger: #ff947a;    --danger-vif: #ec5f3b;    --danger-doux: #3a1a13;    --danger-bord: #703020;    --danger-texte: #ffc2b2;
+  --violet: #b4a8f5;    --violet-doux: #262044;
+  --grade-a: #9be2f5;  --grade-a-texte: #04222d;
+  --grade-b: #3f8ea9;  --grade-b-texte: #ffffff;
+  --grade-c: #20414f;  --grade-c-texte: #cdebf4;
+  --grade-d: #7a5213;  --grade-d-texte: #ffe9c4;
+  --grade-n: #d8512f;  --grade-n-texte: #180400;
+  --nuit: #0f2029;  --nuit-2: #17394a;
+  --ombre: none;
+  --ombre-posee: 0 1px 2px rgba(0, 0, 0, .4);
+  --ombre-haute: 0 0 0 1px rgba(160, 215, 235, .08), 0 24px 60px -12px rgba(0, 0, 0, .75);
+  --reflet: inset 0 1px 0 rgba(190, 230, 245, .06);
+  --voile: rgba(3, 8, 12, .66);
+}
+:root[data-theme="sombre"] .grade.B, :root[data-theme="sombre"] input[value="B"]:checked + span { --grade-b: #2f7b95; }

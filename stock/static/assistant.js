@@ -78,7 +78,7 @@
     if (micro) { micro.disabled = bouton.disabled; }
     var r = document.getElementById('ia-reflechit');
     if (on && !r) {
-      r = ajouter('ia-bot', '<span class="ia-points"><i></i><i></i><i></i></span> Je regarde…');
+      r = ajouter('ia-bot', document.getElementById('ia-tete').innerHTML + '<span class="ia-points"><i></i><i></i><i></i></span> Je regarde…');
       r.id = 'ia-reflechit';
     } else if (!on && r) { r.remove(); }
   }
@@ -93,7 +93,7 @@
     (d.evenements || []).forEach(function (e) {
       if (e.type === 'outil') { outils.push(NOMS[e.outil] || e.outil); }
       else if (e.type === 'texte') {
-        if (outils.length) { ajouter('ia-note', '🔎 ' + echapper(Array.from(new Set(outils)).join(', '))); outils = []; }
+        if (outils.length) { ajouter('ia-note', echapper(Array.from(new Set(outils)).join(', '))); outils = []; }
         ajouter('ia-bot', markdown(e.texte));
       } else if (e.type === 'action') {
         ajouter('ia-note' + (e.erreur ? ' ia-erreur' : ' ia-ok'), echapper(e.texte));
@@ -162,10 +162,10 @@
     setTimeout(function () { champ.focus(); fetch('/assistant/api/dictee', { method: 'POST', credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
       .then(function (r) { return r.json(); })
       .then(function (d) {
-        info(d.windows ? '🎤 Parlez : la dictée de Windows écrit dans la case. Puis Entrée pour envoyer.'
-                       : '🎤 Pour dicter : touches Windows + H (sur téléphone, le micro du clavier).');
+        info(d.windows ? 'Parlez : la dictée de Windows écrit dans la case. Puis Entrée pour envoyer.'
+                       : 'Pour dicter : touches Windows + H (sur téléphone, le micro du clavier).');
       })
-      .catch(function () { info('🎤 Pour dicter : touches Windows + H.'); });
+      .catch(function () { info('Pour dicter : touches Windows + H.'); });
     }, 400);
   }
   function arreter() { ecoute = false; micro.classList.remove('ia-ecoute'); if (reco) { try { reco.stop(); } catch (e) { /* déjà fini */ } } }
@@ -187,7 +187,7 @@
       if (!entendu && e.error !== 'no-speech' && e.error !== 'aborted') { Reco = null; dicteeWindows(); }
     };
     reco.onend = function () { var etait = ecoute; arreter(); if (etait && entendu) { info('Relisez puis Entrée pour envoyer.'); champ.focus(); } };
-    try { reco.start(); ecoute = true; micro.classList.add('ia-ecoute'); info('🎤 Je vous écoute… (cliquez encore sur 🎤 pour arrêter)'); }
+    try { reco.start(); ecoute = true; micro.classList.add('ia-ecoute'); info('Je vous écoute… (cliquez encore sur le micro pour arrêter)'); }
     catch (e) { Reco = null; dicteeWindows(); }
   });
 
@@ -210,5 +210,11 @@
     var r = document.getElementById('ia-reflechit'); if (r) { r.remove(); }
     fil.scrollTop = fil.scrollHeight;
   }
-  if (zone.getAttribute('data-actif') === '1') { champ.focus(); }
+  if (zone.getAttribute('data-actif') === '1') {
+    champ.focus();
+    // Question posée depuis l'accueil : elle part toute seule ; bouton micro : l'écoute démarre.
+    var q = new URLSearchParams(location.search);
+    if (q.get('demande') || q.get('micro')) { history.replaceState(null, '', location.pathname); }
+    if (q.get('demande')) { champ.value = q.get('demande'); envoyer(); } else if (q.get('micro')) { micro.click(); }
+  }
 })();

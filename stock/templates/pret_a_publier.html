@@ -8,9 +8,9 @@
   <a class="bouton secondaire" href="{{ url_for('stock.ebay_annonces') }}">{{ icone('ebay') }}Annonces eBay</a>
 {% endcall %}
 
-<div class="grille-stats" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px">
-  <div class="carte" style="padding:14px"><div class="doux petit">Prêtes</div><div style="font-size:28px;font-weight:700;color:var(--succes, #12805c)">{{ prets|length }}</div></div>
-  <div class="carte" style="padding:14px"><div class="doux petit">Incomplètes</div><div style="font-size:28px;font-weight:700;color:var(--attention, #b54708)">{{ incomplets|length }}</div></div>
+<div class="grille-stats">
+  <div class="carte" style="padding:14px"><div class="doux petit">Prêtes</div><div style="font-size:28px;font-weight:700;color:var(--ok)">{{ prets|length }}</div></div>
+  <div class="carte" style="padding:14px"><div class="doux petit">Incomplètes</div><div style="font-size:28px;font-weight:700;color:var(--attention)">{{ incomplets|length }}</div></div>
   <div class="carte" style="padding:14px"><div class="doux petit">Pièces prêtes</div><div style="font-size:28px;font-weight:700">{{ prets|sum(attribute='dispo') }}</div></div>
 </div>
 

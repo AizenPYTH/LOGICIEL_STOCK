@@ -22,7 +22,7 @@
           <tr>
             <td><a class="code" href="{{ url_for('stock.piece', code=p.code) }}">{{ p.code }}</a>{% if p.dommage %} <span class="badge danger" title="{{ p.dommage_note }}">défaut</span>{% endif %}</td>
             <td><a class="code" href="{{ url_for('stock.mac', code=p.mac_code) }}">{{ p.mac_code }}</a><div class="sous">{{ p.numero_serie or '' }}</div></td>
-            <td class="code">{{ p.lot_code|palette }}</td>
+            <td class="nom-palette">{{ p.lot_code|palette }}</td>
             <td>{% if p.bac_code %}<a class="code" href="{{ url_for('stock.bac', code=p.bac_code) }}">{{ p.bac_code }}</a><div class="sous">{{ p.emplacement or '' }}</div>{% else %}<span class="badge attention">à ranger</span>{% endif %}</td>
             <td>{{ badge(p.statut, STATUTS_PIECE) }}</td>
             <td>{% if p.statut not in ('vendue', 'reservee') %}

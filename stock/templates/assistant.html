@@ -3,7 +3,7 @@
 {% block titre %}Wolfy{% endblock %}
 {% block fil %}<strong>Wolfy · assistant IA</strong>{% endblock %}
 {% block contenu %}
-{% call tete("Wolfy", "Votre assistant IA. Écrivez ou dictez (🎤) en français : il lit le stock, les ventes et eBay, et fait les actions. Tout ce qui modifie attend votre OK.", surtitre="Claude") %}
+{% call tete("Wolfy", "Votre assistant IA. Écrivez ou dictez en français : il lit le stock, les ventes et eBay, et fait les actions. Tout ce qui modifie attend votre OK.", surtitre="Claude") %}
   <button type="button" class="bouton secondaire" id="ia-nouvelle">{{ icone('plus') }}Nouvelle discussion</button>
   <a class="bouton secondaire" href="#ia-reglages" onclick="document.getElementById('ia-reglages').open = true">{{ icone('reglages') }}Réglages</a>
 {% endcall %}
@@ -25,10 +25,11 @@
 </section>
 {% endif %}
 
+<template id="ia-tete"><span class="wolfy-presence reflechit" aria-hidden="true"></span></template>
 <section class="carte ia" id="ia" data-actif="{{ 1 if reg.cle_presente else 0 }}">
   <div class="ia-fil" id="ia-fil">
-    <div class="ia-msg ia-bot"><div class="ia-bulle">Salut, moi c'est <strong>Wolfy</strong> 🐺 Écris ou appuie sur 🎤 pour me parler. Exemples :
-      <ul>
+    <div class="ia-msg ia-bot"><div class="ia-bulle">Salut, moi c'est <strong>Wolfy</strong>. Écris, ou appuie sur le micro pour me parler. Exemples :
+      <ul class="ia-exemples">
         <li>« Quels trackpads et ventilateurs ne se vendent pas ? »</li>
         <li>« Ajoute une palette Foxway “Décembre” : 5 écrans A1708 gris, 3 top cases A2338 »</li>
         <li>« Passe P-00123 et P-00124 en grade C »</li>
@@ -38,7 +39,7 @@
   </div>
   <form class="ia-saisie" id="ia-form">
     <textarea id="ia-texte" rows="2" placeholder="Écrivez votre demande… (Entrée pour envoyer, Maj+Entrée pour aller à la ligne)" {{ 'disabled' if not reg.cle_presente }}></textarea>
-    <button type="button" class="bouton secondaire" id="ia-micro" title="Dicter (parler au lieu d'écrire)" {{ 'disabled' if not reg.cle_presente }}>🎤</button>
+    <button type="button" class="bouton secondaire" id="ia-micro" title="Dicter (parler au lieu d'écrire)" aria-label="Dicter" {{ 'disabled' if not reg.cle_presente }}>{{ icone('micro') }}</button>
     <button type="submit" class="bouton" id="ia-envoyer" {{ 'disabled' if not reg.cle_presente }}>{{ icone('envoyer') }}Envoyer</button>
   </form>
   <div class="ia-dictee doux petit" id="ia-dictee" hidden></div>
