@@ -168,7 +168,7 @@
       .catch(function () { info('🎤 Pour dicter : touches Windows + H.'); });
     }, 400);
   }
-  function arreter() { ecoute = false; micro.classList.remove('ia-ecoute'); if (reco) { try { reco.stop(); } catch (e) { /* déjà fini */ } } }
+  function arreter() { ecoute = false; micro.classList.remove('ia-ecoute'); zone.classList.remove('ia-wolfy-ecoute'); if (reco) { try { reco.stop(); } catch (e) { /* déjà fini */ } } }
   micro.addEventListener('click', function () {
     if (ecoute) { arreter(); return; }
     if (!Reco) { dicteeWindows(); return; }
@@ -187,7 +187,7 @@
       if (!entendu && e.error !== 'no-speech' && e.error !== 'aborted') { Reco = null; dicteeWindows(); }
     };
     reco.onend = function () { var etait = ecoute; arreter(); if (etait && entendu) { info('Relisez puis Entrée pour envoyer.'); champ.focus(); } };
-    try { reco.start(); ecoute = true; micro.classList.add('ia-ecoute'); info('🎤 Je vous écoute… (cliquez encore sur 🎤 pour arrêter)'); }
+    try { reco.start(); ecoute = true; micro.classList.add('ia-ecoute'); zone.classList.add('ia-wolfy-ecoute'); info('🎤 Je vous écoute… (cliquez encore sur 🎤 pour arrêter)'); }
     catch (e) { Reco = null; dicteeWindows(); }
   });
 

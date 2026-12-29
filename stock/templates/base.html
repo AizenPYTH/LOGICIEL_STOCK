@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f7f9">
+  <script>try { if (!sessionStorage.getItem('sw-intro')) { document.documentElement.classList.add('intro'); sessionStorage.setItem('sw-intro', '1'); } } catch (e) {}</script>
   <link rel="icon" href="{{ url_for('static', filename='logiciel.png') }}">
   <title>{{ "DÉMO · " if mode_demo }}{% block titre %}SNOWOLF{% endblock %} — SNOWOLF</title>
   <link rel="preload" href="{{ url_for('static', filename='polices/instrument-sans-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
@@ -23,7 +24,7 @@
 <div class="cadre">
   <aside class="rail">
     <a class="rail-marque" href="{{ url_for('stock.accueil') }}">
-      <span class="carre-marque">SW</span>
+      <img class="logo-marque" src="{{ url_for('static', filename='img/snowolf.png') }}" alt="" width="34" height="34">
       <span><strong>SNOWOLF</strong><small>Pièces détachées MacBook</small></span>
     </a>
     <nav aria-label="Menu principal">
