@@ -36,7 +36,7 @@ from .trading import EAN_NON_APPLICABLE, NS, _appel, _cdata, _t, _x, adresse_exp
 
 journal = logging.getLogger(__name__)
 
-MAX_ANNONCES = 200
+MAX_ANNONCES = 400
 MAX_PHOTOS = 24
 PAGES_HTML = 5
 OPERATEUR = "Copie d'annonces"
@@ -355,6 +355,8 @@ def lire_item(racine) -> dict:
         "aspects": aspects,
         "photos": photos[:MAX_PHOTOS],
         "ean": _t(item, "ProductListingDetails/EAN") or "",
+        "sku_source": _t(item, "SKU")[:50],
+        "sku": _t(item, "SKU")[:50] or None,
         "vendeur": _t(item, "Seller/UserID"),
         "statut_source": _t(vente, "ListingStatus"),
         "variantes": item.find(NS + "Variations") is not None,
@@ -740,7 +742,9 @@ def appliquer_formulaire(dossier: Path, f) -> dict | None:
         q = quantite_pour_toutes or (f.get(f"quantite_{n}") or "").strip()
         if q.isdigit() and int(q) > 0:
             a["quantite"] = int(q)
-        a["sku"] = f"{prefixe}{n}" if prefixe else None
+        # Le SKU de l'annonce d'origine est gardé tel quel ; un préfixe se met devant (sans SKU : préfixe + numéro).
+        base = a.get("sku_source") or ""
+        a["sku"] = f"{prefixe}{base or n}"[:50] if prefixe else (base or None)
         if a.get("resultat", {}).get("statut") == "verifiee":
             a["resultat"] = None   # modifiée : à revérifier
     ecrire_lot(dossier, lot)

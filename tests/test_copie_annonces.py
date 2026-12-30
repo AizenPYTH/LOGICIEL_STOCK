@@ -6,7 +6,7 @@ from test_ebay import FauxEbay, configurer, ebay  # noqa: F401 (fixture)
 from stock.ebay import classement, copie, synchro
 
 ITEM = """<?xml version="1.0" encoding="utf-8"?><GetItemResponse xmlns="urn:ebay:apis:eBLBaseComponents">
-<Ack>Success</Ack><Item><ItemID>{n}</ItemID><Title>{titre}</Title>
+<Ack>Success</Ack><Item><ItemID>{n}</ItemID><SKU>O5-{n}</SKU><Title>{titre}</Title>
 <Description><![CDATA[<p>Écran testé.</p><script>alert(1)</script>]]></Description>
 <PrimaryCategory><CategoryID>43304</CategoryID><CategoryName>Écrans LCD</CategoryName></PrimaryCategory>
 <StartPrice currencyID="EUR">29.90</StartPrice><Quantity>5</Quantity>
@@ -284,6 +284,7 @@ def test_fichier_pour_un_autre_compte(client, app, conn, ebay):
     assert ligne[entete[0]] == "Add" and ligne["*Format"] == "FixedPrice" and ligne["*Duration"] == "GTC"
     assert ligne["*StartPrice"] == "19.90" and ligne["ShippingProfileName"] == "Colissimo 48h"
     assert ligne["*Location"] == "Lyon" and ligne["PostalCode"] == "69001"
+    assert ligne["CustomLabel"] == "O5-226500000008"          # même SKU que sur le compte d'origine
     assert ligne["PicURL"].startswith("https://") and "C:Marque" in entete
     assert not [e for e in envoyes if e[0] in ("publier", "verifier")]   # rien n'est publié
     assert client.get("/ebay/copier/fichier/..%2Fstock.db").status_code == 404
@@ -365,3 +366,21 @@ def test_arreter_la_lecture(client, app, conn, ebay):
     assert lot["etat"] == "pret" and 0 < len(lot["annonces"]) < 60
     assert "Lecture arrêtée" in lot["messages"][-1]
     assert "Nouveau lot" in client.get("/ebay/copier").get_data(as_text=True)
+
+
+def test_lien_de_240(conn, ebay):
+    configurer(conn, connecte=True)
+
+    def recherche(_corps, params):
+        debut, n = int(params["offset"]), int(params["limit"])
+        return 200, {"total": 400, "itemSummaries": [{"legacyItemId": str(226500000000 + i)}
+                                                     for i in range(debut, min(400, debut + n))]}
+    ebay.repondre("GET", "/buy/browse/v1/item_summary/search", corps=recherche)
+    ebay.repondre("POST", "/identity/v1/oauth2/token", corps={"access_token": "APP", "expires_in": 7200})
+    lien = "https://www.ebay.fr/sch/43304/i.html?_ssn=snowwolfsas&LH_ItemCondition=1000&_ipg=240"
+    n1, _ = copie.numeros_depuis_liens(conn, [lien])
+    assert len(n1) == 240 and len(set(n1)) == 240
+    n2, _ = copie.numeros_depuis_liens(conn, [lien.replace("_ipg=240", "_ipg=120") + "&_pgn=3"])
+    assert len(n2) == 120 and n2[0] == "226500000240" and not set(n1) & set(n2)
+    n3, _ = copie.numeros_depuis_liens(conn, [lien.replace("_ipg=240", "_ipg=120") + "&_pgn=4"])
+    assert len(n3) == 40 and len(set(n1 + n2 + n3)) == 400

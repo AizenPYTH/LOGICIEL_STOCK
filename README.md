@@ -973,7 +973,7 @@ fonctionner (onglet *Pièces*).
 
 **Annonces eBay → « Copier des annonces ».**
 
-1. Collez un ou plusieurs liens, un par ligne (200 annonces au maximum par lot) :
+1. Collez un ou plusieurs liens, un par ligne (400 annonces au maximum par lot) :
    - une annonce : `https://www.ebay.fr/itm/…` ou juste son numéro ;
    - une recherche : `https://www.ebay.fr/sch/i.html?_ssn=snowolf_store&_nkw=ecran+redmi` (vendeur + mots) ;
    - une catégorie eBay (`…/b/…`) ou une boutique (`…/str/…`).
