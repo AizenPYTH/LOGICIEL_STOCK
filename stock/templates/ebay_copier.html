@@ -32,6 +32,8 @@
   </form>
 </section>
 
+{% if nb_historique %}<p class="doux petit">{{ nb_historique }} annonce{{ 's' if nb_historique > 1 }} déjà copiée{{ 's' if nb_historique > 1 }} (fichier ou compte) : elles arriveront décochées dans les prochains lots.
+  <form method="post" style="display:inline" onsubmit="return confirm('Oublier la liste des annonces déjà copiées ?')"><input type="hidden" name="action" value="oublier_historique"><button type="submit" class="discret petit">Oublier cette liste</button></form></p>{% endif %}
 <section class="carte" id="autre-compte">
   <div class="carte-tete"><h2>{{ icone('lien') }}Autre compte eBay (celui d'un collègue, d'un associé…)</h2>
     {% if autre_connecte %}<span class="badge ok">Connecté : {{ autre or 'oui' }}</span>{% endif %}</div>
@@ -71,6 +73,7 @@
     <h2>{{ {'lecture': 'Lecture des annonces…', 'verification': 'Vérification chez eBay (rien n\'est publié)…', 'publication': 'Publication en cours…', 'export': 'Création du fichier (photos comprises si demandé)…'}[lot.etat] }}</h2>
     <p><strong>{{ lot.progres.faits }}</strong> / {{ lot.progres.total or '…' }}{% if lot.progres.en_cours %} — {{ lot.progres.en_cours }}{% endif %}</p>
     <progress max="{{ lot.progres.total or 1 }}" value="{{ lot.progres.faits }}" style="width:100%"></progress>
+    {% if lot.etat != 'export' %}<form method="post" style="margin-top:10px"><input type="hidden" name="action" value="arreter"><button type="submit" class="secondaire">Arrêter{{ ' ici (garder ce qui est déjà lu)' if lot.etat == 'lecture' }}</button></form>{% endif %}
     {% if lot.etat == 'publication' %}<p class="doux petit">Les photos sont recopiées sur votre compte eBay : comptez quelques secondes par annonce. Vous pouvez changer de page, le travail continue.</p>{% endif %}
   </div>
 </section>
@@ -85,6 +88,7 @@
 {% if resume.publiees %}<div class="encart ok">{{ icone('ok') }}<div><strong>{{ resume.publiees }} annonce{{ 's' if resume.publiees > 1 }} en ligne</strong> sur le compte {{ compte_nom }}.</div></div>{% endif %}
 {% if resume.erreurs %}<div class="encart attention">{{ icone('alerte') }}<div><strong>{{ resume.erreurs }} refusée{{ 's' if resume.erreurs > 1 }}</strong> : le motif est sur la ligne. Corrigez puis relancez.</div></div>{% endif %}
 {% if lot.annonces %}
+<form method="post" id="retirer-faites"><input type="hidden" name="action" value="retirer_faites"></form>
 <form method="post" id="copie">
 <section class="carte">
   <div class="carte-tete"><h2>{{ icone('reglages') }}Pour toutes les annonces</h2></div>
@@ -117,7 +121,9 @@
 
 <section class="carte">
   <div class="carte-tete"><h2>{{ icone('liste') }}{{ resume.total }} annonce{{ 's' if resume.total > 1 }} lue{{ 's' if resume.total > 1 }}</h2>
-    <span class="doux petit">{{ resume.choisies }} cochée{{ 's' if resume.choisies > 1 }}{% if resume.doublons %} · {{ resume.doublons }} déjà sur ce compte (décochée{{ 's' if resume.doublons > 1 }}){% endif %}</span>
+    <span class="doux petit">{{ resume.choisies }} cochée{{ 's' if resume.choisies > 1 }}{% if resume.doublons %} · {{ resume.doublons }} déjà sur ce compte (décochée{{ 's' if resume.doublons > 1 }}){% endif %}{% if resume.deja_faites %} · {{ resume.deja_faites }} déjà copiée{{ 's' if resume.deja_faites > 1 }} avant (décochée{{ 's' if resume.deja_faites > 1 }}){% endif %}</span>
+    {% if resume.retirables %}<button type="submit" form="retirer-faites" class="secondaire petit">Retirer les {{ resume.retirables }} déjà copiée{{ 's' if resume.retirables > 1 }}</button>{% endif %}
+    <button type="button" class="discret petit" onclick="document.querySelectorAll('#copie input[name=choisies]').forEach(function(c){c.checked=false})">Tout décocher</button>
     <label class="petit" style="margin-left:auto"><input type="checkbox" onclick="document.querySelectorAll('#copie input[name=choisies]:not(:disabled)').forEach(function(c){c.checked=this.checked}.bind(this))"> Tout cocher</label>
   </div>
   <div class="tableau-conteneur"><table class="tableau">
@@ -132,6 +138,7 @@
         <td><input type="text" name="titre_{{ a.item_id }}" value="{{ a.titre }}" maxlength="80" style="width:100%" {{ 'disabled' if res.annonce_id }}>
           <div class="sous"><a href="{{ a.url or ('https://www.ebay.fr/itm/' ~ a.item_id) }}" target="_blank" rel="noopener" class="code">{{ a.item_id }}</a>{% if a.vendeur %} · {{ a.vendeur }}{% endif %} · {{ a.photos|length }} photo{{ 's' if a.photos|length != 1 }}{% if a.aspects %} · {{ a.aspects|length }} caractéristiques{% endif %}
           {% if a.doublon %} · <strong style="color:var(--attention)">même titre déjà en ligne sur ce compte</strong>{% endif %}
+          {% if a.deja_fait %} · <strong style="color:var(--attention)">déjà {{ 'mise dans un fichier' if a.deja_fait.vers == 'fichier' else 'copiée sur ' ~ a.deja_fait.vers }} le {{ a.deja_fait.le }}</strong>{% endif %}
           {% if a.meme_compte %} · <strong style="color:var(--attention)">annonce de ce même compte</strong>{% endif %}</div></td>
         <td class="droite"><input type="text" name="prix_{{ a.item_id }}" value="{{ a.prix }}" inputmode="decimal" style="width:90px;text-align:right" {{ 'disabled' if res.annonce_id }}></td>
         <td class="droite"><input type="number" name="quantite_{{ a.item_id }}" value="{{ a.quantite or 1 }}" min="1" style="width:64px;text-align:right" {{ 'disabled' if res.annonce_id }}></td>

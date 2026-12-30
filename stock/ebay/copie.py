@@ -57,7 +57,15 @@ AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, l
 # --------------------------------------------------------------------------
 
 _verrou = threading.RLock()
-_travail = {"actif": False}
+_travail = {"actif": False, "arret": False}
+
+
+def arreter() -> bool:
+    """Demande l'arrêt du travail en cours (lecture, vérification, publication) après l'annonce en cours."""
+    if not _travail["actif"]:
+        return False
+    _travail["arret"] = True
+    return True
 
 
 def _chemin(dossier: Path) -> Path:
@@ -85,6 +93,48 @@ def ecrire_lot(dossier: Path, lot: dict | None) -> None:
         provisoire = chemin.with_suffix(".tmp")
         provisoire.write_text(json.dumps(lot, ensure_ascii=False), encoding="utf-8")
         provisoire.replace(chemin)
+
+
+def _chemin_historique(dossier: Path) -> Path:
+    return _chemin(dossier).parent / "historique.json"
+
+
+def historique(dossier: Path) -> dict:
+    """Annonces déjà copiées : {numéro d'origine: {"le": date, "vers": "fichier" | nom du compte}}."""
+    try:
+        return json.loads(_chemin_historique(dossier).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def noter_faites(dossier: Path, numeros: list[str], vers: str) -> None:
+    h = historique(dossier)
+    for n in numeros:
+        h[str(n)] = {"le": maintenant()[:16], "vers": vers}
+    chemin = _chemin_historique(dossier)
+    chemin.parent.mkdir(parents=True, exist_ok=True)
+    tmp = chemin.with_suffix(".tmp")
+    tmp.write_text(json.dumps(h, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(chemin)
+
+
+def oublier_historique(dossier: Path) -> None:
+    try:
+        _chemin_historique(dossier).unlink()
+    except OSError:
+        pass
+
+
+def retirer_faites(dossier: Path) -> int:
+    """Retire du lot les annonces déjà copiées (avant, ou pendant ce lot)."""
+    lot = lire_lot(dossier)
+    if not lot or lot.get("etat") != "pret":
+        return 0
+    avant = len(lot["annonces"])
+    lot["annonces"] = [a for a in lot["annonces"]
+                       if not a.get("deja_fait") and not (a.get("resultat") or {}).get("annonce_id")]
+    ecrire_lot(dossier, lot)
+    return avant - len(lot["annonces"])
 
 
 def en_cours() -> bool:
@@ -482,7 +532,11 @@ def _lire(chemin_db, dossier: Path, lot: dict) -> None:
         titres = set() if autre or fichier else {x[0].strip().lower() for x in
                                       conn.execute("SELECT titre FROM ebay_annonces WHERE statut = 'en_ligne'")}
         jeton = _jeton_lecture(conn)
+        deja = historique(dossier)
         for n in numeros:
+            if _travail["arret"]:
+                lot["messages"] = lot.get("messages", []) + [f"Lecture arrêtée : {len(lot['annonces'])} annonce(s) lue(s)."]
+                break
             lot["progres"]["en_cours"] = n
             try:
                 a = lire_annonce(conn, n, jeton)
@@ -491,7 +545,9 @@ def _lire(chemin_db, dossier: Path, lot: dict) -> None:
             a["choisie"] = True
             a["doublon"] = bool(a.get("titre") and a["titre"].strip().lower() in titres)
             a["meme_compte"] = bool(moi and (a.get("vendeur") or "").lower() == moi)
-            if a["doublon"] or a["meme_compte"] or _prete(a):
+            if n in deja:
+                a["deja_fait"] = deja[n]
+            if a["doublon"] or a["meme_compte"] or a.get("deja_fait") or _prete(a):
                 a["choisie"] = False
             lot["annonces"].append(a)
             lot["progres"]["faits"] += 1
@@ -517,6 +573,9 @@ def _envoyer(chemin_db, dossier: Path, lot: dict, verifier: bool, operateur) -> 
         lot["progres"] = {"faits": 0, "total": len(choisies), "en_cours": ""}
         ecrire_lot(dossier, lot)
         for a in choisies:
+            if _travail["arret"]:
+                lot["messages"] = lot.get("messages", []) + ["Arrêté à votre demande."]
+                break
             lot["progres"]["en_cours"] = a["titre"][:60]
             ecrire_lot(dossier, lot)
             try:
@@ -532,6 +591,7 @@ def _envoyer(chemin_db, dossier: Path, lot: dict, verifier: bool, operateur) -> 
                     if not numero:
                         raise ErreurEbay("eBay n'a pas renvoyé de numéro d'annonce.")
                     url = ("https://www.sandbox.ebay.fr/itm/" if env == "sandbox" else "https://www.ebay.fr/itm/") + numero
+                    noter_faites(dossier, [a["item_id"]], lot.get("compte_nom") or "compte")
                     a["resultat"] = {"statut": "publiee", "annonce_id": numero, "url": url, "frais": _frais(racine),
                                      "message": "En ligne." + (f" {echecs} photo(s) gardée(s) à l'adresse d'origine."
                                                                if echecs else "")}
@@ -567,6 +627,7 @@ def _lancer(cible, *args) -> bool:
         if _travail["actif"]:
             return False
         _travail["actif"] = True
+        _travail["arret"] = False
 
     def tache():
         try:
@@ -615,6 +676,11 @@ def _exporter(dossier: Path, lot: dict) -> None:
         sortie.mkdir(parents=True, exist_ok=True)
         (sortie / nom).write_bytes(contenu)
         lot["export"]["fichier"], lot["export"]["nombre"] = nom, nombre
+        faites = [a["item_id"] for a in lot["annonces"] if a.get("choisie") and not a.get("erreur")]
+        noter_faites(dossier, faites, "fichier")
+        for a in lot["annonces"]:
+            if a["item_id"] in faites:
+                a["deja_fait"] = {"le": maintenant()[:16], "vers": "fichier", "ce_lot": True}
         _maj(dossier, lot, etat="pret")
     except Exception as exc:  # noqa: BLE001
         journal.exception("Export des annonces")
@@ -693,6 +759,8 @@ def resume(lot: dict | None) -> dict:
         "verifiees": sum(1 for a in annonces if (a.get("resultat") or {}).get("statut") == "verifiee"),
         "erreurs": sum(1 for a in annonces if (a.get("resultat") or {}).get("statut") == "erreur"),
         "doublons": sum(1 for a in annonces if a.get("doublon")),
+        "deja_faites": sum(1 for a in annonces if a.get("deja_fait") and not a["deja_fait"].get("ce_lot")),
+        "retirables": sum(1 for a in annonces if a.get("deja_fait") or (a.get("resultat") or {}).get("annonce_id")),
     }
 
 

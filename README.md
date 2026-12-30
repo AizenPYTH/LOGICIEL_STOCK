@@ -980,7 +980,12 @@ fonctionner (onglet *Pièces*).
    Pour une **catégorie de boutique**, si rien n'est trouvé, faites une recherche dans la boutique et collez ce lien.
    **Par pages** : si le lien contient `_ipg=120` (120 objets par page sur eBay), SNOWOLF prend seulement cette
    page de 120. Pour la suivante, ajoutez `&_pgn=2` à la fin du lien, puis `&_pgn=3`… Les annonces sont prises
-   des plus récentes aux plus anciennes, donc deux pages ne se chevauchent jamais. Le filtre « Neuf »
+   des plus récentes aux plus anciennes, donc deux pages ne se chevauchent jamais.
+   **Déjà copiées** : SNOWOLF retient les annonces déjà mises dans un fichier ou déjà publiées. Dans les lots
+   suivants, elles arrivent **décochées**, avec la mention « déjà mise dans un fichier le… ».
+   « Retirer les … déjà copiées » les enlève du lot ; « Oublier cette liste » efface cette mémoire.
+   **Arrêter / vider** : pendant la lecture, « Arrêter ici » garde ce qui est déjà lu. « Tout décocher » décoche
+   tout le lot, et « Nouveau lot » (en haut à droite) vide le lot entier. Le filtre « Neuf »
    (`LH_ItemCondition`) du lien est respecté.
 2. Choisissez **le compte qui reçoit** : votre compte, ou un **autre compte** (voir plus bas).
 3. « Lire les annonces » : titre, description, catégorie, état, caractéristiques, **toutes les photos**, quantité.

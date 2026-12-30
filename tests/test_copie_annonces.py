@@ -311,3 +311,57 @@ def test_lien_par_page(conn, ebay):
     assert len(numeros2) == 120 and numeros2[0] == "226500000120" and not set(numeros) & set(numeros2)
     numeros4, _ = copie.numeros_depuis_liens(conn, [lien + "&_pgn=4"])
     assert len(numeros4) == 40
+
+
+def test_deja_copiees_decochees_et_retirees(client, app, conn, ebay):
+    from stock.ebay import compte
+    configurer(conn, connecte=True)
+    compte.enregistrer(conn, {"ebay_utilisateur": "snowolf_store"})
+    conn.commit()
+    trading_simule(ebay, [])
+    d = app.config["DOSSIER_DONNEES"]
+    client.post("/ebay/copier", data={"action": "lire", "liens": "226500000007", "destination": "fichier"})
+    copie.attendre()
+    client.post("/ebay/copier", data={"action": "exporter", "choisies": ["226500000007"], "ville": "Lyon"})
+    copie.attendre()
+    assert "226500000007" in copie.historique(d)
+    client.post("/ebay/copier", data={"action": "oublier"})
+    assert "déjà copiée" in client.get("/ebay/copier").get_data(as_text=True)
+    client.post("/ebay/copier", data={"action": "lire", "liens": "226500000007\n226500000008", "destination": "fichier"})
+    copie.attendre()
+    lot = copie.lire_lot(d)
+    a7, a8 = lot["annonces"]
+    assert a7["deja_fait"] and not a7["choisie"] and a8["choisie"]
+    page = client.get("/ebay/copier").get_data(as_text=True)
+    assert "déjà mise dans un fichier" in page and "Retirer les 1 déjà copiée" in page
+    client.post("/ebay/copier", data={"action": "retirer_faites"})
+    assert [a["item_id"] for a in copie.lire_lot(d)["annonces"]] == ["226500000008"]
+    client.post("/ebay/copier", data={"action": "oublier"})
+    client.post("/ebay/copier", data={"action": "oublier_historique"})
+    assert copie.historique(d) == {}
+
+
+def test_arreter_la_lecture(client, app, conn, ebay):
+    import time
+    configurer(conn, connecte=True)
+    envoyes = []
+    trading_simule(ebay, envoyes)
+    lent = ebay.reponses if hasattr(ebay, "reponses") else None  # noqa: F841
+    original = copie.lire_annonce
+
+    def lente(*a, **k):
+        time.sleep(0.05)
+        return original(*a, **k)
+    copie.lire_annonce = lente
+    try:
+        liens = "\n".join(str(226500000100 + i) for i in range(60))
+        client.post("/ebay/copier", data={"action": "lire", "liens": liens, "destination": "fichier"})
+        time.sleep(0.3)
+        assert "Arrêter" in client.get("/ebay/copier").get_data(as_text=True)
+        client.post("/ebay/copier", data={"action": "arreter"})
+    finally:
+        copie.lire_annonce = original
+    lot = copie.lire_lot(app.config["DOSSIER_DONNEES"])
+    assert lot["etat"] == "pret" and 0 < len(lot["annonces"]) < 60
+    assert "Lecture arrêtée" in lot["messages"][-1]
+    assert "Nouveau lot" in client.get("/ebay/copier").get_data(as_text=True)

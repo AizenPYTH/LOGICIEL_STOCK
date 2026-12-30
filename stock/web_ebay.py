@@ -1090,6 +1090,15 @@ def _ebay_copier():
                     flash("Impossible de lancer : un travail est déjà en cours.", "erreur")
             else:
                 flash("Modifications enregistrées.", "ok")
+        elif action == "arreter":
+            copie.arreter()
+            copie.attendre(20)
+        elif action == "retirer_faites":
+            n = copie.retirer_faites(dossier)
+            flash(f"{n} annonce(s) déjà copiée(s) retirée(s) du lot." if n else "Rien à retirer.", "ok")
+        elif action == "oublier_historique":
+            copie.oublier_historique(dossier)
+            flash("Mémoire des annonces déjà copiées effacée.", "ok")
         elif action == "exporter":
             if not copie.lancer_export(dossier, request.form):
                 flash("Impossible de lancer : un travail est déjà en cours.", "erreur")
@@ -1146,7 +1155,8 @@ def _ebay_copier():
         principal=r.get("ebay_utilisateur") or "", principal_connecte=compte.connecte(r),
         autre=r.get("ebay_dest_utilisateur") or "", autre_connecte=compte.destination_connectee(r),
         autre_cp=r.get("ebay_dest_code_postal") or "", autre_ville=r.get("ebay_dest_ville") or "",
-        autre_politiques=compte.json_cache(r, "ebay_dest_politiques_cache", {}), lien_connexion=lien)
+        autre_politiques=compte.json_cache(r, "ebay_dest_politiques_cache", {}), lien_connexion=lien,
+        nb_historique=len(copie.historique(dossier)))
 
 
 @bp.route("/ebay/copier/fichier/<nom>")
