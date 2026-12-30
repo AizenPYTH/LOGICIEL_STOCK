@@ -11,6 +11,7 @@
   </form>
   {% else %}<a class="bouton primaire" href="{{ url_for('stock.parametres_ebay') }}">{{ icone('lien') }}Connecter eBay</a>{% endif %}
   <a class="bouton secondaire" href="{{ url_for('stock.ebay_copier') }}">{{ icone('lien') }}Copier des annonces</a>
+  <a class="bouton secondaire" href="{{ url_for('stock.ebay_concurrence') }}">{{ icone('recherche') }}Concurrence</a>
   <a class="bouton {{ 'primaire' if comptes.brouillons else 'secondaire' }}" href="{{ url_for('stock.ebay_revue') }}">{{ icone('liste') }}Atelier d'annonces{% if comptes.brouillons %} ({{ comptes.brouillons }}){% endif %}</a>
 {% endcall %}
 
@@ -127,6 +128,7 @@
         {% if e.produit_code %}<a class="bouton discret petit" href="{{ url_for('stock.produit_ebay', code=e.produit_code) }}">Ouvrir</a>
         {% elif e.piece_code %}<a class="bouton discret petit" href="{{ url_for('stock.piece_ebay', code=e.piece_code) }}">Ouvrir</a>{% endif %}
         <a class="bouton discret petit" href="{{ e.url or url_annonce(e.item_id, env) }}" target="_blank" rel="noopener">{{ icone('externe') }}Voir</a>
+        <a class="bouton discret petit" href="{{ url_for('stock.ebay_concurrence', annonce=e.item_id) }}" title="Comparer avec les autres vendeurs">Comparer</a>
       </td>
     </tr>
   {% endfor %}

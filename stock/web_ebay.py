@@ -1155,3 +1155,28 @@ def ebay_copier_fichier(nom):
     if not re.fullmatch(r"snowolf-annonces-[0-9-]+\.zip", nom):
         abort(404)
     return send_from_directory(copie.dossier_exports(_dossier_donnees()), nom, as_attachment=True)
+
+
+@bp.route("/ebay/concurrence")
+def ebay_concurrence():
+    from .ebay import classement, concurrence
+    c = conn()
+    q, annonce = request.args.get("q", "").strip(), request.args.get("annonce", "").strip()
+    analyse = request.args.get("analyse") == "1"
+    resultat = bilan = erreur = None
+    try:
+        if annonce:
+            resultat = concurrence.comparer_annonce(c, annonce, q or None)
+        elif q:
+            prix = request.args.get("prix", "").replace(",", ".").strip()
+            resultat = concurrence.comparer(c, q, float(prix) if prix else None)
+        elif analyse:
+            bilan = concurrence.analyser(c, request.args.get("marque", ""), request.args.get("type", ""),
+                                         request.args.get("appareil", ""), request.args.get("mots", ""),
+                                         int(request.args.get("maximum") or 20))
+    except (ErreurEbay, ValueError) as exc:
+        erreur = str(exc)
+    return render_template("ebay_concurrence.html", resultat=resultat, bilan=bilan, erreur=erreur, q=q,
+                           annonce=annonce, args=request.args, connecte=compte.connecte(compte.reglages(c)),
+                           marques=[m[0] for m in classement.MARQUES], types=[t[0] for t in classement.TYPES],
+                           fiable=concurrence.fiable)

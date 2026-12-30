@@ -534,6 +534,56 @@ def appliquer_baisses(ctx: Contexte, e: dict) -> dict:
 # Description des outils pour Claude
 # --------------------------------------------------------------------------
 
+# --------------------------------------------------------------------------
+# Concurrence eBay (lecture seule, annonces publiques)
+# --------------------------------------------------------------------------
+
+def _court(a: dict) -> dict:
+    return {k: a.get(k) for k in ("vendeur", "total", "prix", "port", "vendus", "note", "pourcent", "pays", "titre", "url")}
+
+
+def concurrence(ctx: Contexte, recherche: str | None = None, annonce: str | None = None,
+                mon_prix: float | None = None) -> dict:
+    from .ebay import concurrence as conc
+    from .ebay.client import ErreurEbay
+    c = db.connecter(ctx.chemin_db)
+    try:
+        if annonce:
+            r = conc.comparer_annonce(c, str(annonce).strip(), recherche or None)
+        else:
+            r = conc.comparer(c, recherche or "", mon_prix)
+    except ErreurEbay as exc:
+        raise ErreurMetier(str(exc)) from exc
+    finally:
+        c.close()
+    return {
+        "recherche": r["mots"], "lu_le": r["lu_le"], "annonces_concurrentes": r["nombre"], "moi": r["moi"],
+        "mon_prix_livre": r["mon_prix"], "ma_place": r["place"], "prix_median": r["mediane"],
+        "moins_cher": _court(r["moins_cher"]) if r["moins_cher"] else None,
+        "moins_chers_que_moi": [_court(a) for a in r["moins_chers_que_moi"][:10]],
+        "plus_vendus": [_court(a) for a in r["plus_vendus"]],
+        "prix_conseille": r["conseil"],
+        "page": "/ebay/concurrence?" + (f"annonce={annonce}" if annonce else f"q={r['mots']}"),
+        "note": "Annonces en ligne uniquement. « vendus » = exemplaires déjà vendus par cette annonce (eBay ne le donne "
+                "pas toujours). Prix livrés (prix + port le moins cher).",
+    }
+
+
+def analyse_concurrence(ctx: Contexte, marque: str = "", type_piece: str = "", appareil: str = "",
+                        mots: str = "", maximum: int = 20) -> dict:
+    from .ebay import concurrence as conc
+    from .ebay.client import ErreurEbay
+    c = db.connecter(ctx.chemin_db)
+    try:
+        r = conc.analyser(c, marque, type_piece, appareil, mots, maximum)
+    except ErreurEbay as exc:
+        raise ErreurMetier(str(exc)) from exc
+    finally:
+        c.close()
+    r["trop_chers"] = r["trop_chers"][:25]
+    return r
+
+
 @dataclass
 class Outil:
     nom: str
@@ -570,6 +620,20 @@ OUTILS: dict[str, Outil] = {o.nom: o for o in [
           _obj({}, []), lambda ctx, e: pret_a_publier(ctx)),
     Outil("etat_publication", "Avancement de la publication eBay en cours (réussites, erreurs).",
           _obj({}, []), lambda ctx, e: etat_publication(ctx)),
+    Outil("concurrence",
+          "Compare une pièce avec les autres vendeurs eBay (annonces en ligne) : qui est moins cher (prix livré), qui en a "
+          "vendu le plus, ma place, prix médian et prix conseillé. Donne soit annonce (n° d'une de MES annonces), soit "
+          "recherche (mots : marque, modèle, pièce, ex. « écran Redmi Note 10 »). Lecture seule.",
+          _obj({"recherche": _S, "annonce": {"type": "string", "description": "n° d'annonce eBay à moi"},
+                "mon_prix": {"type": "number", "description": "mon prix livré si recherche libre"}}, []),
+          lambda ctx, e: concurrence(ctx, e.get("recherche"), e.get("annonce"), e.get("mon_prix"))),
+    Outil("analyse_concurrence",
+          "Passe en revue plusieurs de MES annonces en ligne (filtres : marque, type_piece comme Écran/Batterie/Caméra, "
+          "appareil comme Téléphone/MacBook, mots du titre) et dit où je suis trop cher face aux autres vendeurs, "
+          "avec le moins cher et un prix conseillé. maximum ≤ 40 annonces par analyse. Lecture seule.",
+          _obj({"marque": _S, "type_piece": _S, "appareil": _S, "mots": _S, "maximum": {"type": "integer"}}, []),
+          lambda ctx, e: analyse_concurrence(ctx, e.get("marque") or "", e.get("type_piece") or "",
+                                             e.get("appareil") or "", e.get("mots") or "", e.get("maximum") or 20)),
     Outil("creer_palette",
           "Crée une palette (lot) de PIÈCES (écrans, top cases, téléphones, petites pièces) avec ses lignes. "
           "Pas pour des MacBook entiers (le faire dans Réception). Demande un OK à l'utilisateur.",
@@ -634,6 +698,8 @@ Règles :
 l'utilisateur : appelle-les directement quand la demande est claire, le logiciel affiche la confirmation. S'il manque \
 une information indispensable (fournisseur d'une palette, prix…), demande-la d'abord en une phrase.
 - Si l'utilisateur refuse une action, ne la relance pas.
+- Concurrence : outils concurrence / analyse_concurrence (annonces eBay publiques en ligne). Ne dis jamais combien un \
+concurrent a vendu le mois dernier : eBay ne le donne pas. Pour baisser un prix, propose changer_prix (OK requis).
 - Ne répartis jamais un prix d'achat entre les pièces. Ne partage pas de photos entre produits différents.
 - Les dates sont en texte ISO (datetime('now') en SQL). Montants en euros.
 - Donne des liens vers les pages du logiciel en Markdown, par exemple [LOT-012](/lots/LOT-012), [P-00123](/pieces/P-00123), \

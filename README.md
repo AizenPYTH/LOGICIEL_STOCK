@@ -1036,6 +1036,23 @@ Cliquez sur une marque, puis affinez par appareil, pièce, qualité, grade, stoc
 nombre d'annonces qu'il donne. Tri : récentes, anciennes, prix, plus vendues, plus de stock, titre. La recherche
 accepte plusieurs mots dans n'importe quel ordre (« redmi 10 ecran »).
 
+## Concurrence : qui vend moins cher, qui vend le plus
+
+**Annonces eBay → « Concurrence »**, ou le bouton **« Comparer »** sur chaque annonce de « Tout le compte eBay ».
+Vous pouvez aussi demander à Wolfy, par exemple « qui vend moins cher que moi sur les écrans Redmi ? » ou
+« analyse mes batteries Samsung ».
+
+- **Comparer une pièce** : les autres annonces en ligne de la même pièce, triées par prix livré (prix + port).
+  Pour chacune : le vendeur, ses évaluations et son pays. Pour les 12 moins chères, le **nombre déjà vendu**
+  quand eBay le donne. Vous voyez votre place (« 3ᵉ sur 8 »), le moins cher, le prix médian et un
+  **prix conseillé** (juste sous le moins cher fiable, c'est-à-dire au moins 50 évaluations et 97 % positives).
+- **Passer mes annonces en revue** : choisissez une marque, une pièce ou des mots. SNOWOLF compare jusqu'à 40 de
+  vos annonces (les plus vendues d'abord) et liste celles où un concurrent est moins cher.
+
+C'est en lecture seule : rien n'est modifié. Pour changer un prix, Wolfy le propose et attend votre « OK ».
+Une recherche est gardée 6 heures pour ne pas épuiser le quota eBay. eBay ne donne que les annonces en ligne :
+il ne donne pas l'historique des ventes terminées des autres vendeurs.
+
 ## Mode démonstration
 
 Pour découvrir le logiciel, former quelqu'un ou essayer l'impression automatique

@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete, vide with context %}
+{% block titre %}Concurrence eBay{% endblock %}
+{% block fil %}<span>Vente</span><span class="sep">/</span><a href="{{ url_for('stock.ebay_annonces') }}">Annonces eBay</a><span class="sep">/</span><strong>Concurrence</strong>{% endblock %}
+{% block contenu %}
+{% call tete("Concurrence", "Les autres vendeurs eBay qui vendent la même pièce : prix livré, ventes, votre place. Lecture seule, rien n'est modifié. Vous pouvez aussi demander à Wolfy : « qui vend moins cher que moi sur les écrans Redmi ? ».", surtitre="Vente") %}{% endcall %}
+
+{% if not connecte %}<div class="encart attention">{{ icone('alerte') }}<div>Connectez votre compte eBay (Paramètres → eBay) pour lire les annonces des autres vendeurs.</div></div>{% endif %}
+{% if erreur %}<div class="encart attention">{{ icone('alerte') }}<div>{{ erreur }}</div></div>{% endif %}
+
+<section class="carte">
+  <div class="carte-corps pile">
+    <form method="get" class="en-ligne" style="gap:8px;flex-wrap:wrap">
+      <input type="search" name="q" value="{{ q }}" placeholder="Pièce à comparer, ex. écran Redmi Note 10, batterie iPhone 12…" style="flex:1;min-width:280px">
+      {% if annonce %}<input type="hidden" name="annonce" value="{{ annonce }}">{% endif %}
+      <input type="text" name="prix" value="{{ args.get('prix', '') }}" placeholder="Mon prix livré (facultatif)" style="width:200px" inputmode="decimal">
+      <button type="submit" class="primaire">{{ icone('recherche') }}Comparer</button>
+    </form>
+    <form method="get" class="en-ligne" style="gap:8px;flex-wrap:wrap">
+      <input type="hidden" name="analyse" value="1">
+      <strong class="petit">Passer mes annonces en revue :</strong>
+      <select name="marque"><option value="">Toutes marques</option>{% for m in marques %}<option {{ 'selected' if args.get('marque') == m }}>{{ m }}</option>{% endfor %}</select>
+      <select name="type"><option value="">Toutes pièces</option>{% for t in types %}<option {{ 'selected' if args.get('type') == t }}>{{ t }}</option>{% endfor %}</select>
+      <input type="text" name="mots" value="{{ args.get('mots', '') }}" placeholder="mots du titre (facultatif)" style="width:200px">
+      <select name="maximum">{% for n in (10, 20, 40) %}<option value="{{ n }}" {{ 'selected' if args.get('maximum', '20') == n|string }}>{{ n }} annonces</option>{% endfor %}</select>
+      <button type="submit" class="secondaire">Analyser</button>
+      <span class="doux petit">Les plus vendues d'abord. Environ 1 seconde par annonce.</span>
+    </form>
+  </div>
+</section>
+
+{% if resultat %}
+{% set r = resultat %}
+<section class="carte">
+  <div class="carte-tete"><h2>{{ icone('recherche') }}« {{ r.mots }} »</h2><span class="doux petit">{{ r.nombre }} annonce{{ 's' if r.nombre != 1 }} concurrente{{ 's' if r.nombre != 1 }} · lu le {{ r.lu_le }}{% if r.annonce %} · votre annonce <a class="code" href="https://www.ebay.fr/itm/{{ r.annonce.item_id }}" target="_blank" rel="noopener">{{ r.annonce.item_id }}</a>{% endif %}</span></div>
+  <div class="carte-corps" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px">
+    <div><div class="doux petit">Votre prix livré</div><strong style="font-size:1.4em">{{ '%.2f €'|format(r.mon_prix) if r.mon_prix is not none else '—' }}</strong></div>
+    <div><div class="doux petit">Votre place</div><strong style="font-size:1.4em">{{ r.place ~ 'ᵉ / ' ~ (r.nombre + 1) if r.place else '—' }}</strong></div>
+    <div><div class="doux petit">Le moins cher</div><strong style="font-size:1.4em">{{ '%.2f €'|format(r.moins_cher.total) if r.moins_cher else '—' }}</strong>{% if r.moins_cher %}<div class="sous">{{ r.moins_cher.vendeur }}</div>{% endif %}</div>
+    <div><div class="doux petit">Prix médian</div><strong style="font-size:1.4em">{{ '%.2f €'|format(r.mediane) if r.mediane else '—' }}</strong></div>
+    <div><div class="doux petit">Prix conseillé</div><strong style="font-size:1.4em;color:var(--ok)">{{ '%.2f €'|format(r.conseil) if r.conseil else '—' }}</strong><div class="sous">{{ 'juste sous le moins cher fiable' if r.conseil else ('vous êtes déjà le moins cher' if r.place == 1 else '') }}</div></div>
+  </div>
+  {% if r.concurrents %}
+  <div class="tableau-conteneur"><table class="tableau">
+    <thead><tr><th style="width:56px"></th><th>Annonce</th><th>Vendeur</th><th class="droite">Prix</th><th class="droite">Port</th><th class="droite">Livré</th><th class="droite">Vendus</th><th></th></tr></thead>
+    <tbody>
+    {% for a in (r.miennes + r.concurrents)|sort(attribute='total') %}
+      {% set moi = a in r.miennes %}
+      <tr {% if moi %}style="background:var(--fond-accent, rgba(37,99,235,.08))"{% endif %}>
+        <td>{% if a.photo %}<img class="vignette" src="{{ a.photo }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% endif %}</td>
+        <td>{{ a.titre }}<div class="sous">{{ a.etat }}{% if a.pays %} · {{ a.pays }}{% endif %}</div></td>
+        <td>{% if moi %}<strong>Vous</strong>{% else %}{{ a.vendeur }}{% endif %}<div class="sous">{{ a.note }} évaluations · {{ a.pourcent }} %{% if not fiable(a) and not moi %} · <span style="color:var(--attention)">peu d'avis</span>{% endif %}</div></td>
+        <td class="droite">{{ '%.2f'|format(a.prix) }}</td>
+        <td class="droite">{{ '%.2f'|format(a.port) if a.port is not none else '?' }}</td>
+        <td class="droite"><strong>{{ '%.2f €'|format(a.total) }}</strong></td>
+        <td class="droite">{{ a.vendus if a.vendus is not none else '—' }}</td>
+        <td><a href="{{ a.url }}" target="_blank" rel="noopener">{{ icone('externe') }}Voir</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <div class="carte-pied doux petit">Annonces en ligne, à prix fixe, dont le titre contient tous les mots cherchés. « Vendus » : exemplaires déjà vendus par l'annonce (eBay ne le donne pas toujours ; lu pour les {{ 12 }} moins chères). eBay ne donne pas l'historique des ventes terminées des autres vendeurs.</div>
+  {% else %}
+  <div class="carte-corps">{{ vide('Aucun concurrent trouvé', 'Essayez moins de mots (marque + modèle + pièce).', 'recherche') }}</div>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if bilan %}
+<section class="carte">
+  <div class="carte-tete"><h2>{{ icone('liste') }}{{ bilan.analysees }} annonce{{ 's' if bilan.analysees != 1 }} analysée{{ 's' if bilan.analysees != 1 }}</h2>
+    <span class="doux petit">{{ bilan.trop_chers|length }} plus chère{{ 's' if bilan.trop_chers|length != 1 }} qu'un concurrent · {{ bilan.les_moins_chers|length }} déjà la moins chère{{ 's' if bilan.les_moins_chers|length != 1 }} · {{ bilan.sans_concurrent|length }} sans concurrent{% if bilan.erreurs %} · {{ bilan.erreurs }} non lue{{ 's' if bilan.erreurs != 1 }}{% endif %}</span></div>
+  {% if bilan.trop_chers %}
+  <div class="tableau-conteneur"><table class="tableau">
+    <thead><tr><th>Mon annonce</th><th class="droite">Mon prix</th><th class="droite">Place</th><th>Moins cher</th><th class="droite">Médian</th><th class="droite">Conseillé</th><th></th></tr></thead>
+    <tbody>
+    {% for x in bilan.trop_chers %}
+      <tr>
+        <td>{{ x.titre }}<div class="sous code">{{ x.item_id }}</div></td>
+        <td class="droite">{{ '%.2f €'|format(x.mon_prix) if x.mon_prix is not none else '—' }}</td>
+        <td class="droite">{{ x.place }}ᵉ / {{ x.concurrents + 1 }}</td>
+        <td>{% if x.moins_cher %}<a href="{{ x.moins_cher.url }}" target="_blank" rel="noopener">{{ '%.2f €'|format(x.moins_cher.total) }}</a><div class="sous">{{ x.moins_cher.vendeur }}</div>{% endif %}</td>
+        <td class="droite">{{ '%.2f €'|format(x.mediane) if x.mediane else '—' }}</td>
+        <td class="droite"><strong style="color:var(--ok)">{{ '%.2f €'|format(x.conseil) if x.conseil else '—' }}</strong></td>
+        <td><a href="{{ url_for('stock.ebay_concurrence', annonce=x.item_id) }}">Détail</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+  <div class="carte-corps">{{ vide('Vous êtes bien placé', 'Aucune de ces annonces n\'a de concurrent moins cher.', 'ok') }}</div>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}
