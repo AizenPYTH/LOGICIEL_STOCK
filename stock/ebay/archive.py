@@ -45,6 +45,7 @@ journal = logging.getLogger(__name__)
 NOM_DOSSIER = "archive_ebay"
 LECTURES_PAR_JOUR = 3000          # GetItem : quota Trading de l'application partagé avec la synchronisation
 RELIRE_APRES_JOURS = 30
+ESSAIS_PHOTOS = 3          # une photo qu'eBay ne donne jamais (lien mort) ne bloque pas la sauvegarde indéfiniment
 MAX_PAGES = synchro.MAX_PAGES
 REGLAGES_DEFAUT = {"auto": True, "jour": 6, "heure": 21, "copie_dossier": ""}   # dimanche 21 h
 JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
@@ -228,7 +229,7 @@ def _a_relire(entree: dict | None, resume: dict, maintenant_dt: datetime, d: Pat
         return 0
     if entree.get("signature") != _signature(resume):
         return 1
-    if entree.get("photos_ok", 0) < entree.get("photos", 0):
+    if entree.get("photos_ok", 0) < entree.get("photos", 0) and entree.get("essais_photos", 0) < ESSAIS_PHOTOS:
         return 2
     try:
         lu = datetime.strptime(entree.get("lu_le") or "", "%Y-%m-%d %H:%M:%S")
@@ -335,7 +336,8 @@ def _sauvegarder(chemin_db, donnees: Path, complet: bool = False) -> None:
             index[n].update({"lu_le": horodatage, "signature": _signature(actives[n]), "titre": annonce.get("titre"),
                              "sku": annonce.get("sku") or "", "categorie": annonce.get("categorie_nom") or "",
                              "etat": annonce.get("etat_nom") or "", "photos": len(annonce["photos"]),
-                             "photos_ok": presentes})
+                             "photos_ok": presentes,
+                             "essais_photos": (index[n].get("essais_photos", 0) + 1) if presentes < len(annonce["photos"]) else 0})
             index[n].pop("erreur", None)
             etat["progres"]["faits"] = i
             if i % 10 == 0 or i == len(lot):
@@ -358,6 +360,7 @@ def _sauvegarder(chemin_db, donnees: Path, complet: bool = False) -> None:
         if photos_ratees:
             msg += f" {photos_ratees} photo(s) non téléchargées (réessayées au prochain passage)."
         etat["messages"].insert(0, msg)
+        etat["bilan"] = msg
         copie = _copier_ailleurs(r)
         if copie:
             etat["messages"].append(copie)
@@ -637,7 +640,10 @@ def resume(donnees: Path, recherche: str = "", filtre: str = "", limite: int = 2
         "retirees": sum(1 for e in index.values() if not e.get("en_ligne", True)),
         "photos": sum(e.get("photos_ok", 0) for e in index.values()),
         "photos_attendues": sum(e.get("photos", 0) for e in index.values()),
-        "incompletes": sum(1 for e in index.values() if not e.get("lu_le") or e.get("photos_ok", 0) < e.get("photos", 0)),
+        "incompletes": sum(1 for e in index.values() if e.get("en_ligne", True) and (
+            not e.get("lu_le") or (e.get("photos_ok", 0) < e.get("photos", 0) and e.get("essais_photos", 0) < ESSAIS_PHOTOS))),
+        "photos_perdues": sum(e.get("photos", 0) - e.get("photos_ok", 0) for e in index.values()
+                              if e.get("essais_photos", 0) >= ESSAIS_PHOTOS),
         "taille_mo": round(_taille(r) / 1e6) if index else 0,
         "dossier": str(r),
         "lignes": lignes[:limite], "nb_lignes": len(lignes),

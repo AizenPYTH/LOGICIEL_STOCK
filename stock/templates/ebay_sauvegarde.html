@@ -15,7 +15,7 @@
     <div><div class="doux petit">Plus en ligne (gardées)</div><strong style="font-size:1.5em">{{ s.retirees }}</strong></div>
     <div><div class="doux petit">Photos sur le PC</div><strong style="font-size:1.5em">{{ s.photos }}</strong>{% if s.photos_attendues > s.photos %}<div class="sous">sur {{ s.photos_attendues }}</div>{% endif %}</div>
     <div><div class="doux petit">Place utilisée</div><strong style="font-size:1.5em">{{ '%.1f Go'|format(s.taille_mo / 1000) if s.taille_mo >= 1000 else s.taille_mo ~ ' Mo' }}</strong></div>
-    <div><div class="doux petit">Dernière sauvegarde complète</div><strong>{{ e.derniere_complete or 'jamais' }}</strong>{% if s.prochaine %}<div class="sous">prochaine : {{ s.prochaine }}</div>{% endif %}</div>
+    <div><div class="doux petit">Dernière sauvegarde complète</div>{% if s.incompletes %}<strong>{{ s.incompletes }} annonce(s) à compléter</strong><div class="sous">{% if e.derniere_complete %}complète le {{ e.derniere_complete }} · {% endif %}la suite se fait toute seule, logiciel ouvert</div>{% else %}<strong>{{ e.derniere_complete or 'tout est sauvegardé' }}</strong>{% endif %}{% if s.photos_perdues %}<div class="sous">{{ s.photos_perdues }} photo(s) introuvables chez eBay (lien mort)</div>{% endif %}{% if s.prochaine %}<div class="sous">prochaine : {{ s.prochaine }}</div>{% endif %}</div>
   </div>
 </section>
 
@@ -32,6 +32,7 @@
 {% else %}
 <section class="carte">
   <div class="carte-corps pile">
+    {% if e.bilan and e.bilan not in e.messages %}<div class="encart info">{{ icone('info') }}<div>Dernière sauvegarde : {{ e.bilan }}</div></div>{% endif %}
     {% for m in e.messages %}<div class="encart {{ 'attention' if e.etat in ('erreur', 'interrompu') and loop.first else 'info' }}">{{ icone('info') }}<div>{{ m }}</div></div>{% endfor %}
     {% if e.etat == 'interrompu' %}<div class="encart attention">{{ icone('alerte') }}<div>La dernière sauvegarde a été coupée (logiciel fermé ?). Relancez-la : elle reprend où elle s'était arrêtée.</div></div>{% endif %}
     {% if e.export %}<div class="encart ok">{{ icone('valider') }}<div>Fichier prêt : <a href="{{ url_for('stock.ebay_sauvegarde_fichier', nom=e.export) }}"><strong>{{ e.export }}</strong></a> — gardez-le sur un disque externe ou un cloud.</div></div>{% endif %}

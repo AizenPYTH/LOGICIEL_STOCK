@@ -224,3 +224,13 @@ def test_page_sans_compte(client, app, conn, ebay):
     assert "Connectez d'abord" in page or "Connectez votre compte eBay" in page
     assert "Aucune annonce sauvegardée" in page
     assert "Sauvegarde des annonces" in client.get("/ebay").get_data(as_text=True)
+
+
+def test_photo_morte_ne_bloque_pas(tmp_path, monkeypatch):
+    from datetime import datetime
+    from stock.ebay import archive
+    (tmp_path / "annonce.json").write_text("{}")
+    monkeypatch.setattr(archive, "_signature", lambda r: "s")
+    entree = {"signature": "s", "photos": 3, "photos_ok": 2, "lu_le": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
+    assert archive._a_relire({**entree, "essais_photos": 1}, {}, datetime.now(), tmp_path) == 2
+    assert archive._a_relire({**entree, "essais_photos": archive.ESSAIS_PHOTOS}, {}, datetime.now(), tmp_path) is None
