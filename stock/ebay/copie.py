@@ -221,6 +221,7 @@ def _recherche_browse(conn, crit: dict, limite: int) -> list[str]:
     while len(numeros) < limite:
         params["offset"] = offset
         d = client.rest(r["ebay_environnement"], jeton, "GET", "/buy/browse/v1/item_summary/search", params=params)
+        crit["total_ebay"] = int(d.get("total") or 0)
         lot = d.get("itemSummaries") or []
         for it in lot:
             n = it.get("legacyItemId") or (str(it.get("itemId") or "").split("|") + ["", ""])[1]
@@ -294,6 +295,10 @@ def numeros_depuis_liens(conn, liens: list[str], limite: int = MAX_ANNONCES) -> 
                             f"lien avec &_pgn={page + 2} à la fin.")
         elif nouveaux:
             messages.append(f"{len(nouveaux)} annonce(s) trouvée(s) avec {lien[:80]}")
+        elif par_page and crit.get("total_ebay") is not None:
+            messages.append(f"eBay ne trouve que {crit['total_ebay']} annonce(s) pour ce lien : la page {page + 1} "
+                            f"(à partir de la {page * par_page + 1}ᵉ) est vide. Collez le lien sans _ipg ni _pgn : "
+                            "les annonces déjà copiées arrivent décochées, puis « Retirer les déjà copiées ».")
         else:
             messages.append(f"Aucune annonce trouvée avec {lien[:80]}. Pour une catégorie de boutique, ouvrez-la sur "
                             "eBay, cliquez « Voir tout » ou faites une recherche dans la boutique, puis collez ce lien ; "
