@@ -125,8 +125,26 @@ def criteres_recherche(lien: str) -> dict:
     m = re.search(r"/usr/([^/?#]+)", chemin)
     if m and not vendeur:
         vendeur = urllib.parse.unquote(m.group(1))
+    def entier(cle):
+        try:
+            return max(1, int(q.get(cle) or 0)) if q.get(cle) else None
+        except ValueError:
+            return None
+    etats = [x for x in re.split(r"[|,]", q.get("LH_ItemCondition") or "") if x.isdigit()]
     return {"mots": (q.get("_nkw") or "").strip(), "categorie": categorie, "vendeur": vendeur,
-            "boutique": bool(re.search(r"/str/", chemin)), "store_cat": q.get("store_cat")}
+            "boutique": bool(re.search(r"/str/", chemin)), "store_cat": q.get("store_cat"),
+            "par_page": entier("_ipg"), "page": entier("_pgn"), "etats": etats, "tri": q.get("_sop")}
+
+
+# Tri eBay du site (_sop) → tri de l'API. Sans tri : les plus récentes d'abord (ordre stable, pages sans doublon).
+TRIS_SITE = {"15": "price", "16": "-price", "1": "endingSoonest", "10": "newlyListed"}
+
+
+def tranche(crit: dict) -> tuple[int, int | None]:
+    """(début, nombre) : avec _ipg dans le lien, seulement cette page (page 2 de 120 = annonces 121 à 240)."""
+    if not crit.get("par_page"):
+        return 0, None
+    return (crit.get("page") or 1) - 1, crit["par_page"]
 
 
 def _recherche_browse(conn, crit: dict, limite: int) -> list[str]:
@@ -135,10 +153,21 @@ def _recherche_browse(conn, crit: dict, limite: int) -> list[str]:
         return []
     r = compte.reglages(conn)
     jeton = compte.jeton_application(conn)
-    params = {"q": crit["mots"] or None, "category_ids": crit["categorie"], "limit": 200}
+    params = {"q": crit["mots"] or None, "category_ids": crit["categorie"], "limit": 200,
+              "sort": TRIS_SITE.get(crit.get("tri") or "", "newlyListed")}
+    filtres = []
     if crit["vendeur"]:
-        params["filter"] = "sellers:{%s}" % crit["vendeur"]
-    numeros, offset = [], 0
+        filtres.append("sellers:{%s}" % crit["vendeur"])
+    if crit.get("etats"):
+        filtres.append("conditionIds:{%s}" % "|".join(crit["etats"]))
+    if filtres:
+        params["filter"] = ",".join(filtres)
+    page, par_page = tranche(crit)
+    offset = page * par_page if par_page else 0
+    if par_page:
+        limite = min(limite, par_page)
+        params["limit"] = min(200, par_page)
+    numeros = []
     while len(numeros) < limite:
         params["offset"] = offset
         d = client.rest(r["ebay_environnement"], jeton, "GET", "/buy/browse/v1/item_summary/search", params=params)
@@ -163,7 +192,8 @@ def _page_suivante(lien: str, page: int) -> str:
 def _numeros_de_la_page(lien: str, limite: int) -> list[str]:
     """Dernier recours (boutique, catégorie de boutique) : lit la page eBay et relève les liens /itm/."""
     numeros = []
-    for page in range(1, PAGES_HTML + 1):
+    une_seule = "_ipg=" in lien or "_pgn=" in lien
+    for page in range(1, (1 if une_seule else PAGES_HTML) + 1):
         url = lien if page == 1 else _page_suivante(lien, page)
         try:
             statut, brut = client.envoyer("GET", url, {"User-Agent": AGENT, "Accept": "text/html",
@@ -207,7 +237,12 @@ def numeros_depuis_liens(conn, liens: list[str], limite: int = MAX_ANNONCES) -> 
             trouves = _numeros_de_la_page(lien, reste)
         nouveaux = [x for x in trouves if x not in numeros]
         numeros += nouveaux
-        if nouveaux:
+        page, par_page = tranche(crit)
+        if nouveaux and par_page:
+            messages.append(f"Page {page + 1} de {par_page} : {len(nouveaux)} annonce(s) (n° {page * par_page + 1} à "
+                            f"{page * par_page + len(nouveaux)}, les plus récentes d'abord). Pour la suite, collez le même "
+                            f"lien avec &_pgn={page + 2} à la fin.")
+        elif nouveaux:
             messages.append(f"{len(nouveaux)} annonce(s) trouvée(s) avec {lien[:80]}")
         else:
             messages.append(f"Aucune annonce trouvée avec {lien[:80]}. Pour une catégorie de boutique, ouvrez-la sur "

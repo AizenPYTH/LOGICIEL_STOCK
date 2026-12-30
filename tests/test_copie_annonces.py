@@ -287,3 +287,27 @@ def test_fichier_pour_un_autre_compte(client, app, conn, ebay):
     assert ligne["PicURL"].startswith("https://") and "C:Marque" in entete
     assert not [e for e in envoyes if e[0] in ("publier", "verifier")]   # rien n'est publié
     assert client.get("/ebay/copier/fichier/..%2Fstock.db").status_code == 404
+
+
+def test_lien_par_page(conn, ebay):
+    """_ipg=120 : seulement 120 annonces ; _pgn=2 : les 120 suivantes ; LH_ItemCondition=1000 : neuves."""
+    configurer(conn, connecte=True)
+    vus = []
+
+    def recherche(_corps, params):
+        vus.append(params)
+        debut, n = int(params["offset"]), int(params["limit"])
+        return 200, {"total": 400, "itemSummaries": [{"legacyItemId": str(226500000000 + i)}
+                                                     for i in range(debut, min(400, debut + n))]}
+    ebay.repondre("GET", "/buy/browse/v1/item_summary/search", corps=recherche)
+    ebay.repondre("POST", "/identity/v1/oauth2/token", corps={"access_token": "APP", "expires_in": 7200})
+    lien = ("https://www.ebay.fr/sch/43304/i.html?_dkr=1&_ssn=snowwolfsas&store_name=snowolfstore&_oac=1"
+            "&LH_ItemCondition=1000&_ipg=120")
+    numeros, messages = copie.numeros_depuis_liens(conn, [lien])
+    assert len(numeros) == 120 and numeros[0] == "226500000000"
+    assert vus[0]["filter"] == "sellers:{snowwolfsas},conditionIds:{1000}" and vus[0]["category_ids"] == "43304"
+    assert "&_pgn=2" in messages[0]
+    numeros2, _ = copie.numeros_depuis_liens(conn, [lien + "&_pgn=2"])
+    assert len(numeros2) == 120 and numeros2[0] == "226500000120" and not set(numeros) & set(numeros2)
+    numeros4, _ = copie.numeros_depuis_liens(conn, [lien + "&_pgn=4"])
+    assert len(numeros4) == 40

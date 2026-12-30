@@ -978,6 +978,10 @@ fonctionner (onglet *Pièces*).
    - une recherche : `https://www.ebay.fr/sch/i.html?_ssn=snowolf_store&_nkw=ecran+redmi` (vendeur + mots) ;
    - une catégorie eBay (`…/b/…`) ou une boutique (`…/str/…`).
    Pour une **catégorie de boutique**, si rien n'est trouvé, faites une recherche dans la boutique et collez ce lien.
+   **Par pages** : si le lien contient `_ipg=120` (120 objets par page sur eBay), SNOWOLF prend seulement cette
+   page de 120. Pour la suivante, ajoutez `&_pgn=2` à la fin du lien, puis `&_pgn=3`… Les annonces sont prises
+   des plus récentes aux plus anciennes, donc deux pages ne se chevauchent jamais. Le filtre « Neuf »
+   (`LH_ItemCondition`) du lien est respecté.
 2. Choisissez **le compte qui reçoit** : votre compte, ou un **autre compte** (voir plus bas).
 3. « Lire les annonces » : titre, description, catégorie, état, caractéristiques, **toutes les photos**, quantité.
    Une annonce dont le titre est déjà en ligne sur le compte est décochée.
