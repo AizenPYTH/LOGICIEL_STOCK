@@ -43,7 +43,7 @@
     <button type="submit" class="bouton" id="ia-envoyer" {{ 'disabled' if not reg.cle_presente }}>{{ icone('envoyer') }}Envoyer</button>
   </form>
   <div class="ia-dictee doux petit" id="ia-dictee" hidden></div>
-  <div class="ia-pied doux petit">Dépense estimée aujourd'hui : <span id="ia-depense">{{ '%.2f'|format(reg.depense) }}</span> $</div>
+  <div class="ia-pied doux petit">{% if reg.mode == 'econome' %}Mode économique · {% endif %}Dépense estimée aujourd'hui : <span id="ia-depense">{{ '%.2f'|format(reg.depense) }}</span> $</div>
 </section>
 
 <details class="carte" id="ia-reglages" style="margin-top:14px">
@@ -54,6 +54,10 @@
         <input type="password" name="cle" placeholder="{{ 'laisser vide pour garder la clé actuelle' if reg.cle_presente else 'sk-ant-…' }}" autocomplete="off"></label>
       <label class="champ"><span>Limite de dépense par jour (en $)</span>
         <input type="number" name="budget" min="0" max="500" step="0.5" value="{{ '%g'|format(reg.budget) }}"></label>
+      <fieldset class="champ" style="border:0;padding:0;margin:0"><span>Mode de Wolfy</span>
+        <label class="en-ligne" style="gap:6px"><input type="radio" name="mode" value="precis" {{ 'checked' if reg.mode != 'econome' }}> <strong>Précis</strong> (conseillé) : le plus fiable pour les grosses analyses.</label>
+        <label class="en-ligne" style="gap:6px"><input type="radio" name="mode" value="econome" {{ 'checked' if reg.mode == 'econome' }}> <strong>Économique</strong> : environ 2 fois moins cher, très bon pour les questions simples, un peu moins fin sur les grosses analyses.</label>
+      </fieldset>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button type="submit" class="bouton">{{ icone('valider') }}Enregistrer</button>
         {% if reg.cle_presente %}<button type="submit" name="effacer_cle" value="1" class="secondaire" data-confirmer="Retirer la clé ? L'assistant ne marchera plus." data-confirmer-bouton="Retirer">{{ icone('corbeille') }}Retirer la clé</button>{% endif %}

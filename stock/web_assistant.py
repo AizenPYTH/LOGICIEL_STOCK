@@ -26,7 +26,7 @@ def assistant_reglages():
     cle = f.get("cle") if (f.get("cle") or "").strip() or f.get("effacer_cle") else None
     if f.get("effacer_cle"):
         cle = ""
-    ecrire(lambda c: assistant.enregistrer_reglages(c, operateur(), cle, f.get("budget")), "Réglages de l'assistant enregistrés.")
+    ecrire(lambda c: assistant.enregistrer_reglages(c, operateur(), cle, f.get("budget"), f.get("mode")), "Réglages de l'assistant enregistrés.")
     return redirect(url_for("stock.assistant_page"))
 
 

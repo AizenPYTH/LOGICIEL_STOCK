@@ -87,6 +87,7 @@
     bilan_du_jour: 'bilan du jour', pret_a_publier: 'prêt à publier', etat_publication: 'publication eBay' };
 
   function afficher(d) {
+    var avant = depense ? parseFloat(depense.textContent) : NaN;
     if (typeof d.depense === 'number' && depense) { depense.textContent = d.depense.toFixed(2); }
     if (!d.ok) { ajouter('ia-bot ia-erreur', echapper(d.erreur || 'Erreur.')); return; }
     var outils = [];
@@ -95,11 +96,16 @@
       else if (e.type === 'texte') {
         if (outils.length) { ajouter('ia-note', echapper(Array.from(new Set(outils)).join(', '))); outils = []; }
         ajouter('ia-bot', markdown(e.texte));
+      } else if (e.type === 'conseil') {
+        ajouter('ia-note', echapper(e.texte));
       } else if (e.type === 'action') {
         ajouter('ia-note' + (e.erreur ? ' ia-erreur' : ' ia-ok'), echapper(e.texte));
       }
     });
     if (d.attente) { carte(d.attente); }
+    if (typeof d.depense === 'number' && !isNaN(avant) && d.depense - avant >= 0.005) {
+      ajouter('ia-note', 'Cette réponse : environ ' + (d.depense - avant).toFixed(2).replace('.', ',') + ' $');
+    }
   }
 
   function carte(a) {

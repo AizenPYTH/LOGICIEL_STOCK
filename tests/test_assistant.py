@@ -142,3 +142,42 @@ def test_wolfy_et_dictee(client):
     assert "Wolfy" in page and 'id="ia-micro"' in page and "SNOWOLF" in page
     assert client.post("/assistant/api/dictee").get_json() == {"ok": True, "windows": False}
     assert assistant.CONSIGNES.startswith("Tu t'appelles Wolfy")
+
+
+def test_mode_precis_par_defaut_et_economique_au_choix(client, ia, app):
+    prevoir, cid = ia
+    c = db.connecter(app.config["CHEMIN_DB"])
+    assert assistant.reglages(c)["mode"] == "precis"          # jamais économique sans le choisir
+    c.close()
+    page = client.get("/assistant").get_data(as_text=True)
+    assert 'value="precis" checked' in page and "/ limite" not in page
+    faux = prevoir(("end_turn", [texte("Bonjour.")]))
+    client.post("/assistant/api/message", json={"conversation": cid, "texte": "salut"})
+    assert faux.demandes[-1]["model"] == assistant.MODELE
+    client.post("/assistant/reglages", data={"mode": "econome", "budget": "3"})
+    c = db.connecter(app.config["CHEMIN_DB"])
+    avant = assistant.depense_du_jour(c)
+    assert assistant.reglages(c)["mode"] == "econome"
+    c.close()
+    faux = prevoir(("end_turn", [texte("Re.")]))
+    client.post("/assistant/api/message", json={"conversation": cid, "texte": "re"})
+    assert faux.demandes[-1]["model"] == assistant.MODELE_ECONOME
+    c = db.connecter(app.config["CHEMIN_DB"])
+    assert abs((assistant.depense_du_jour(c) - avant) - (1000 * 2.0 + 200 * 10.0) / 1e6) < 1e-9
+    c.close()
+    assert "Mode économique" in client.get("/assistant").get_data(as_text=True)
+
+
+def test_conseil_nouvelle_discussion_quand_c_est_long(client, ia, monkeypatch):
+    prevoir, cid = ia
+    monkeypatch.setattr(assistant, "CONTEXTE_LONG", 500)
+    prevoir(("end_turn", [texte("Voilà.")]))
+    d = client.post("/assistant/api/message", json={"conversation": cid, "texte": "analyse"}).get_json()
+    assert d["evenements"][-1]["type"] == "conseil" and "Nouvelle discussion" in d["evenements"][-1]["texte"]
+
+
+def test_resultats_compacts(app):
+    ctx = assistant.Contexte(app.config["CHEMIN_DB"], app.config["DOSSIER_DONNEES"], "Test")
+    r = assistant.lire_base(ctx, "SELECT 1.0/3 AS x, 'abc' AS y")
+    assert r["lignes"] == [[0.33, "abc"]]
+    assert assistant._resultat("t", {"a": [1, 2]})["content"] == '{"a":[1,2]}'

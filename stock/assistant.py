@@ -21,12 +21,15 @@ from typing import Callable
 from . import db, services
 from .services import ErreurMetier
 
-MODELE = "claude-opus-5-6"
+MODELE = "claude-opus-5-6"                  # mode « précis » (par défaut)
+MODELE_ECONOME = "claude-sonnet-5-6"        # mode « économique » : seulement si l'utilisateur le choisit
 BETAS = ["server-side-fallback-2026-07-01"]
 MAX_TOURS = 14                      # appels à Claude pour une seule demande
-MAX_LIGNES = 300
+MAX_LIGNES = 200
 # Prix publics du modèle, en dollars par million de jetons (estimation affichée à l'utilisateur).
 PRIX = {"entree": 4.0, "sortie": 20.0, "cache_ecriture": 5.0, "cache_lecture": 0.40}
+PRIX_ECONOME = {"entree": 2.0, "sortie": 10.0, "cache_ecriture": 2.5, "cache_lecture": 0.20}
+CONTEXTE_LONG = 60_000              # jetons relus à chaque étape : au-delà, on conseille une nouvelle discussion
 BUDGET_DEFAUT = 3.0                 # dollars par jour
 
 # Tables jamais lisibles par l'assistant (jetons eBay, clés, réglages privés).
@@ -57,12 +60,15 @@ def reglages(conn) -> dict:
     except ValueError:
         budget = BUDGET_DEFAUT
     cle = cle_api(conn)
+    mode = _param(conn, "assistant_mode", "precis")
     return {"cle_presente": bool(cle), "cle_fin": cle[-4:] if cle else "", "budget": budget,
-            "depense": depense_du_jour(conn)}
+            "depense": depense_du_jour(conn), "mode": "econome" if mode == "econome" else "precis"}
 
 
-def enregistrer_reglages(conn, operateur, cle: str | None, budget) -> None:
+def enregistrer_reglages(conn, operateur, cle: str | None, budget, mode: str | None = None) -> None:
     from .ebay import coffre
+    if mode in ("precis", "econome"):
+        services.enregistrer_parametres(conn, {"assistant_mode": mode})
     if cle is not None:
         cle = cle.strip()
         if cle and not cle.startswith("sk-ant-"):
@@ -85,11 +91,17 @@ def depense_du_jour(conn) -> float:
     return float(r["cout"]) if r else 0.0
 
 
-def _cout(usage) -> float:
+def _cout(usage, prix: dict | None = None) -> float:
+    prix = prix or PRIX
     g = lambda n: float(getattr(usage, n, 0) or 0)  # noqa: E731
-    return (g("input_tokens") * PRIX["entree"] + g("output_tokens") * PRIX["sortie"]
-            + g("cache_creation_input_tokens") * PRIX["cache_ecriture"]
-            + g("cache_read_input_tokens") * PRIX["cache_lecture"]) / 1_000_000
+    return (g("input_tokens") * prix["entree"] + g("output_tokens") * prix["sortie"]
+            + g("cache_creation_input_tokens") * prix["cache_ecriture"]
+            + g("cache_read_input_tokens") * prix["cache_lecture"]) / 1_000_000
+
+
+def _contexte(usage) -> int:
+    g = lambda n: int(getattr(usage, n, 0) or 0)  # noqa: E731
+    return g("input_tokens") + g("cache_creation_input_tokens") + g("cache_read_input_tokens")
 
 
 def _noter_cout(chemin_db, cout: float) -> None:
@@ -175,7 +187,12 @@ def lire_base(ctx: Contexte, sql: str) -> dict:
         lignes = cur.fetchmany(MAX_LIGNES + 1)
     finally:
         c.close()
-    court = lambda v: v[:300] if isinstance(v, str) else v  # noqa: E731
+    def court(v):
+        if isinstance(v, str):
+            return v[:200]
+        if isinstance(v, float):
+            return round(v, 2)
+        return v
     return {"colonnes": colonnes, "lignes": [[court(v) for v in l] for l in lignes[:MAX_LIGNES]],
             "tronque": len(lignes) > MAX_LIGNES}
 
@@ -692,6 +709,13 @@ Organisation : PALETTE (lot, code LOT-…) → MAC (M-…) → PIÈCE (P-…, un
 pièces identiques : même type, référence, couleur, grade, origine ; c'est lui qui a un prix et une annonce eBay) → \
 ANNONCE eBay. Statuts de pièce : en_stock, reservee, vendue, integree, rebut… Grades : A, B, C, D, N, E, X, HS.
 
+Économie (chaque étape coûte, sans rien perdre en précision) :
+- Fais calculer la base : COUNT, SUM, AVG, GROUP BY, ORDER BY … LIMIT plutôt que de lire des listes entières ; ne \
+sélectionne que les colonnes utiles. Regroupe plusieurs chiffres dans une seule requête quand c'est possible.
+- Ne relance pas une requête ou une comparaison dont tu as déjà le résultat dans la discussion.
+- Arrête de chercher dès que tu as de quoi répondre juste ; pour une très grosse analyse, donne d'abord l'essentiel \
+puis propose d'aller plus loin.
+
 Règles :
 - Pour toute question chiffrée, lis les vraies données (outils). N'invente jamais un chiffre, un code ou une vente.
 - Les outils qui modifient (palette, grade, rangement, bac, prix, publication, baisses) demandent un « OK » à \
@@ -761,7 +785,8 @@ def _texte_de(content) -> str:
 
 
 def _resultat(bloc_id: str, contenu, erreur: bool = False) -> dict:
-    texte = contenu if isinstance(contenu, str) else json.dumps(contenu, ensure_ascii=False, default=str)
+    texte = contenu if isinstance(contenu, str) else json.dumps(contenu, ensure_ascii=False, default=str,
+                                                                separators=(",", ":"))
     r = {"type": "tool_result", "tool_use_id": bloc_id, "content": texte[:60000]}
     if erreur:
         r["is_error"] = True
@@ -815,13 +840,15 @@ def _tourner(conv: dict, ctx: Contexte, evenements: list) -> None:
         raise ErreurAssistant("Ajoutez d'abord la clé Anthropic (bouton « Réglages » en haut de la page).")
     client = _client(cle)
     systeme = [{"type": "text", "text": CONSIGNES + schema_base(ctx.chemin_db), "cache_control": {"type": "ephemeral"}}]
+    econome = reg.get("mode") == "econome"
+    modele, prix = (MODELE_ECONOME, PRIX_ECONOME) if econome else (MODELE, PRIX)
     for _ in range(MAX_TOURS):
         if reg["budget"] and depense_du_jour_chemin(ctx.chemin_db) >= reg["budget"]:
             raise ErreurAssistant(f"Limite du jour atteinte ({reg['budget']:g} $). Changez-la dans « Réglages » si besoin.")
         import anthropic
         try:
             rep = client.beta.messages.create(
-                model=MODELE, max_tokens=16000, betas=BETAS, fallbacks="default",
+                model=modele, max_tokens=16000, betas=BETAS, fallbacks="default",
                 output_config={"effort": "medium"}, system=systeme, tools=definitions_outils(),
                 messages=conv["messages"], cache_control={"type": "ephemeral"})
         except anthropic.AuthenticationError as exc:
@@ -836,7 +863,8 @@ def _tourner(conv: dict, ctx: Contexte, evenements: list) -> None:
             raise ErreurAssistant(f"Service Anthropic indisponible ({exc.status_code}) : réessayez.") from exc
         except anthropic.APIConnectionError as exc:
             raise ErreurAssistant("Pas de connexion à Anthropic : vérifiez internet.") from exc
-        _noter_cout(ctx.chemin_db, _cout(rep.usage))
+        _noter_cout(ctx.chemin_db, _cout(rep.usage, prix))
+        conv["contexte"] = _contexte(rep.usage)
         contenu = [_bloc_dict(b) for b in rep.content]
         raison = rep.stop_reason
         if raison == "pause_turn":
@@ -855,6 +883,10 @@ def _tourner(conv: dict, ctx: Contexte, evenements: list) -> None:
             conv["messages"].append({"role": "assistant", "content": contenu})
             texte = _texte_de(contenu) or "(pas de réponse)"
             evenements.append({"type": "texte", "texte": texte + ("\n\n_(réponse coupée)_" if raison == "max_tokens" else "")})
+            if conv.get("contexte", 0) > CONTEXTE_LONG:
+                evenements.append({"type": "conseil", "texte": "Cette discussion devient longue : chaque nouvelle question "
+                                   "relit tout ce qui précède et coûte plus cher. Si vous changez de sujet, cliquez "
+                                   "« Nouvelle discussion »."})
             return
         # refusal, schema_enforcement_failed… : rien n'est exécuté ; on garde la conversation utilisable.
         conv["messages"].append({"role": "assistant", "content": [{"type": "text", "text": "(demande non traitée)"}]})

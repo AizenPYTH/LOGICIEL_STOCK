@@ -1590,7 +1590,9 @@ On lui écrit en français : « quels trackpads ne se vendent pas ? », « ajout
 - Il lit le stock, les ventes et les annonces (lecture seule, sans accès aux clés ni aux réglages).
 - Tout ce qui modifie (palette, grade, rangement, bac, prix, publication eBay, baisses) affiche une carte **« À confirmer »** : rien n'est fait sans « OK, fais-le ». Chaque action est notée dans l'historique.
 - **Mise en route** : créez un compte sur console.anthropic.com (séparé de l'abonnement Claude, payé à l'usage), ajoutez un crédit, créez une clé (API Keys) et collez-la sur la page. La clé est rangée chiffrée sur le PC.
-- **Coût** : quelques centimes par question simple. Une limite de dépense par jour (3 $ par défaut) se règle dans « Réglages » de la page ; la dépense du jour est affichée sous la zone de saisie.
+- **Coût** : quelques centimes par question simple, 0,20 à 0,50 $ pour une grosse analyse (Wolfy fait plusieurs recherches). Le coût de chaque réponse s'affiche sous la réponse, la dépense du jour sous la zone de saisie. Une limite par jour (3 $ par défaut) se règle dans « Réglages » : elle n'est pas affichée, mais bloque les demandes au-delà.
+- **Moins cher, aussi précis** : Wolfy fait calculer les totaux par la base au lieu de lire des listes entières, et ne refait pas une recherche déjà faite. Une discussion longue coûte plus cher (chaque question relit tout ce qui précède) : quand elle devient longue, Wolfy conseille « Nouvelle discussion » ; cliquez-la quand vous changez de sujet.
+- **Mode de Wolfy** (Réglages) : **Précis** par défaut, le plus fiable. **Économique** seulement si vous le choisissez : environ 2 fois moins cher, un peu moins fin sur les grosses analyses.
 - Modèle utilisé : Claude Opus 5.6 (Anthropic conserve les échanges 30 jours, règle de ce modèle).
 
 **Nom du logiciel : SNOWOLF.** L'assistant s'appelle **Wolfy**. Bouton 🎤 à côté d'« Envoyer » : on parle, le texte s'écrit dans la case (micro du navigateur, ou dictée de Windows — touches Windows + H — dans la fenêtre du logiciel), on relit, Entrée pour envoyer. Gratuit, sans clé en plus.
