@@ -20,7 +20,7 @@ from . import client
 from .client import ErreurEbay
 from .coffre import chiffrer, dechiffrer
 
-SECRETS = ("ebay_client_secret", "ebay_jeton_acces", "ebay_jeton_refresh")
+SECRETS = ("ebay_client_secret", "ebay_jeton_acces", "ebay_jeton_refresh", "ebay_dest_jeton_acces", "ebay_dest_jeton_refresh")
 
 REGLAGES_PAR_DEFAUT = {
     "ebay_client_id": "",
@@ -59,6 +59,17 @@ REGLAGES_PAR_DEFAUT = {
     "ebay_synchro_ventes_le": "",       # dernière relecture des ventes (horodatage)
     "ebay_synchro_ventes_depuis": "",   # date ISO eBay à partir de laquelle relire les commandes
     "ebay_synchro_erreur": "",
+    # Second compte, uniquement pour « Copier des annonces » vers le compte de quelqu'un d'autre.
+    # Il ne remplace jamais le compte principal (stock, ventes, synchronisation).
+    "ebay_dest_jeton_acces": "",
+    "ebay_dest_jeton_expire": "0",
+    "ebay_dest_jeton_refresh": "",
+    "ebay_dest_refresh_expire": "0",
+    "ebay_dest_utilisateur": "",
+    "ebay_dest_politiques_cache": "",
+    "ebay_dest_emplacements_cache": "",
+    "ebay_dest_code_postal": "",
+    "ebay_dest_ville": "",
 }
 
 # Libellés des états eBay (Inventory API) ; id = identifiant « Trading » (1000…).
@@ -321,3 +332,90 @@ def creer_emplacement(conn, cle: str, nom: str, adresse: str, code_postal: str, 
     })
     enregistrer(conn, {"ebay_emplacement": cle})
     return cle
+
+
+# --------------------------------------------------------------------------
+# Second compte (destinataire des copies d'annonces)
+# --------------------------------------------------------------------------
+
+def destination_connectee(r: dict) -> bool:
+    if not r.get("ebay_dest_jeton_refresh"):
+        return False
+    fin = float(r.get("ebay_dest_refresh_expire") or 0)
+    return fin == 0 or fin > time.time()
+
+
+def connecter_destination(conn, texte: str) -> str:
+    """Comme connecter_avec_code, mais range les jetons dans le second compte."""
+    code, etat_oauth = extraire_code(texte)
+    if not code:
+        raise ErreurEbay("Aucun code trouvé : collez l'adresse complète de la page eBay (elle contient « code= »).")
+    _verifier_etat(etat_oauth)
+    r = reglages(conn)
+    donnees = client.jeton(r["ebay_environnement"], r["ebay_client_id"], r["ebay_client_secret"], {
+        "grant_type": "authorization_code", "code": code, "redirect_uri": r["ebay_runame"],
+    })
+    pseudo = _pseudo(r["ebay_environnement"], donnees["access_token"])
+    if pseudo and pseudo.lower() == (r.get("ebay_utilisateur") or "").lower():
+        raise ErreurEbay(f"C'est le compte principal ({pseudo}) : connectez l'autre compte (déconnectez-vous d'eBay "
+                         "dans le navigateur, ou ouvrez le lien dans une fenêtre privée).")
+    maintenant = time.time()
+    duree = int(donnees.get("refresh_token_expires_in") or 0)
+    enregistrer(conn, {
+        "ebay_dest_jeton_acces": donnees["access_token"],
+        "ebay_dest_jeton_expire": str(int(maintenant + int(donnees.get("expires_in", 7200)) - 60)),
+        "ebay_dest_jeton_refresh": donnees.get("refresh_token") or "",
+        "ebay_dest_refresh_expire": str(int(maintenant + duree)) if duree else "0",
+        "ebay_dest_utilisateur": pseudo,
+        "ebay_dest_politiques_cache": "", "ebay_dest_emplacements_cache": "",
+    })
+    return pseudo
+
+
+def jeton_destination(conn) -> str:
+    r = reglages(conn)
+    if r["ebay_dest_jeton_acces"] and float(r["ebay_dest_jeton_expire"] or 0) > time.time() + 30:
+        return r["ebay_dest_jeton_acces"]
+    if not destination_connectee(r):
+        raise ErreurEbay("L'autre compte eBay n'est pas connecté : « Copier des annonces » → « Connecter l'autre compte ».")
+    donnees = client.jeton(r["ebay_environnement"], r["ebay_client_id"], r["ebay_client_secret"], {
+        "grant_type": "refresh_token", "refresh_token": r["ebay_dest_jeton_refresh"],
+    })
+    enregistrer(conn, {"ebay_dest_jeton_acces": donnees["access_token"],
+                       "ebay_dest_jeton_expire": str(int(time.time() + int(donnees.get("expires_in", 7200)) - 60))})
+    conn.commit()
+    return donnees["access_token"]
+
+
+def actualiser_destination(conn) -> dict:
+    """Relit les conditions de vente et lieux d'expédition de l'autre compte."""
+    r = reglages(conn)
+    env, jeton_acces = r["ebay_environnement"], jeton_destination(conn)
+    politiques = {}
+    for nom, chemin, cle_liste, cle_id in TYPES_POLITIQUES:
+        d = client.rest(env, jeton_acces, "GET", f"/sell/account/v1/{chemin}", params={"marketplace_id": client.MARKETPLACE})
+        politiques[nom] = [{"id": str(p.get(cle_id)), "nom": p.get("name") or str(p.get(cle_id))}
+                           for p in d.get(cle_liste) or [] if p.get(cle_id)]
+    try:
+        d = client.rest(env, jeton_acces, "GET", "/sell/inventory/v1/location", params={"limit": 100})
+    except ErreurEbay:
+        d = {}
+    emplacements = []
+    for e in d.get("locations") or []:
+        adresse = (e.get("location") or {}).get("address") or {}
+        emplacements.append({"cle": e.get("merchantLocationKey"), "nom": e.get("name") or e.get("merchantLocationKey"),
+                             "code_postal": adresse.get("postalCode") or "", "ville": adresse.get("city") or "",
+                             "pays": adresse.get("country") or "FR"})
+    valeurs = {"ebay_dest_politiques_cache": json.dumps(politiques, ensure_ascii=False),
+               "ebay_dest_emplacements_cache": json.dumps(emplacements, ensure_ascii=False)}
+    if emplacements and not r.get("ebay_dest_code_postal"):
+        valeurs["ebay_dest_code_postal"] = emplacements[0]["code_postal"]
+        valeurs["ebay_dest_ville"] = emplacements[0]["ville"]
+    enregistrer(conn, valeurs)
+    return {"politiques": politiques, "emplacements": emplacements}
+
+
+def deconnecter_destination(conn) -> None:
+    enregistrer(conn, {"ebay_dest_jeton_acces": "", "ebay_dest_jeton_expire": "0", "ebay_dest_jeton_refresh": "",
+                       "ebay_dest_refresh_expire": "0", "ebay_dest_utilisateur": "",
+                       "ebay_dest_politiques_cache": "", "ebay_dest_emplacements_cache": ""})

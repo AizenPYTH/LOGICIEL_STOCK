@@ -10,6 +10,7 @@
     <button type="submit" class="secondaire" {{ 'disabled' if synchro.en_cours }}>{{ icone('actualiser') }}{{ 'Synchronisation…' if synchro.en_cours else 'Synchroniser avec eBay' }}</button>
   </form>
   {% else %}<a class="bouton primaire" href="{{ url_for('stock.parametres_ebay') }}">{{ icone('lien') }}Connecter eBay</a>{% endif %}
+  <a class="bouton secondaire" href="{{ url_for('stock.ebay_copier') }}">{{ icone('lien') }}Copier des annonces</a>
   <a class="bouton {{ 'primaire' if comptes.brouillons else 'secondaire' }}" href="{{ url_for('stock.ebay_revue') }}">{{ icone('liste') }}Atelier d'annonces{% if comptes.brouillons %} ({{ comptes.brouillons }}){% endif %}</a>
 {% endcall %}
 
@@ -40,16 +41,61 @@
 
 {% if onglet == 'sur_ebay' %}
 <section class="carte">
-<form class="filtres" method="get" action="{{ url_for('stock.ebay_annonces') }}">
+<form class="filtres filtres-annonces" method="get" action="{{ url_for('stock.ebay_annonces') }}" id="filtres-ebay">
   <input type="hidden" name="onglet" value="sur_ebay">
-  <input type="search" name="q" value="{{ q }}" placeholder="Titre, n° d'annonce, SKU, code pièce…" aria-label="Rechercher une annonce">
-  <select name="filtre" aria-label="Filtre" onchange="this.form.submit()">
-    <option value="" {{ 'selected' if not filtre }}>Toutes</option>
-    <option value="reliees" {{ 'selected' if filtre == 'reliees' }}>Reliées au stock (produit ou pièce)</option>
-    <option value="non_reliees" {{ 'selected' if filtre == 'non_reliees' }}>Non reliées (annonces existantes)</option>
-  </select>
-  <button type="submit" class="secondaire">{{ icone('recherche') }}Chercher</button>
-  <span class="doux petit" style="margin-left:auto">{{ total }} annonce{{ 's' if total != 1 }}</span>
+  <div class="filtres-ligne">
+    <input type="search" name="q" value="{{ q }}" placeholder="Mots du titre (ex. redmi note 10), n° d'annonce, SKU…" aria-label="Rechercher une annonce" style="flex:1;min-width:240px">
+    <button type="submit" class="secondaire">{{ icone('recherche') }}Chercher</button>
+    <select name="tri" aria-label="Trier" onchange="this.form.submit()">
+      {% for cle, libelle in tris.items() %}<option value="{{ cle }}" {{ 'selected' if (choix.tri or 'recentes') == cle }}>{{ libelle }}</option>{% endfor %}
+    </select>
+  </div>
+  {% if compteurs.marque %}
+  <div class="filtres-puces" role="group" aria-label="Marque">
+    <span class="doux petit">Marque</span>
+    {% set sans_marque = parametres.copy() %}{% set _ = sans_marque.pop('marque', None) %}
+    <a class="puce {{ 'active' if not choix.marque }}" href="{{ url_for('stock.ebay_annonces', **sans_marque) }}">Toutes</a>
+    {% for m, n in compteurs.marque.items() %}
+      {% set avec = sans_marque.copy() %}{% set _ = avec.update({'marque': m}) %}
+      <a class="puce {{ 'active' if choix.marque == m }}" href="{{ url_for('stock.ebay_annonces', **avec) }}">{{ m }} <span class="compteur">{{ n }}</span></a>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <div class="filtres-ligne">
+    {% for cle, libelle in [('appareil', 'Appareil'), ('type', 'Pièce'), ('qualite', 'Qualité'), ('grade', 'Grade')] %}
+    {% if compteurs[cle] or choix[cle] %}
+    <select name="{{ cle }}" aria-label="{{ libelle }}" onchange="this.form.submit()">
+      <option value="">{{ libelle }} : tous</option>
+      {% for v, n in compteurs[cle].items() %}<option value="{{ v }}" {{ 'selected' if choix[cle] == v }}>{{ v }} ({{ n }})</option>{% endfor %}
+      {% if choix[cle] and choix[cle] not in compteurs[cle] %}<option value="{{ choix[cle] }}" selected>{{ choix[cle] }} (0)</option>{% endif %}
+    </select>
+    {% endif %}
+    {% endfor %}
+    {% if choix.marque %}<input type="hidden" name="marque" value="{{ choix.marque }}">{% endif %}
+    <select name="stock" aria-label="Stock" onchange="this.form.submit()">
+      <option value="">Stock : tout</option>
+      <option value="un" {{ 'selected' if choix.stock == 'un' }}>1 restant</option>
+      <option value="plusieurs" {{ 'selected' if choix.stock == 'plusieurs' }}>2 ou plus</option>
+      <option value="epuise" {{ 'selected' if choix.stock == 'epuise' }}>Épuisé (0)</option>
+    </select>
+    <select name="ventes" aria-label="Ventes" onchange="this.form.submit()">
+      <option value="">Ventes : toutes</option>
+      <option value="jamais" {{ 'selected' if choix.ventes == 'jamais' }}>Jamais vendues</option>
+      <option value="vendues" {{ 'selected' if choix.ventes == 'vendues' }}>Déjà vendues</option>
+    </select>
+    <select name="anciennete" aria-label="En ligne depuis" onchange="this.form.submit()">
+      <option value="">En ligne : depuis toujours</option>
+      {% for j in ['30', '60', '90', '180'] %}<option value="{{ j }}" {{ 'selected' if choix.anciennete == j }}>depuis plus de {{ j }} jours</option>{% endfor %}
+    </select>
+    <span class="en-ligne petit"><input type="text" name="prix_min" value="{{ request.args.get('prix_min', '') }}" placeholder="Prix min" inputmode="decimal" style="width:84px" aria-label="Prix minimum"> – <input type="text" name="prix_max" value="{{ request.args.get('prix_max', '') }}" placeholder="max €" inputmode="decimal" style="width:84px" aria-label="Prix maximum"></span>
+    <select name="filtre" aria-label="Lien avec le stock" onchange="this.form.submit()">
+      <option value="" {{ 'selected' if not filtre }}>Stock SNOWOLF : toutes</option>
+      <option value="reliees" {{ 'selected' if filtre == 'reliees' }}>Reliées au stock</option>
+      <option value="non_reliees" {{ 'selected' if filtre == 'non_reliees' }}>Non reliées</option>
+    </select>
+    {% if parametres|length > 1 %}<a class="bouton discret petit" href="{{ url_for('stock.ebay_annonces', onglet='sur_ebay') }}">Effacer les filtres</a>{% endif %}
+    <span class="doux petit" style="margin-left:auto"><strong>{{ total }} annonce{{ 's' if total != 1 }}</strong></span>
+  </div>
 </form>
 {% if lignes %}
 <div class="tableau-conteneur">
@@ -59,7 +105,7 @@
   {% for e in lignes %}
     <tr>
       <td>{% if e.photo %}<img class="vignette" src="{{ e.photo }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% else %}<div class="vignette vide">{{ icone('image') }}</div>{% endif %}</td>
-      <td>{{ e.titre }}<div class="sous code">{{ e.item_id }}{% if e.sku %} · SKU {{ e.sku }}{% endif %}{% if e.source == 'logiciel' %} · publiée par ce logiciel{% endif %}</div></td>
+      <td>{{ e.titre }}<div class="sous"><span class="etiquette-classe">{{ e.classe.marque }} · {{ e.classe.appareil }} · {{ e.classe.type }}{% if e.classe.qualite != 'Non précisé' %} · {{ e.classe.qualite }}{% endif %}</span></div><div class="sous code">{{ e.item_id }}{% if e.sku %} · SKU {{ e.sku }}{% endif %}{% if e.source == 'logiciel' %} · publiée par ce logiciel{% endif %}</div></td>
       <td>
         {% if e.produit_code %}
           <a class="code" href="{{ url_for('stock.produit', code=e.produit_code) }}">{{ e.produit_code }}</a><div class="sous">produit (quantité)</div>
@@ -75,7 +121,7 @@
         {% endif %}
       </td>
       <td class="droite nombre">{{ e.prix|euros if e.prix else '—' }}</td>
-      <td class="droite nombre">{{ e.quantite - e.quantite_vendue }}</td>
+      <td class="droite nombre">{{ e.quantite - e.quantite_vendue }}{% if e.quantite_vendue %}<div class="sous">{{ e.quantite_vendue }} vendue{{ 's' if e.quantite_vendue > 1 }}</div>{% endif %}</td>
       <td class="nowrap doux">{{ e.mise_en_ligne_le|date_fr if e.mise_en_ligne_le else '—' }}</td>
       <td class="droite nowrap">
         {% if e.produit_code %}<a class="bouton discret petit" href="{{ url_for('stock.produit_ebay', code=e.produit_code) }}">Ouvrir</a>
@@ -90,12 +136,12 @@
 {% if pages > 1 %}
 <div class="carte-pied pagination">
   Page {{ page }} / {{ pages }}
-  {% if page > 1 %}<a class="bouton secondaire petit" href="{{ url_for('stock.ebay_annonces', onglet='sur_ebay', q=q, filtre=filtre, page=page - 1) }}">Précédente</a>{% endif %}
-  {% if page < pages %}<a class="bouton secondaire petit" href="{{ url_for('stock.ebay_annonces', onglet='sur_ebay', q=q, filtre=filtre, page=page + 1) }}">Suivante</a>{% endif %}
+  {% if page > 1 %}<a class="bouton secondaire petit" href="{{ url_for('stock.ebay_annonces', page=page - 1, **parametres) }}">Précédente</a>{% endif %}
+  {% if page < pages %}<a class="bouton secondaire petit" href="{{ url_for('stock.ebay_annonces', page=page + 1, **parametres) }}">Suivante</a>{% endif %}
 </div>
 {% endif %}
 {% else %}
-  <div class="carte-corps">{{ vide('Aucune annonce' if q or filtre else 'Aucune annonce relue pour le moment',
+  <div class="carte-corps">{{ vide('Aucune annonce' if q or filtre or parametres|length > 1 else 'Aucune annonce relue pour le moment',
       ('Rien ne correspond à « ' ~ q ~ ' ».') if q else ('Cliquez sur « Synchroniser avec eBay » : toutes les annonces de votre compte, même anciennes, apparaissent ici.' if etat_ebay.connecte else 'Connectez le compte eBay dans Paramètres → eBay.'), 'ebay') }}</div>
 {% endif %}
 </section>

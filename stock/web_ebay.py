@@ -347,11 +347,30 @@ AUTRES_ONGLETS = {"sur_ebay": "Tout le compte eBay", "pieces": "Anciennes annonc
 PAR_PAGE = 100
 
 
-def _annonces_sur_ebay(c, q: str, filtre: str, page: int):
+def _choix_filtres(args) -> dict:
+    """Filtres de l'onglet « Tout le compte eBay », lus dans l'adresse de la page."""
+    from datetime import datetime, timedelta
+
+    def nombre(cle):
+        try:
+            return float((args.get(cle) or "").replace(",", ".")) if args.get(cle) else None
+        except ValueError:
+            return None
+    choix = {k: (args.get(k) or "").strip() for k in ("marque", "appareil", "type", "qualite", "grade", "stock",
+                                                     "ventes", "tri", "anciennete")}
+    choix["prix_min"], choix["prix_max"] = nombre("prix_min"), nombre("prix_max")
+    if choix["anciennete"].isdigit():
+        choix["avant_le"] = (datetime.now() - timedelta(days=int(choix["anciennete"]))).strftime("%Y-%m-%d %H:%M:%S")
+    return choix
+
+
+def _annonces_sur_ebay(c, q: str, filtre: str, page: int, choix: dict | None = None):
+    from .ebay import classement
     conditions, params = ["e.statut = 'en_ligne'"], []
     if q:
-        conditions.append("(e.titre LIKE ? OR e.sku LIKE ? OR e.item_id LIKE ? OR p.code LIKE ?)")
-        params += [f"%{q}%"] * 4
+        for mot in q.split()[:8]:          # chaque mot doit être présent, dans n'importe quel ordre
+            conditions.append("(e.titre LIKE ? OR e.sku LIKE ? OR e.item_id LIKE ? OR p.code LIKE ?)")
+            params += [f"%{mot}%"] * 4
     if filtre == "reliees":
         conditions.append("(e.piece_id IS NOT NULL OR e.produit_id IS NOT NULL)")
     elif filtre == "non_reliees":
@@ -359,13 +378,12 @@ def _annonces_sur_ebay(c, q: str, filtre: str, page: int):
     where = " WHERE " + " AND ".join(conditions)
     base = (" FROM ebay_annonces e LEFT JOIN pieces p ON p.id = e.piece_id LEFT JOIN bacs b ON b.id = p.bac_id"
             " LEFT JOIN produits pr ON pr.id = e.produit_id")
-    total = c.execute("SELECT COUNT(*)" + base + where, params).fetchone()[0]
-    lignes = c.execute(
+    toutes = c.execute(
         "SELECT e.*, p.code AS piece_code, p.statut AS piece_statut, b.code AS bac_code, b.emplacement,"
-        " pr.code AS produit_code" + base + where
-        + " ORDER BY COALESCE(e.mise_en_ligne_le, e.maj_le) DESC LIMIT ? OFFSET ?",
-        params + [PAR_PAGE, (page - 1) * PAR_PAGE]).fetchall()
-    return lignes, total
+        " pr.code AS produit_code" + base + where, params).fetchall()
+    gardees, compteurs = classement.filtrer(toutes, choix or {})
+    total = len(gardees)
+    return gardees[(page - 1) * PAR_PAGE: page * PAR_PAGE], total, compteurs
 
 
 SQL_ANCIENNES = (" FROM annonces a JOIN pieces p ON p.id = a.piece_id JOIN categories c ON c.id = p.categorie_id"
@@ -395,9 +413,13 @@ def ebay_annonces():
     if onglet == "sur_ebay":
         q, filtre = request.args.get("q", "").strip(), request.args.get("filtre", "")
         page = max(1, request.args.get("page", 1, type=int))
-        lignes, total = _annonces_sur_ebay(c, q, filtre, page)
+        from .ebay import classement
+        choix = _choix_filtres(request.args)
+        lignes, total, compteurs = _annonces_sur_ebay(c, q, filtre, page, choix)
+        parametres = {k: v for k, v in request.args.items() if k not in ("page",) and v}
         return render_template("ebay_annonces.html", lignes=lignes, total=total, q=q, filtre=filtre, page=page,
-                               pages=max(1, -(-total // PAR_PAGE)), **contexte)
+                               pages=max(1, -(-total // PAR_PAGE)), choix=choix, compteurs=compteurs,
+                               tris=classement.TRIS, parametres=parametres, **contexte)
     if onglet == "pieces":
         lignes = c.execute(
             "SELECT p.code, p.description, p.test_avant_demontage, p.statut, c.nom AS categorie, m.modele,"
@@ -1015,3 +1037,101 @@ def api_ebay_aspects():
         "ok": ok, "message": message, "aspects": remplis,
         "etats": [compte.ETAT_PAR_ID[i] for i in etats if i in compte.ETAT_PAR_ID],
     })
+
+
+# --------------------------------------------------------------------------
+# Copier des annonces par leurs liens vers le compte connecté
+# --------------------------------------------------------------------------
+
+def _dossier_donnees() -> Path:
+    return Path(current_app.config["DOSSIER_DONNEES"])
+
+
+@bp.route("/ebay/copier", methods=["GET", "POST"])
+def ebay_copier():
+    try:
+        return _ebay_copier()
+    except ErreurEbay as exc:
+        conn().rollback()
+        flash(str(exc), "erreur")
+        return redirect(url_for("stock.ebay_copier"))
+
+
+def _ebay_copier():
+    from .ebay import copie
+    dossier = _dossier_donnees()
+    if request.method == "POST":
+        action = request.form.get("action", "")
+        c = conn()
+        r = compte.reglages(c)
+        if action == "lire":
+            destination = "autre" if request.form.get("destination") == "autre" else "principal"
+            pret = compte.destination_connectee(r) if destination == "autre" else compte.connecte(r)
+            nom = r.get("ebay_dest_utilisateur" if destination == "autre" else "ebay_utilisateur") or ""
+            if copie.en_cours():
+                flash("Un travail est déjà en cours : attendez qu'il se termine.", "erreur")
+            elif not pret:
+                flash("Connectez d'abord le compte eBay qui doit recevoir les annonces"
+                      + (" (bloc « Autre compte » ci-dessous)." if destination == "autre" else " (Paramètres → eBay)."),
+                      "erreur")
+            elif not copie.lancer_lecture(current_app.config["CHEMIN_DB"], dossier, request.form.get("liens", ""),
+                                          destination, nom):
+                flash("Collez au moins un lien eBay ou un numéro d'annonce.", "erreur")
+        elif action in ("enregistrer", "verifier", "publier"):
+            copie.appliquer_formulaire(dossier, request.form)
+            if action != "enregistrer":
+                if not copie.lancer_envoi(current_app.config["CHEMIN_DB"], dossier, action == "verifier", operateur()):
+                    flash("Impossible de lancer : un travail est déjà en cours.", "erreur")
+            else:
+                flash("Modifications enregistrées.", "ok")
+        elif action == "oublier":
+            if not copie.oublier(dossier):
+                flash("Attendez la fin du travail en cours.", "erreur")
+        elif action == "lien_destination":
+            try:
+                session_lien = compte.url_consentement(c)
+                return redirect(url_for("stock.ebay_copier", lien=session_lien) + "#autre-compte")
+            except ErreurEbay as exc:
+                flash(str(exc), "erreur")
+        elif action == "connecter_destination":
+            def connecter(cx):
+                pseudo = compte.connecter_destination(cx, request.form.get("adresse", ""))
+                try:
+                    compte.actualiser_destination(cx)
+                except ErreurEbay:
+                    pass
+                return pseudo
+            ecrire(connecter, lambda pseudo: f"Autre compte connecté : {pseudo or 'OK'}.")
+        elif action == "actualiser_destination":
+            ecrire(lambda cx: compte.actualiser_destination(cx), "Conditions de vente de l'autre compte relues.")
+        elif action == "adresse_destination":
+            ecrire(lambda cx: compte.enregistrer(cx, {"ebay_dest_code_postal": request.form.get("code_postal", ""),
+                                                      "ebay_dest_ville": request.form.get("ville", "")}),
+                   "Lieu d'expédition enregistré.")
+        elif action == "deconnecter_destination":
+            ecrire(lambda cx: compte.deconnecter_destination(cx), "Autre compte déconnecté de ce logiciel.")
+        return redirect(url_for("stock.ebay_copier"))
+    c = conn()
+    r = compte.reglages(c)
+    lot = copie.lire_lot(dossier)
+    if lot and lot.get("etat") in ("lecture", "verification", "publication") and not copie.en_cours():
+        lot["etat"] = "pret"          # logiciel redémarré pendant un travail : on reprend la main
+        copie.ecrire_lot(dossier, lot)
+    destination = (lot or {}).get("destination") or "principal"
+    choix = (lot or {}).get("politiques") or {}
+    if destination == "autre":
+        politiques_choisies = {k: choix.get(k) or "" for k in ("livraison", "retour", "paiement")}
+    else:
+        politiques_choisies = {k: choix.get(k) or r[f"ebay_politique_{k}"] for k in ("livraison", "retour", "paiement")}
+    lien = request.args.get("lien", "")
+    if not lien.startswith(("https://auth.ebay.com/", "https://auth.sandbox.ebay.com/")):
+        lien = ""
+    return render_template(
+        "ebay_copier.html", lot=lot, resume=copie.resume(lot), etat_ebay=compte.etat(c),
+        politiques=copie.politiques_disponibles(c, destination), choix=politiques_choisies,
+        raison=copie.raison_bloquante, destination=destination,
+        compte_nom=(lot or {}).get("compte_nom") or r.get("ebay_utilisateur") or "",
+        principal=r.get("ebay_utilisateur") or "", principal_connecte=compte.connecte(r),
+        autre=r.get("ebay_dest_utilisateur") or "", autre_connecte=compte.destination_connectee(r),
+        autre_cp=r.get("ebay_dest_code_postal") or "", autre_ville=r.get("ebay_dest_ville") or "",
+        autre_politiques=compte.json_cache(r, "ebay_dest_politiques_cache", {}), lien_connexion=lien)

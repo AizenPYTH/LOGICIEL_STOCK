@@ -969,6 +969,56 @@ Les annonces faites avant le logiciel (EBAY MANAGER, site eBay) sont visibles
 dans l'onglet *Tout le compte eBay* ; celles par pièce de la version 0.3 continuent de
 fonctionner (onglet *Pièces*).
 
+## Copier des annonces par leur lien (vers votre compte ou celui d'un autre)
+
+**Annonces eBay → « Copier des annonces ».**
+
+1. Collez un ou plusieurs liens, un par ligne (200 annonces au maximum par lot) :
+   - une annonce : `https://www.ebay.fr/itm/…` ou juste son numéro ;
+   - une recherche : `https://www.ebay.fr/sch/i.html?_ssn=snowolf_store&_nkw=ecran+redmi` (vendeur + mots) ;
+   - une catégorie eBay (`…/b/…`) ou une boutique (`…/str/…`).
+   Pour une **catégorie de boutique**, si rien n'est trouvé, faites une recherche dans la boutique et collez ce lien.
+2. Choisissez **le compte qui reçoit** : votre compte, ou un **autre compte** (voir plus bas).
+3. « Lire les annonces » : titre, description, catégorie, état, caractéristiques, **toutes les photos**, quantité.
+   Une annonce dont le titre est déjà en ligne sur le compte est décochée.
+4. Réglez les conditions de vente (expédition, retours, paiement). Modifiez si besoin les prix (un par un, ou
+   « Ajuster les prix » en %), les quantités et les titres.
+5. **« Vérifier chez eBay »** : eBay contrôle chaque annonce et donne les frais, **sans rien publier**.
+6. **« Publier les annonces cochées »** : les photos sont **recopiées chez eBay au nom du compte qui reçoit**. Elles
+   lui appartiennent ensuite, même si l'annonce d'origine disparaît. L'annonce est créée et son lien s'affiche.
+   Republier ne recrée jamais une annonce déjà copiée.
+
+### Copier vers le compte de quelqu'un d'autre (il n'a pas SNOWOLF)
+
+Bloc « Autre compte eBay » de la même page :
+
+1. « Obtenir le lien de connexion eBay » : envoyez ce lien au propriétaire du compte (WhatsApp, mail…), ou ouvrez-le
+   dans une fenêtre privée s'il est à côté de vous.
+2. Il se connecte à **son** compte eBay et accepte. eBay affiche une page « autorisation acceptée ».
+3. Il vous renvoie **l'adresse complète** de cette page (elle contient `code=`). Collez-la tout de suite (le code
+   expire en 5 minutes), puis « Connecter l'autre compte ».
+4. Indiquez son code postal et sa ville d'expédition, puis « Relire ses conditions de vente ».
+
+Votre compte principal, le stock, les ventes et la synchronisation ne changent pas. Les copies sur l'autre compte
+n'entrent pas dans vos annonces. « Déconnecter » retire l'accès à tout moment.
+
+Règle eBay : pas le même objet en vente sur deux comptes à la fois.
+
+## Trier et filtrer les annonces
+
+**Annonces eBay → « Tout le compte eBay ».** Chaque annonce est classée d'après son titre :
+
+- **marque** : Apple, Samsung, Xiaomi/Redmi/Poco, Motorola, Oppo, Honor, Wiko, Nintendo… ;
+- **appareil** : téléphone, tablette, MacBook, console, TV… ;
+- **pièce** : écran, batterie, caméra, nappe, connecteur de charge, carte mère, clavier/top case… ;
+- **qualité** : original, reconditionné, compatible (Incell/TFT) ;
+- **grade** : A, B, C.
+
+Cliquez sur une marque, puis affinez par appareil, pièce, qualité, grade, stock (1 restant, épuisé), ventes
+(jamais vendues), ancienneté (en ligne depuis plus de 90 jours…) et prix minimum/maximum. Chaque choix affiche le
+nombre d'annonces qu'il donne. Tri : récentes, anciennes, prix, plus vendues, plus de stock, titre. La recherche
+accepte plusieurs mots dans n'importe quel ordre (« redmi 10 ecran »).
+
 ## Mode démonstration
 
 Pour découvrir le logiciel, former quelqu'un ou essayer l'impression automatique

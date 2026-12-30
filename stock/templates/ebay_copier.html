@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete, vide with context %}
+{% block titre %}Copier des annonces{% endblock %}
+{% block fil %}<span>Vente</span><span class="sep">/</span><a href="{{ url_for('stock.ebay_annonces') }}">Annonces eBay</a><span class="sep">/</span><strong>Copier des annonces</strong>{% endblock %}
+{% block contenu %}
+{% call tete("Copier des annonces", "Collez les liens d'annonces eBay (une, plusieurs, une recherche, une catégorie ou une boutique) : elles sont recréées sur le compte connecté, photos comprises. Rien n'est publié sans votre clic sur « Publier ».", surtitre="Vente") %}
+  {% if lot and lot.etat == 'pret' %}
+  <form method="post" class="en-ligne"><input type="hidden" name="action" value="oublier"><button type="submit" class="secondaire">{{ icone('ajouter') }}Nouveau lot</button></form>
+  {% endif %}
+{% endcall %}
+
+{% if lot %}
+<div class="encart info">{{ icone('info') }}<div>Les annonces seront créées sur le compte <strong>{{ compte_nom or 'connecté' }}</strong>{% if destination == 'autre' %} (autre compte){% endif %}. Règle eBay : pas le même objet en vente sur deux comptes à la fois.</div></div>
+{% endif %}
+
+{% if not lot %}
+<section class="carte">
+  <form method="post" class="carte-corps pile">
+    <input type="hidden" name="action" value="lire">
+    <label for="liens"><strong>Liens eBay</strong> <span class="doux petit">— un par ligne (200 annonces maximum par lot)</span></label>
+    <textarea id="liens" name="liens" rows="8" required placeholder="https://www.ebay.fr/itm/123456789012&#10;https://www.ebay.fr/sch/i.html?_ssn=snowolf_store&_nkw=ecran+redmi&#10;https://www.ebay.fr/str/snowolfstore/Ecrans/_i.html?store_cat=1234"></textarea>
+    <p class="doux petit">Ce qui marche : une annonce (…/itm/…), un numéro d'annonce, une recherche eBay (…/sch/… avec ou sans vendeur), une catégorie eBay (…/b/…), la boutique d'un vendeur (…/str/…). Pour une catégorie de boutique, si rien n'est trouvé : faites une recherche dans la boutique et collez ce lien.</p>
+    <fieldset class="pile" style="gap:6px;border:0;padding:0;margin:0">
+      <legend><strong>Compte qui reçoit les annonces</strong></legend>
+      <label><input type="radio" name="destination" value="principal" {{ 'checked' if not autre_connecte or principal_connecte }} {{ 'disabled' if not principal_connecte }}> Mon compte <strong>{{ principal or 'principal' }}</strong>{% if not principal_connecte %} <span class="doux petit">(pas connecté)</span>{% endif %}</label>
+      <label><input type="radio" name="destination" value="autre" {{ 'checked' if autre_connecte and not principal_connecte }} {{ 'disabled' if not autre_connecte }}> Autre compte <strong>{{ autre or '' }}</strong>{% if not autre_connecte %} <span class="doux petit">(à connecter ci-dessous)</span>{% endif %}</label>
+    </fieldset>
+    <div><button type="submit" class="primaire" {{ 'disabled' if not (principal_connecte or autre_connecte) }}>{{ icone('recherche') }}Lire les annonces</button></div>
+  </form>
+</section>
+
+<section class="carte" id="autre-compte">
+  <div class="carte-tete"><h2>{{ icone('lien') }}Autre compte eBay (celui d'un collègue, d'un associé…)</h2>
+    {% if autre_connecte %}<span class="badge ok">Connecté : {{ autre or 'oui' }}</span>{% endif %}</div>
+  <div class="carte-corps pile">
+    {% if autre_connecte %}
+      <p class="petit">Les copies peuvent partir sur <strong>{{ autre }}</strong>. Votre compte principal, le stock et les ventes ne changent pas.</p>
+      <form method="post" class="en-ligne" style="gap:8px;flex-wrap:wrap">
+        <input type="hidden" name="action" value="adresse_destination">
+        <label class="petit">Expédié depuis : <input type="text" name="code_postal" value="{{ autre_cp }}" placeholder="Code postal" style="width:110px"></label>
+        <input type="text" name="ville" value="{{ autre_ville }}" placeholder="Ville" style="width:180px">
+        <button type="submit" class="secondaire petit">Enregistrer</button>
+      </form>
+      <div class="en-ligne" style="gap:8px">
+        <form method="post"><input type="hidden" name="action" value="actualiser_destination"><button type="submit" class="secondaire petit">{{ icone('actualiser') }}Relire ses conditions de vente{% if autre_politiques %} ({{ autre_politiques.get('livraison', [])|length }} expédition){% endif %}</button></form>
+        <form method="post" onsubmit="return confirm('Déconnecter cet autre compte du logiciel ?')"><input type="hidden" name="action" value="deconnecter_destination"><button type="submit" class="discret petit">Déconnecter</button></form>
+      </div>
+    {% else %}
+      <ol class="petit" style="margin:0;padding-left:18px;display:grid;gap:6px">
+        <li><form method="post" class="en-ligne"><input type="hidden" name="action" value="lien_destination"><button type="submit" class="secondaire petit">Obtenir le lien de connexion eBay</button></form></li>
+        {% if lien_connexion %}
+        <li>Envoyez ce lien au propriétaire du compte (WhatsApp, mail…) ou ouvrez-le ici dans une <strong>fenêtre privée</strong>. Il se connecte à <strong>son</strong> compte eBay et accepte. Valable 15 minutes.
+          <div class="en-ligne" style="gap:6px;margin-top:6px"><input type="text" readonly value="{{ lien_connexion }}" id="lien-connexion" style="flex:1;min-width:260px" onclick="this.select()">
+          <button type="button" class="secondaire petit" onclick="navigator.clipboard && navigator.clipboard.writeText(document.getElementById('lien-connexion').value); this.textContent='Copié'">Copier</button>
+          <a class="bouton secondaire petit" href="{{ lien_connexion }}" target="_blank" rel="noopener">Ouvrir</a></div></li>
+        <li>eBay affiche une page « autorisation acceptée » : il vous renvoie <strong>l'adresse complète</strong> de cette page (elle contient « code= »), vite (le code expire en 5 minutes). Collez-la :
+          <form method="post" class="en-ligne" style="gap:6px;margin-top:6px"><input type="hidden" name="action" value="connecter_destination">
+          <input type="text" name="adresse" required placeholder="https://…?code=v%5E1.1…" style="flex:1;min-width:260px"><button type="submit" class="primaire petit">Connecter l'autre compte</button></form></li>
+        {% endif %}
+      </ol>
+    {% endif %}
+  </div>
+</section>
+
+{% elif lot.etat in ('lecture', 'verification', 'publication') %}
+<section class="carte" data-rafraichir="2">
+  <div class="carte-corps">
+    <h2>{{ {'lecture': 'Lecture des annonces…', 'verification': 'Vérification chez eBay (rien n\'est publié)…', 'publication': 'Publication en cours…'}[lot.etat] }}</h2>
+    <p><strong>{{ lot.progres.faits }}</strong> / {{ lot.progres.total or '…' }}{% if lot.progres.en_cours %} — {{ lot.progres.en_cours }}{% endif %}</p>
+    <progress max="{{ lot.progres.total or 1 }}" value="{{ lot.progres.faits }}" style="width:100%"></progress>
+    {% if lot.etat == 'publication' %}<p class="doux petit">Les photos sont recopiées sur votre compte eBay : comptez quelques secondes par annonce. Vous pouvez changer de page, le travail continue.</p>{% endif %}
+  </div>
+</section>
+
+{% else %}
+{% for m in lot.messages %}<div class="encart info">{{ icone('info') }}<div>{{ m }}</div></div>{% endfor %}
+{% if resume.publiees %}<div class="encart ok">{{ icone('ok') }}<div><strong>{{ resume.publiees }} annonce{{ 's' if resume.publiees > 1 }} en ligne</strong> sur le compte {{ compte_nom }}.</div></div>{% endif %}
+{% if resume.erreurs %}<div class="encart attention">{{ icone('alerte') }}<div><strong>{{ resume.erreurs }} refusée{{ 's' if resume.erreurs > 1 }}</strong> : le motif est sur la ligne. Corrigez puis relancez.</div></div>{% endif %}
+{% if lot.annonces %}
+<form method="post" id="copie">
+<section class="carte">
+  <div class="carte-tete"><h2>{{ icone('reglages') }}Pour toutes les annonces</h2></div>
+  <div class="carte-corps ligne-champs" style="display:grid;gap:12px">
+    {% for cle, libelle in [('livraison', 'Expédition'), ('retour', 'Retours'), ('paiement', 'Paiement')] %}
+    <label>{{ libelle }}
+      <select name="politique_{{ cle }}">
+        <option value="">— choisir —</option>
+        {% for p in politiques.get(cle, []) %}<option value="{{ p.id }}" {{ 'selected' if p.id == choix[cle] }}>{{ p.nom }}</option>{% endfor %}
+      </select>
+    </label>
+    {% endfor %}
+    <label>Ajuster les prix <span class="doux petit">(%, ex. -10)</span><input type="text" name="ajuster_pourcent" inputmode="decimal" placeholder="0"></label>
+    <label>Même quantité pour toutes<input type="number" name="quantite_toutes" min="1" placeholder="garder"></label>
+    <label>Préfixe SKU <span class="doux petit">(facultatif)</span><input type="text" name="prefixe_sku" value="{{ lot.prefixe_sku or '' }}" maxlength="20" placeholder="ex. CP-"></label>
+  </div>
+  {% if not politiques %}<div class="carte-corps doux petit">Conditions de vente du compte pas encore relues : {% if destination == 'autre' %}« Nouveau lot » → bloc « Autre compte » → « Relire ses conditions de vente »{% else %}Paramètres → eBay → « Actualiser »{% endif %}.</div>{% endif %}
+</section>
+
+<section class="carte">
+  <div class="carte-tete"><h2>{{ icone('liste') }}{{ resume.total }} annonce{{ 's' if resume.total > 1 }} lue{{ 's' if resume.total > 1 }}</h2>
+    <span class="doux petit">{{ resume.choisies }} cochée{{ 's' if resume.choisies > 1 }}{% if resume.doublons %} · {{ resume.doublons }} déjà sur ce compte (décochée{{ 's' if resume.doublons > 1 }}){% endif %}</span>
+    <label class="petit" style="margin-left:auto"><input type="checkbox" onclick="document.querySelectorAll('#copie input[name=choisies]:not(:disabled)').forEach(function(c){c.checked=this.checked}.bind(this))"> Tout cocher</label>
+  </div>
+  <div class="tableau-conteneur"><table class="tableau">
+    <thead><tr><th style="width:32px"></th><th style="width:56px"></th><th>Titre</th><th class="droite" style="width:110px">Prix €</th><th class="droite" style="width:80px">Qté</th><th>État · catégorie</th><th>Résultat</th></tr></thead>
+    <tbody>
+    {% for a in lot.annonces %}
+      {% set bloque = raison(a) %}
+      {% set res = a.resultat or {} %}
+      <tr>
+        <td><input type="checkbox" name="choisies" value="{{ a.item_id }}" {{ 'checked' if a.choisie and not bloque and not res.annonce_id }} {{ 'disabled' if bloque or res.annonce_id }} aria-label="Copier cette annonce"></td>
+        <td>{% if a.photos %}<img class="vignette" src="{{ a.photos[0] }}" alt="" loading="lazy" referrerpolicy="no-referrer">{% else %}<div class="vignette vide">{{ icone('image') }}</div>{% endif %}</td>
+        <td><input type="text" name="titre_{{ a.item_id }}" value="{{ a.titre }}" maxlength="80" style="width:100%" {{ 'disabled' if res.annonce_id }}>
+          <div class="sous"><a href="{{ a.url or ('https://www.ebay.fr/itm/' ~ a.item_id) }}" target="_blank" rel="noopener" class="code">{{ a.item_id }}</a>{% if a.vendeur %} · {{ a.vendeur }}{% endif %} · {{ a.photos|length }} photo{{ 's' if a.photos|length != 1 }}{% if a.aspects %} · {{ a.aspects|length }} caractéristiques{% endif %}
+          {% if a.doublon %} · <strong style="color:var(--attention)">même titre déjà en ligne sur ce compte</strong>{% endif %}
+          {% if a.meme_compte %} · <strong style="color:var(--attention)">annonce de ce même compte</strong>{% endif %}</div></td>
+        <td class="droite"><input type="text" name="prix_{{ a.item_id }}" value="{{ a.prix }}" inputmode="decimal" style="width:90px;text-align:right" {{ 'disabled' if res.annonce_id }}></td>
+        <td class="droite"><input type="number" name="quantite_{{ a.item_id }}" value="{{ a.quantite or 1 }}" min="1" style="width:64px;text-align:right" {{ 'disabled' if res.annonce_id }}></td>
+        <td class="petit">{{ a.etat_nom or '—' }}<div class="sous">{{ a.categorie_nom or a.categorie_id or '—' }}</div></td>
+        <td class="petit">
+          {% if bloque %}<span style="color:var(--danger)">{{ bloque }}</span>
+          {% elif res.statut == 'publiee' %}<a href="{{ res.url }}" target="_blank" rel="noopener"><strong style="color:var(--ok)">En ligne {{ res.annonce_id }}</strong></a>{% if res.message and res.message != 'En ligne.' %}<div class="sous">{{ res.message }}</div>{% endif %}
+          {% elif res.statut == 'verifiee' %}<span style="color:var(--ok)">Acceptée par eBay</span>{% if res.frais %}<div class="sous">Frais d'insertion : {{ res.frais }} €</div>{% endif %}
+          {% elif res.statut == 'erreur' %}<span style="color:var(--danger)">{{ res.message }}</span>
+          {% else %}<span class="doux">—</span>{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <div class="carte-pied" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+    <button type="submit" name="action" value="enregistrer" class="secondaire">Enregistrer</button>
+    <button type="submit" name="action" value="verifier" class="secondaire">{{ icone('ok') }}Vérifier chez eBay (rien n'est publié)</button>
+    <button type="submit" name="action" value="publier" class="primaire" onclick="return confirm('Publier les annonces cochées sur le compte {{ compte_nom or 'connecté' }} ? Elles seront visibles sur eBay.')">{{ icone('publier') }}Publier les annonces cochées</button>
+    <span class="doux petit">Conseil : « Vérifier » d'abord. eBay contrôle tout (catégorie, caractéristiques, conditions de vente) et annonce les frais, sans rien mettre en ligne.</span>
+  </div>
+</section>
+</form>
+{% else %}
+<section class="carte"><div class="carte-corps">{{ vide('Aucune annonce lue', 'Vérifiez les liens collés, puis « Nouveau lot ».', 'ebay') }}</div></section>
+{% endif %}
+{% endif %}
+{% endblock %}
