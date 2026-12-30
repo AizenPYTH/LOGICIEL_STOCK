@@ -238,3 +238,52 @@ def test_connexion_de_l_autre_compte(client, conn, ebay):
                     follow_redirects=True)
     assert "compte principal" in r.get_data(as_text=True)
     assert not compte.destination_connectee(compte.reglages(conn))
+
+
+def test_fichier_pour_un_autre_compte(client, app, conn, ebay):
+    """Rien n'est connecté à l'autre compte : on obtient un zip au format du modèle eBay France."""
+    import io
+    import zipfile
+    from stock.ebay import compte
+    configurer(conn, connecte=True)
+    compte.enregistrer(conn, {"ebay_utilisateur": "snowolf_store"})
+    conn.commit()
+    envoyes = []
+    trading_simule(ebay, envoyes)
+    page = client.get("/ebay/copier").get_data(as_text=True)
+    assert 'value="fichier"' in page
+    client.post("/ebay/copier", data={"action": "lire", "liens": "226500000007\n226500000008", "destination": "fichier"})
+    copie.attendre()
+    lot = copie.lire_lot(app.config["DOSSIER_DONNEES"])
+    assert lot["destination"] == "fichier"
+    assert all(a["choisie"] for a in lot["annonces"])      # ses propres annonces restent cochées
+    page = client.get("/ebay/copier").get_data(as_text=True)
+    assert "Créer le fichier" in page and "Publier les annonces" not in page
+    client.post("/ebay/copier", data={
+        "action": "exporter", "choisies": ["226500000007", "226500000008"], "prix_226500000008": "19,90",
+        "nom_livraison": "Colissimo 48h", "nom_retour": "Retours 30 jours", "nom_paiement": "Paiement eBay",
+        "code_postal": "69001", "ville": "Lyon", "photos": "1"})
+    copie.attendre()
+    lot = copie.lire_lot(app.config["DOSSIER_DONNEES"])
+    assert lot["etat"] == "pret" and lot["export"]["nombre"] == 2
+    page = client.get("/ebay/copier").get_data(as_text=True)
+    assert "Fichier prêt" in page
+    r = client.get(f"/ebay/copier/fichier/{lot['export']['fichier']}")
+    assert r.status_code == 200
+    z = zipfile.ZipFile(io.BytesIO(r.data))
+    noms = z.namelist()
+    assert "LISEZ-MOI.txt" in noms and any(n.startswith("photos/226500000007/") for n in noms)
+    fichiers_csv = [n for n in noms if n.endswith(".csv")]
+    assert len(fichiers_csv) == 1
+    texte = z.read(fichiers_csv[0]).decode("utf-8")
+    assert texte.startswith("\ufeffInfo;Version=1.0.0;Template=fx_category_template_EBAY_FR\r\n")
+    lignes = texte.lstrip("\ufeff").split("\r\n")
+    entete = lignes[1].split(";")
+    assert entete[0] == "*Action(SiteID=France|Country=FR|Currency=EUR|Version=1193|CC=UTF-8)"
+    ligne = dict(zip(entete, lignes[3].split(";")))
+    assert ligne[entete[0]] == "Add" and ligne["*Format"] == "FixedPrice" and ligne["*Duration"] == "GTC"
+    assert ligne["*StartPrice"] == "19.90" and ligne["ShippingProfileName"] == "Colissimo 48h"
+    assert ligne["*Location"] == "Lyon" and ligne["PostalCode"] == "69001"
+    assert ligne["PicURL"].startswith("https://") and "C:Marque" in entete
+    assert not [e for e in envoyes if e[0] in ("publier", "verifier")]   # rien n'est publié
+    assert client.get("/ebay/copier/fichier/..%2Fstock.db").status_code == 404

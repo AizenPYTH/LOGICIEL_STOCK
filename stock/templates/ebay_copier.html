@@ -9,7 +9,9 @@
   {% endif %}
 {% endcall %}
 
-{% if lot %}
+{% if lot and destination == 'fichier' %}
+<div class="encart info">{{ icone('info') }}<div><strong>Fichier pour un autre compte</strong> : rien n'est publié et aucun compte n'est relié. Vous obtenez un zip que le propriétaire de l'autre compte importe lui-même sur ebay.fr. Règle eBay : pas le même objet en vente sur deux comptes à la fois.</div></div>
+{% elif lot %}
 <div class="encart info">{{ icone('info') }}<div>Les annonces seront créées sur le compte <strong>{{ compte_nom or 'connecté' }}</strong>{% if destination == 'autre' %} (autre compte){% endif %}. Règle eBay : pas le même objet en vente sur deux comptes à la fois.</div></div>
 {% endif %}
 
@@ -23,6 +25,7 @@
     <fieldset class="pile" style="gap:6px;border:0;padding:0;margin:0">
       <legend><strong>Compte qui reçoit les annonces</strong></legend>
       <label><input type="radio" name="destination" value="principal" {{ 'checked' if not autre_connecte or principal_connecte }} {{ 'disabled' if not principal_connecte }}> Mon compte <strong>{{ principal or 'principal' }}</strong>{% if not principal_connecte %} <span class="doux petit">(pas connecté)</span>{% endif %}</label>
+      <label><input type="radio" name="destination" value="fichier" {{ 'disabled' if not (principal_connecte or autre_connecte) }}> <strong>Un fichier pour un autre compte</strong> <span class="doux petit">— rien n'est connecté : vous envoyez un zip, l'autre personne l'importe sur ebay.fr (Seller Hub → Rapports → Importations)</span></label>
       <label><input type="radio" name="destination" value="autre" {{ 'checked' if autre_connecte and not principal_connecte }} {{ 'disabled' if not autre_connecte }}> Autre compte <strong>{{ autre or '' }}</strong>{% if not autre_connecte %} <span class="doux petit">(à connecter ci-dessous)</span>{% endif %}</label>
     </fieldset>
     <div><button type="submit" class="primaire" {{ 'disabled' if not (principal_connecte or autre_connecte) }}>{{ icone('recherche') }}Lire les annonces</button></div>
@@ -62,10 +65,10 @@
   </div>
 </section>
 
-{% elif lot.etat in ('lecture', 'verification', 'publication') %}
+{% elif lot.etat in ('lecture', 'verification', 'publication', 'export') %}
 <section class="carte" data-rafraichir="2">
   <div class="carte-corps">
-    <h2>{{ {'lecture': 'Lecture des annonces…', 'verification': 'Vérification chez eBay (rien n\'est publié)…', 'publication': 'Publication en cours…'}[lot.etat] }}</h2>
+    <h2>{{ {'lecture': 'Lecture des annonces…', 'verification': 'Vérification chez eBay (rien n\'est publié)…', 'publication': 'Publication en cours…', 'export': 'Création du fichier (photos comprises si demandé)…'}[lot.etat] }}</h2>
     <p><strong>{{ lot.progres.faits }}</strong> / {{ lot.progres.total or '…' }}{% if lot.progres.en_cours %} — {{ lot.progres.en_cours }}{% endif %}</p>
     <progress max="{{ lot.progres.total or 1 }}" value="{{ lot.progres.faits }}" style="width:100%"></progress>
     {% if lot.etat == 'publication' %}<p class="doux petit">Les photos sont recopiées sur votre compte eBay : comptez quelques secondes par annonce. Vous pouvez changer de page, le travail continue.</p>{% endif %}
@@ -74,6 +77,11 @@
 
 {% else %}
 {% for m in lot.messages %}<div class="encart info">{{ icone('info') }}<div>{{ m }}</div></div>{% endfor %}
+{% if destination == 'fichier' and lot.export and lot.export.fichier %}
+<div class="encart ok">{{ icone('ok') }}<div><strong>Fichier prêt : {{ lot.export.nombre }} annonce{{ 's' if lot.export.nombre > 1 }}.</strong>
+  <a class="bouton primaire petit" href="{{ url_for('stock.ebay_copier_fichier', nom=lot.export.fichier) }}" style="margin-left:8px">{{ icone('telecharger') }}Télécharger {{ lot.export.fichier }}</a>
+  <div class="petit" style="margin-top:6px">Envoyez ce zip (WhatsApp, WeTransfer, clé…). L'autre personne suit le LISEZ-MOI : ebay.fr → Seller Hub → Rapports → Importations → importer chaque fichier .csv.</div></div></div>
+{% endif %}
 {% if resume.publiees %}<div class="encart ok">{{ icone('ok') }}<div><strong>{{ resume.publiees }} annonce{{ 's' if resume.publiees > 1 }} en ligne</strong> sur le compte {{ compte_nom }}.</div></div>{% endif %}
 {% if resume.erreurs %}<div class="encart attention">{{ icone('alerte') }}<div><strong>{{ resume.erreurs }} refusée{{ 's' if resume.erreurs > 1 }}</strong> : le motif est sur la ligne. Corrigez puis relancez.</div></div>{% endif %}
 {% if lot.annonces %}
@@ -81,6 +89,15 @@
 <section class="carte">
   <div class="carte-tete"><h2>{{ icone('reglages') }}Pour toutes les annonces</h2></div>
   <div class="carte-corps ligne-champs" style="display:grid;gap:12px">
+    {% if destination == 'fichier' %}
+    {% set ex = lot.export or {} %}
+    <label>Expédition <span class="doux petit">(nom exact sur SON compte)</span><input type="text" name="nom_livraison" value="{{ ex.livraison or '' }}" placeholder="ex. Colissimo 48h"></label>
+    <label>Retours <span class="doux petit">(nom exact)</span><input type="text" name="nom_retour" value="{{ ex.retour or '' }}" placeholder="ex. Retours 30 jours"></label>
+    <label>Paiement <span class="doux petit">(nom exact)</span><input type="text" name="nom_paiement" value="{{ ex.paiement or '' }}" placeholder="ex. Paiement eBay"></label>
+    <label>Code postal d'expédition<input type="text" name="code_postal" value="{{ ex.code_postal or '' }}" placeholder="ex. 69001"></label>
+    <label>Ville d'expédition<input type="text" name="ville" value="{{ ex.ville or '' }}" placeholder="ex. Lyon"></label>
+    <label class="en-ligne" style="gap:6px;align-self:end"><input type="checkbox" name="photos" value="1" {{ 'checked' if ex.photos is not defined or ex.photos }}> Joindre les photos au zip</label>
+    {% else %}
     {% for cle, libelle in [('livraison', 'Expédition'), ('retour', 'Retours'), ('paiement', 'Paiement')] %}
     <label>{{ libelle }}
       <select name="politique_{{ cle }}">
@@ -89,11 +106,13 @@
       </select>
     </label>
     {% endfor %}
+    {% endif %}
     <label>Ajuster les prix <span class="doux petit">(%, ex. -10)</span><input type="text" name="ajuster_pourcent" inputmode="decimal" placeholder="0"></label>
     <label>Même quantité pour toutes<input type="number" name="quantite_toutes" min="1" placeholder="garder"></label>
     <label>Préfixe SKU <span class="doux petit">(facultatif)</span><input type="text" name="prefixe_sku" value="{{ lot.prefixe_sku or '' }}" maxlength="20" placeholder="ex. CP-"></label>
   </div>
-  {% if not politiques %}<div class="carte-corps doux petit">Conditions de vente du compte pas encore relues : {% if destination == 'autre' %}« Nouveau lot » → bloc « Autre compte » → « Relire ses conditions de vente »{% else %}Paramètres → eBay → « Actualiser »{% endif %}.</div>{% endif %}
+  {% if destination == 'fichier' %}<div class="carte-corps doux petit">Conditions de vente : écrivez les noms tels qu'ils apparaissent sur le compte qui importe (Compte → Préférences d'entreprise → Conditions de vente). Laissées vides, eBay prendra ses conditions par défaut ou le dira dans son rapport d'import.</div>
+  {% elif not politiques %}<div class="carte-corps doux petit">Conditions de vente du compte pas encore relues : {% if destination == 'autre' %}« Nouveau lot » → bloc « Autre compte » → « Relire ses conditions de vente »{% else %}Paramètres → eBay → « Actualiser »{% endif %}.</div>{% endif %}
 </section>
 
 <section class="carte">
@@ -130,9 +149,14 @@
   </table></div>
   <div class="carte-pied" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
     <button type="submit" name="action" value="enregistrer" class="secondaire">Enregistrer</button>
+    {% if destination == 'fichier' %}
+    <button type="submit" name="action" value="exporter" class="primaire">{{ icone('telecharger') }}Créer le fichier pour l'autre compte</button>
+    <span class="doux petit">Un CSV par catégorie au format officiel eBay France + les photos + un LISEZ-MOI. Rien n'est publié.</span>
+    {% else %}
     <button type="submit" name="action" value="verifier" class="secondaire">{{ icone('ok') }}Vérifier chez eBay (rien n'est publié)</button>
     <button type="submit" name="action" value="publier" class="primaire" onclick="return confirm('Publier les annonces cochées sur le compte {{ compte_nom or 'connecté' }} ? Elles seront visibles sur eBay.')">{{ icone('publier') }}Publier les annonces cochées</button>
     <span class="doux petit">Conseil : « Vérifier » d'abord. eBay contrôle tout (catégorie, caractéristiques, conditions de vente) et annonce les frais, sans rien mettre en ligne.</span>
+    {% endif %}
   </div>
 </section>
 </form>

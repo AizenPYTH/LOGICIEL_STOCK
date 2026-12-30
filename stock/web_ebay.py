@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from flask import Response, abort, current_app, flash, jsonify, redirect, render_template, request, send_from_directory, url_for
@@ -1065,9 +1066,14 @@ def _ebay_copier():
         c = conn()
         r = compte.reglages(c)
         if action == "lire":
-            destination = "autre" if request.form.get("destination") == "autre" else "principal"
-            pret = compte.destination_connectee(r) if destination == "autre" else compte.connecte(r)
-            nom = r.get("ebay_dest_utilisateur" if destination == "autre" else "ebay_utilisateur") or ""
+            destination = request.form.get("destination")
+            destination = destination if destination in ("autre", "fichier") else "principal"
+            if destination == "autre":
+                pret, nom = compte.destination_connectee(r), r.get("ebay_dest_utilisateur") or ""
+            elif destination == "fichier":
+                pret, nom = compte.connecte(r) or compte.destination_connectee(r), "fichier pour un autre compte"
+            else:
+                pret, nom = compte.connecte(r), r.get("ebay_utilisateur") or ""
             if copie.en_cours():
                 flash("Un travail est déjà en cours : attendez qu'il se termine.", "erreur")
             elif not pret:
@@ -1084,6 +1090,9 @@ def _ebay_copier():
                     flash("Impossible de lancer : un travail est déjà en cours.", "erreur")
             else:
                 flash("Modifications enregistrées.", "ok")
+        elif action == "exporter":
+            if not copie.lancer_export(dossier, request.form):
+                flash("Impossible de lancer : un travail est déjà en cours.", "erreur")
         elif action == "oublier":
             if not copie.oublier(dossier):
                 flash("Attendez la fin du travail en cours.", "erreur")
@@ -1114,8 +1123,11 @@ def _ebay_copier():
     c = conn()
     r = compte.reglages(c)
     lot = copie.lire_lot(dossier)
-    if lot and lot.get("etat") in ("lecture", "verification", "publication") and not copie.en_cours():
+    if lot and lot.get("etat") in ("lecture", "verification", "publication", "export") and not copie.en_cours():
         lot["etat"] = "pret"          # logiciel redémarré pendant un travail : on reprend la main
+        copie.ecrire_lot(dossier, lot)
+    if lot and lot.get("etat") == "export" and not copie.en_cours():
+        lot["etat"] = "pret"
         copie.ecrire_lot(dossier, lot)
     destination = (lot or {}).get("destination") or "principal"
     choix = (lot or {}).get("politiques") or {}
@@ -1135,3 +1147,11 @@ def _ebay_copier():
         autre=r.get("ebay_dest_utilisateur") or "", autre_connecte=compte.destination_connectee(r),
         autre_cp=r.get("ebay_dest_code_postal") or "", autre_ville=r.get("ebay_dest_ville") or "",
         autre_politiques=compte.json_cache(r, "ebay_dest_politiques_cache", {}), lien_connexion=lien)
+
+
+@bp.route("/ebay/copier/fichier/<nom>")
+def ebay_copier_fichier(nom):
+    from .ebay import copie
+    if not re.fullmatch(r"snowolf-annonces-[0-9-]+\.zip", nom):
+        abort(404)
+    return send_from_directory(copie.dossier_exports(_dossier_donnees()), nom, as_attachment=True)

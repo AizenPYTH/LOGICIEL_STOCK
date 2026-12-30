@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from datetime import datetime
 import threading
 import time
 import urllib.parse
@@ -441,8 +442,9 @@ def _lire(chemin_db, dossier: Path, lot: dict) -> None:
         ecrire_lot(dossier, lot)
         r = compte.reglages(conn)
         autre = lot.get("destination") == "autre"
-        moi = (r.get("ebay_dest_utilisateur" if autre else "ebay_utilisateur") or "").lower()
-        titres = set() if autre else {x[0].strip().lower() for x in
+        fichier = lot.get("destination") == "fichier"
+        moi = "" if fichier else (r.get("ebay_dest_utilisateur" if autre else "ebay_utilisateur") or "").lower()
+        titres = set() if autre or fichier else {x[0].strip().lower() for x in
                                       conn.execute("SELECT titre FROM ebay_annonces WHERE statut = 'en_ligne'")}
         jeton = _jeton_lecture(conn)
         for n in numeros:
@@ -545,7 +547,8 @@ def lancer_lecture(chemin_db, dossier: Path, texte: str, destination: str = "pri
     if not liens:
         return False
     lot = {"id": uuid.uuid4().hex[:8], "cree_le": maintenant(), "liens": liens, "etat": "lecture",
-           "destination": "autre" if destination == "autre" else "principal", "compte_nom": compte_nom,
+           "destination": destination if destination in ("autre", "fichier") else "principal",
+           "compte_nom": compte_nom,
            "messages": [], "annonces": [], "progres": {"faits": 0, "total": 0, "en_cours": ""}, "politiques": {}}
     ecrire_lot(dossier, lot)
     return _lancer(_lire, chemin_db, dossier, lot)
@@ -558,6 +561,48 @@ def lancer_envoi(chemin_db, dossier: Path, verifier: bool, operateur) -> bool:
     lot["etat"] = "verification" if verifier else "publication"
     ecrire_lot(dossier, lot)
     if not _lancer(_envoyer, chemin_db, dossier, lot, verifier, operateur):
+        lot["etat"] = "pret"
+        ecrire_lot(dossier, lot)
+        return False
+    return True
+
+
+def _exporter(dossier: Path, lot: dict) -> None:
+    from . import export_fichier
+    try:
+        reglages = lot.get("export") or {}
+        lot["progres"] = {"faits": 0, "total": 0, "en_cours": "préparation du fichier"}
+        ecrire_lot(dossier, lot)
+        contenu, nombre = export_fichier.construire_zip(
+            lot, reglages, export_fichier.telecharger_photo if reglages.get("photos") else None)
+        nom = f"snowolf-annonces-{datetime.now().strftime('%Y%m%d-%H%M%S')}.zip"
+        sortie = _chemin(dossier).parent / "exports"
+        sortie.mkdir(parents=True, exist_ok=True)
+        (sortie / nom).write_bytes(contenu)
+        lot["export"]["fichier"], lot["export"]["nombre"] = nom, nombre
+        _maj(dossier, lot, etat="pret")
+    except Exception as exc:  # noqa: BLE001
+        journal.exception("Export des annonces")
+        _maj(dossier, lot, etat="pret", messages=lot.get("messages", []) + [f"Fichier non créé : {exc}"])
+
+
+def dossier_exports(dossier: Path) -> Path:
+    return _chemin(dossier).parent / "exports"
+
+
+def lancer_export(dossier: Path, f) -> bool:
+    lot = appliquer_formulaire(dossier, f)
+    if not lot or lot.get("etat") != "pret":
+        return False
+    lot["export"] = {"livraison": (f.get("nom_livraison") or "").strip()[:80],
+                     "retour": (f.get("nom_retour") or "").strip()[:80],
+                     "paiement": (f.get("nom_paiement") or "").strip()[:80],
+                     "code_postal": (f.get("code_postal") or "").strip()[:10],
+                     "ville": (f.get("ville") or "").strip()[:60],
+                     "photos": bool(f.get("photos"))}
+    lot["etat"] = "export"
+    ecrire_lot(dossier, lot)
+    if not _lancer(_exporter, dossier, lot):
         lot["etat"] = "pret"
         ecrire_lot(dossier, lot)
         return False

@@ -988,6 +988,23 @@ fonctionner (onglet *Pièces*).
    lui appartiennent ensuite, même si l'annonce d'origine disparaît. L'annonce est créée et son lien s'affiche.
    Republier ne recrée jamais une annonce déjà copiée.
 
+### Un fichier pour un autre compte (rien n'est connecté)
+
+Pour un compte sur un autre PC, un autre réseau, sans SNOWOLF, et sans relier les comptes :
+
+1. « Copier des annonces » : collez les liens (ou les numéros d'annonce, par exemple la colonne « Item number »
+   du rapport « Toutes les annonces actives » d'eBay), cochez **« Un fichier pour un autre compte »**, puis
+   « Lire les annonces ».
+2. Écrivez les noms exacts de **ses** conditions de vente, son code postal et sa ville. Ajustez prix et quantités.
+3. « Créer le fichier pour l'autre compte », puis « Télécharger ». Le zip contient un CSV par catégorie (format
+   du modèle officiel eBay France : description, caractéristiques, état, prix, quantité, **liens des photos**),
+   les photos en grand et un LISEZ-MOI.
+4. Envoyez le zip. L'autre personne va sur ebay.fr → Seller Hub → Rapports → Importations et importe chaque CSV.
+   eBay recopie les photos sur son compte pendant l'import, puis donne un rapport ligne par ligne.
+
+Le rapport « Toutes les annonces actives » téléchargé depuis eBay ne contient ni photos, ni description, ni
+caractéristiques : il ne sert pas à recréer les annonces. Le fichier de SNOWOLF, lui, contient tout.
+
 ### Copier vers le compte de quelqu'un d'autre (il n'a pas SNOWOLF)
 
 Bloc « Autre compte eBay » de la même page :
