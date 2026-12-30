@@ -216,7 +216,11 @@ def _recherche_browse(conn, crit: dict, limite: int) -> list[str]:
     offset = page * par_page if par_page else 0
     if par_page:
         limite = min(limite, par_page)
-        params["limit"] = min(200, par_page)
+    # eBay : le point de départ (offset) doit être 0 ou un multiple du nombre demandé (limit).
+    taille = 200
+    while offset % taille:
+        taille -= 1
+    params["limit"] = taille
     numeros = []
     while len(numeros) < limite:
         params["offset"] = offset

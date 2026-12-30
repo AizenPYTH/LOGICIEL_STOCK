@@ -298,6 +298,8 @@ def test_lien_par_page(conn, ebay):
     def recherche(_corps, params):
         vus.append(params)
         debut, n = int(params["offset"]), int(params["limit"])
+        if debut % n:
+            return 400, {"errors": [{"errorId": 12023, "message": "offset must be a multiple of limit"}]}
         return 200, {"total": 400, "itemSummaries": [{"legacyItemId": str(226500000000 + i)}
                                                      for i in range(debut, min(400, debut + n))]}
     ebay.repondre("GET", "/buy/browse/v1/item_summary/search", corps=recherche)
@@ -373,6 +375,8 @@ def test_lien_de_240(conn, ebay):
 
     def recherche(_corps, params):
         debut, n = int(params["offset"]), int(params["limit"])
+        if debut % n:
+            return 400, {"errors": [{"errorId": 12023, "message": "offset must be a multiple of limit"}]}
         return 200, {"total": 400, "itemSummaries": [{"legacyItemId": str(226500000000 + i)}
                                                      for i in range(debut, min(400, debut + n))]}
     ebay.repondre("GET", "/buy/browse/v1/item_summary/search", corps=recherche)
@@ -380,6 +384,8 @@ def test_lien_de_240(conn, ebay):
     lien = "https://www.ebay.fr/sch/43304/i.html?_ssn=snowwolfsas&LH_ItemCondition=1000&_ipg=240"
     n1, _ = copie.numeros_depuis_liens(conn, [lien])
     assert len(n1) == 240 and len(set(n1)) == 240
+    n1b, _ = copie.numeros_depuis_liens(conn, [lien + "&_pgn=2"])
+    assert len(n1b) == 160 and n1b[0] == "226500000240"
     n2, _ = copie.numeros_depuis_liens(conn, [lien.replace("_ipg=240", "_ipg=120") + "&_pgn=3"])
     assert len(n2) == 120 and n2[0] == "226500000240" and not set(n1) & set(n2)
     n3, _ = copie.numeros_depuis_liens(conn, [lien.replace("_ipg=240", "_ipg=120") + "&_pgn=4"])
