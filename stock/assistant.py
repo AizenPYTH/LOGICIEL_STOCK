@@ -601,6 +601,43 @@ def analyse_concurrence(ctx: Contexte, marque: str = "", type_piece: str = "", a
     return r
 
 
+def corriger_annonces(ctx: Contexte, e: dict) -> dict:
+    from .ebay import corrections
+    if ctx.demo:
+        return {"ebay": "Version de démonstration : rien n'est envoyé à eBay."}
+    c = db.connecter(ctx.chemin_db)
+    try:
+        op = corrections.corriger(c, ctx.dossier_donnees, e.get("annonces") or [], ctx.operateur)
+    finally:
+        c.close()
+    return {"operation": op["id"], "reussies": sum(1 for x in op["annonces"] if x["ok"]),
+            "tableau": [{"item_id": x["item_id"], "avant": {k: (v if k != "description" else "(ancienne description)")
+                                                             for k, v in x["avant"].items()},
+                         "apres": {k: (v if k != "description" else "(nouvelle description)") for k, v in x["apres"].items()},
+                         "ok": x["ok"], "erreur": x["message"]} for x in op["annonces"]],
+            "annuler": f"Pour revenir en arrière : outil annuler_correction avec l'opération {op['id']} "
+                       "(ou page Annonces eBay → Corrections)."}
+
+
+def _resume_corriger(c, e):
+    from .ebay import corrections
+    return corrections.resume_demande(c, e.get("annonces") or [])
+
+
+def annuler_correction(ctx: Contexte, e: dict) -> dict:
+    from .ebay import corrections
+    c = db.connecter(ctx.chemin_db)
+    try:
+        return corrections.annuler(c, ctx.dossier_donnees, str(e.get("operation") or ""))
+    finally:
+        c.close()
+
+
+def _resume_annuler(c, e):
+    return (f"Remettre les annonces eBay comme avant la correction {e.get('operation')} "
+            "(anciens titres, prix, quantités, caractéristiques).")
+
+
 @dataclass
 class Outil:
     nom: str
@@ -679,6 +716,21 @@ OUTILS: dict[str, Outil] = {o.nom: o for o in [
                ["prix"]), changer_prix, _resume_prix),
     Outil("publier_annonces", "Prépare puis met en ligne sur eBay les annonces de ces produits. Demande un OK.",
           _obj({"produits": _LISTE_CODES}, ["produits"]), publier_annonces, _resume_publier),
+    Outil("corriger_annonces",
+          "Corrige des annonces eBay EN LIGNE du compte (n'importe lesquelles, même non reliées à un produit) : titre "
+          "(80 car. max), prix, quantité disponible (1 ou plus), caractéristiques (nom → valeur ou liste ; null pour en "
+          "retirer une ; les autres sont gardées), description de l'état, description complète (HTML). Ne termine ni ne "
+          "supprime rien. 50 annonces max par appel. Trouve d'abord les n° et les valeurs actuelles dans ebay_annonces "
+          "(lire_base). Ne mets que les champs à changer. Demande un OK ; l'état d'avant est sauvegardé.",
+          _obj({"annonces": {"type": "array", "items": {
+              "type": "object", "additionalProperties": False, "required": ["item_id"],
+              "properties": {"item_id": _S, "titre": _S, "prix": {"type": "number"}, "quantite": {"type": "integer"},
+                             "caracteristiques": {"type": "object", "additionalProperties": {
+                                 "anyOf": [_S, {"type": "array", "items": _S}, {"type": "null"}]}},
+                             "etat_description": _S, "description": _S}}}}, ["annonces"]),
+          corriger_annonces, _resume_corriger),
+    Outil("annuler_correction", "Annule une correction d'annonces faite avant (n° d'opération) : remet les anciennes valeurs. Demande un OK.",
+          _obj({"operation": _S}, ["operation"]), annuler_correction, _resume_annuler),
     Outil("appliquer_baisses", "Applique la baisse de prix automatique proposée (invendus) à ces produits. Demande un OK.",
           _obj({"produits": _LISTE_CODES}, ["produits"]), appliquer_baisses, _resume_baisses),
 ]}
@@ -723,7 +775,7 @@ l'utilisateur : appelle-les directement quand la demande est claire, le logiciel
 une information indispensable (fournisseur d'une palette, prix…), demande-la d'abord en une phrase.
 - Si l'utilisateur refuse une action, ne la relance pas.
 - Concurrence : outils concurrence / analyse_concurrence (annonces eBay publiques en ligne). Ne dis jamais combien un \
-concurrent a vendu le mois dernier : eBay ne le donne pas. Pour baisser un prix, propose changer_prix (OK requis).
+concurrent a vendu le mois dernier : eBay ne le donne pas. Pour changer un prix : changer_prix si l'annonce vient d'un produit du logiciel, sinon corriger_annonces (OK requis). Pour corriger des annonces eBay (titre, prix, quantité, caractéristiques, descriptions), utilise corriger_annonces : lis d'abord les n° et valeurs actuelles dans ebay_annonces, puis montre le tableau avant/après renvoyé, avec le n° d'opération pour annuler.
 - Ne répartis jamais un prix d'achat entre les pièces. Ne partage pas de photos entre produits différents.
 - Les dates sont en texte ISO (datetime('now') en SQL). Montants en euros.
 - Donne des liens vers les pages du logiciel en Markdown, par exemple [LOT-012](/lots/LOT-012), [P-00123](/pieces/P-00123), \

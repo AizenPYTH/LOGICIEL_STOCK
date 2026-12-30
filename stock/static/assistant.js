@@ -84,7 +84,9 @@
   }
 
   var NOMS = { lire_base: 'lecture du stock', rechercher: 'recherche', stock_qui_dort: 'stock qui dort',
-    bilan_du_jour: 'bilan du jour', pret_a_publier: 'prêt à publier', etat_publication: 'publication eBay' };
+    bilan_du_jour: 'bilan du jour', pret_a_publier: 'prêt à publier', etat_publication: 'publication eBay',
+    corriger_annonces: 'correction des annonces eBay', annuler_correction: 'annulation de la correction',
+    concurrence: 'concurrence', analyse_concurrence: 'analyse de la concurrence' };
 
   function afficher(d) {
     var avant = depense ? parseFloat(depense.textContent) : NaN;

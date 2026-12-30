@@ -13,6 +13,7 @@
   <a class="bouton secondaire" href="{{ url_for('stock.ebay_copier') }}">{{ icone('lien') }}Copier des annonces</a>
   <a class="bouton secondaire" href="{{ url_for('stock.ebay_concurrence') }}">{{ icone('recherche') }}Concurrence</a>
   <a class="bouton secondaire" href="{{ url_for('stock.ebay_sauvegarde') }}">{{ icone('sauvegarde') }}Sauvegarde des annonces</a>
+  <a class="bouton secondaire" href="{{ url_for('stock.ebay_corrections') }}">{{ icone('actualiser') }}Corrections</a>
   <a class="bouton {{ 'primaire' if comptes.brouillons else 'secondaire' }}" href="{{ url_for('stock.ebay_revue') }}">{{ icone('liste') }}Atelier d'annonces{% if comptes.brouillons %} ({{ comptes.brouillons }}){% endif %}</a>
 {% endcall %}
 

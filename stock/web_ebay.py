@@ -1169,6 +1169,23 @@ def ebay_copier_fichier(nom):
     return send_from_directory(copie.dossier_exports(_dossier_donnees()), nom, as_attachment=True)
 
 
+@bp.route("/ebay/corrections", methods=["GET", "POST"])
+def ebay_corrections():
+    """Corrections d'annonces faites par Wolfy : avant → après, et retour en arrière."""
+    from .ebay import corrections
+    if request.method == "POST":
+        try:
+            r = corrections.annuler(conn(), _dossier_donnees(), request.form.get("operation", ""))
+            flash(f"{r['remises']} annonce(s) remises comme avant."
+                  + (f" {len(r['erreurs'])} erreur(s) : " + " ; ".join(e['item_id'] + " " + e.get('message', '')
+                                                                    for e in r['erreurs']) if r['erreurs'] else ""),
+                  "ok" if not r["erreurs"] else "erreur")
+        except ErreurMetier as exc:
+            flash(str(exc), "erreur")
+        return redirect(url_for("stock.ebay_corrections"))
+    return render_template("ebay_corrections.html", operations=corrections.lister(_dossier_donnees()))
+
+
 @bp.route("/ebay/sauvegarde", methods=["GET", "POST"])
 def ebay_sauvegarde():
     """Sauvegarde complète des annonces eBay sur le PC (lecture seule chez eBay)."""

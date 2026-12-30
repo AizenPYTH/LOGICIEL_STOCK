@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete, vide with context %}
+{% block titre %}Corrections d'annonces eBay{% endblock %}
+{% block fil %}<span>Vente</span><span class="sep">/</span><a href="{{ url_for('stock.ebay_annonces') }}">Annonces eBay</a><span class="sep">/</span><strong>Corrections</strong>{% endblock %}
+{% block contenu %}
+{% call tete("Corrections d'annonces", "Les corrections faites par Wolfy sur vos annonces eBay (titre, prix, quantité, caractéristiques, descriptions). Chaque annonce est sauvegardée avant d'être changée : « Annuler » la remet exactement comme avant.", surtitre="Vente") %}{% endcall %}
+{% for op in operations %}
+<section class="carte">
+  <div class="carte-tete"><h2>Correction du {{ op.le }}</h2>
+    <span class="doux petit code">{{ op.id }}</span>
+    {% if op.annulee %}<span class="pastille">annulée le {{ op.annulee }}</span>
+    {% elif op.annonces|selectattr('ok')|list %}<form method="post" style="margin-left:auto"><input type="hidden" name="operation" value="{{ op.id }}"><button type="submit" class="secondaire petit" data-confirmer="Remettre ces annonces comme avant ?" data-confirmer-bouton="Annuler la correction">Annuler cette correction</button></form>{% endif %}
+  </div>
+  <div class="carte-corps"><div class="tableau-defile"><table class="tableau">
+    <thead><tr><th>Annonce</th><th>Avant</th><th>Après</th><th>Résultat</th></tr></thead>
+    <tbody>{% for a in op.annonces %}<tr>
+      <td><a class="code" href="https://www.ebay.fr/itm/{{ a.item_id }}" target="_blank" rel="noopener">{{ a.item_id }}</a>{% if a.titre %}<div class="sous">{{ a.titre[:60] }}</div>{% endif %}</td>
+      <td class="petit">{% for k, v in a.avant.items() %}<div><strong>{{ k }}</strong> : {{ ('(texte)' if k == 'description' else (v|tojson if v is mapping else v)) }}</div>{% endfor %}</td>
+      <td class="petit">{% for k, v in a.apres.items() %}<div><strong>{{ k }}</strong> : {{ ('(texte)' if k == 'description' else (v|tojson if v is mapping else v)) }}</div>{% endfor %}</td>
+      <td>{% if a.ok %}<span class="pastille ok">fait</span>{% else %}<span class="pastille attention">erreur</span><div class="sous">{{ a.message }}</div>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div></div>
+</section>
+{% else %}
+{{ vide("Aucune correction pour l'instant", "Demandez à Wolfy, par exemple : « corrige les titres des top cases A1502 : Air → Pro ».") }}
+{% endfor %}
+{% endblock %}
