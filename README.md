@@ -1045,6 +1045,32 @@ Cliquez sur une marque, puis affinez par appareil, pièce, qualité, grade, stoc
 nombre d'annonces qu'il donne. Tri : récentes, anciennes, prix, plus vendues, plus de stock, titre. La recherche
 accepte plusieurs mots dans n'importe quel ordre (« redmi 10 ecran »).
 
+## Sauvegarde de toutes vos annonces eBay (sur le PC)
+
+**Annonces eBay → « Sauvegarde des annonces »** (sur le PC du logiciel seulement).
+
+Si eBay retire vos annonces (contrôle du compte, coordonnées…), leurs photos hébergées chez eBay peuvent disparaître
+avec elles. Cette page garde **tout** sur le PC, pour chaque annonce en ligne : titre, SKU (libellé personnalisé), prix,
+quantité, catégorie, état, caractéristiques, description complète, conditions de vente, lieu, la réponse eBay complète
+et **toutes les photos en grand**. Rien n'est modifié sur eBay : le logiciel ne fait que lire.
+
+- **Sauvegarder mes annonces maintenant** : la première fois, comptez 1 à 2 heures pour 3 000 annonces (en tâche de
+  fond, vous pouvez travailler). Ensuite seules les annonces **nouvelles, modifiées, incomplètes** ou vieilles d'un mois
+  sont relues : c'est rapide. « Arrêter » garde ce qui est fait ; la sauvegarde suivante reprend où elle s'était arrêtée.
+- **Automatique** : chaque semaine (dimanche 21 h par défaut, réglable). Si le logiciel était fermé, elle se fait à sa
+  réouverture. eBay limite les lectures par jour : si la limite est atteinte, la suite se fait le lendemain, toute seule.
+- **Annonces plus en ligne** : jamais effacées de la sauvegarde ; elles sont marquées « plus en ligne depuis le … »
+  (filtre « Plus en ligne »).
+- **Copie de sécurité** : indiquez un dossier OneDrive, Google Drive ou un disque externe : après chaque sauvegarde,
+  les fichiers nouveaux y sont copiés. Fortement conseillé (si le PC tombe en panne).
+- **Tout mettre dans un fichier (zip)** : inventaire Excel, fichiers d'import eBay France (dossier `republier/`, avec
+  vos conditions de vente) et toutes les photos. **Liste Excel** : juste l'inventaire. **Ouvrir le dossier** : le dossier
+  `archive_ebay` des données du logiciel.
+- **Remettre en ligne** : cochez des annonces puis « Remettre en ligne » : elles arrivent dans « Copier des annonces »
+  avec les **photos envoyées depuis le PC** (même si eBay les a supprimées). Rien n'est publié avant « Publier » ;
+  celles déjà en ligne sont décochées.
+- Cliquez sur un titre pour voir l'annonce sauvegardée : photos, caractéristiques, conditions de vente, description.
+
 ## Concurrence : qui vend moins cher, qui vend le plus
 
 **Annonces eBay → « Concurrence »**, ou le bouton **« Comparer »** sur chaque annonce de « Tout le compte eBay ».

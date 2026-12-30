@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete with context %}
+{% block titre %}{{ a.titre }}{% endblock %}
+{% block fil %}<span>Vente</span><span class="sep">/</span><a href="{{ url_for('stock.ebay_sauvegarde') }}">Sauvegarde des annonces</a><span class="sep">/</span><strong class="code">{{ a.item_id }}</strong>{% endblock %}
+{% block contenu %}
+{% call tete(a.titre, "Copie sauvegardée le " ~ (a.sauvegarde_le or '—') ~ ". " ~ ("En ligne sur eBay." if e.en_ligne is not sameas false else "Plus en ligne sur eBay depuis le " ~ (e.retiree_le or '—') ~ "."), surtitre="Annonce " ~ a.item_id) %}
+  {% if e.en_ligne is not sameas false %}<a class="bouton secondaire" href="https://www.ebay.fr/itm/{{ a.item_id }}" target="_blank" rel="noopener">{{ icone('externe') }}Voir sur eBay</a>{% endif %}
+{% endcall %}
+
+<section class="carte">
+  <div class="carte-tete"><h2>{{ icone('photo') }}Photos ({{ a.photos_locales|length }} sur le PC{% if a.photos|length > a.photos_locales|length %}, {{ a.photos|length }} chez eBay{% endif %})</h2></div>
+  <div class="carte-corps" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px">
+    {% for p in a.photos_locales %}<a href="{{ url_for('stock.ebay_sauvegarde_photo', item_id=a.item_id, nom=p) }}" target="_blank"><img src="{{ url_for('stock.ebay_sauvegarde_photo', item_id=a.item_id, nom=p) }}" alt="Photo {{ loop.index }}" loading="lazy" style="width:100%;aspect-ratio:1;object-fit:contain;background:var(--fond-doux, #f4f4f5);border-radius:8px"></a>{% else %}<p class="doux">Aucune photo sur le PC.</p>{% endfor %}
+  </div>
+</section>
+
+<section class="carte">
+  <div class="carte-tete"><h2>Informations</h2></div>
+  <div class="carte-corps">
+    <table class="tableau">
+      <tr><th>SKU (libellé personnalisé)</th><td class="code">{{ a.sku or '—' }}</td></tr>
+      <tr><th>Prix</th><td>{{ a.prix }} {{ a.devise or 'EUR' }}</td></tr>
+      <tr><th>Quantité disponible</th><td>{{ a.quantite }}{% if a.vendus %} ({{ a.vendus }} vendu(s)){% endif %}</td></tr>
+      <tr><th>Catégorie</th><td>{{ a.categorie_nom }} <span class="code doux">{{ a.categorie_id }}</span></td></tr>
+      <tr><th>État</th><td>{{ a.etat_nom }}{% if a.etat_description %}<div class="sous">{{ a.etat_description }}</div>{% endif %}</td></tr>
+      {% if a.ean %}<tr><th>EAN</th><td class="code">{{ a.ean }}</td></tr>{% endif %}
+      {% for nom, valeurs in (a.aspects or {}).items() %}<tr><th>{{ nom }}</th><td>{{ valeurs|join(', ') }}</td></tr>{% endfor %}
+      {% if a.politiques %}<tr><th>Conditions de vente</th><td>Livraison « {{ a.politiques.livraison or '—' }} » · Retour « {{ a.politiques.retour or '—' }} » · Paiement « {{ a.politiques.paiement or '—' }} »</td></tr>{% endif %}
+      {% if a.lieu %}<tr><th>Lieu</th><td>{{ a.lieu.code_postal }} {{ a.lieu.ville }}</td></tr>{% endif %}
+      <tr><th>Mise en ligne</th><td>{{ (a.mise_en_ligne_le or '')[:10] or '—' }}</td></tr>
+      {% if a.variantes %}<tr><th>Variantes</th><td>Oui (gardées dans annonce.xml)</td></tr>{% endif %}
+    </table>
+  </div>
+</section>
+
+<section class="carte">
+  <div class="carte-tete"><h2>Description</h2><a class="bouton discret petit" href="{{ url_for('stock.ebay_sauvegarde_description', item_id=a.item_id) }}" target="_blank">Ouvrir seule</a></div>
+  <div class="carte-corps">
+    <iframe src="{{ url_for('stock.ebay_sauvegarde_description', item_id=a.item_id) }}" sandbox="" title="Description" style="width:100%;height:520px;border:1px solid var(--bord, #e4e4e7);border-radius:8px;background:#fff"></iframe>
+  </div>
+</section>
+{% endblock %}

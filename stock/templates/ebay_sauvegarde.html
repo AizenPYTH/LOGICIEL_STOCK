@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% from "macros.html" import tete, vide with context %}
+{% block titre %}Sauvegarde des annonces eBay{% endblock %}
+{% block fil %}<span>Vente</span><span class="sep">/</span><a href="{{ url_for('stock.ebay_annonces') }}">Annonces eBay</a><span class="sep">/</span><strong>Sauvegarde</strong>{% endblock %}
+{% block contenu %}
+{% set e = s.etat %}
+{% call tete("Sauvegarde des annonces eBay", "Toutes vos annonces gardées sur ce PC : titre, SKU, prix, catégorie, état, caractéristiques, description, conditions de vente et toutes les photos en grand. Si eBay retire vos annonces, vous avez tout. Lecture seule : rien n'est modifié sur eBay.", surtitre="Vente") %}{% endcall %}
+
+{% if not connecte %}<div class="encart attention">{{ icone('alerte') }}<div>Connectez votre compte eBay (Paramètres → eBay) pour sauvegarder vos annonces.{% if s.total %} La sauvegarde déjà faite reste consultable ci-dessous.{% endif %}</div></div>{% endif %}
+
+<section class="carte">
+  <div class="carte-corps" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px">
+    <div><div class="doux petit">Annonces sauvegardées</div><strong style="font-size:1.5em">{{ s.total }}</strong></div>
+    <div><div class="doux petit">Encore en ligne</div><strong style="font-size:1.5em">{{ s.en_ligne }}</strong></div>
+    <div><div class="doux petit">Plus en ligne (gardées)</div><strong style="font-size:1.5em">{{ s.retirees }}</strong></div>
+    <div><div class="doux petit">Photos sur le PC</div><strong style="font-size:1.5em">{{ s.photos }}</strong>{% if s.photos_attendues > s.photos %}<div class="sous">sur {{ s.photos_attendues }}</div>{% endif %}</div>
+    <div><div class="doux petit">Place utilisée</div><strong style="font-size:1.5em">{{ '%.1f Go'|format(s.taille_mo / 1000) if s.taille_mo >= 1000 else s.taille_mo ~ ' Mo' }}</strong></div>
+    <div><div class="doux petit">Dernière sauvegarde complète</div><strong>{{ e.derniere_complete or 'jamais' }}</strong>{% if s.prochaine %}<div class="sous">prochaine : {{ s.prochaine }}</div>{% endif %}</div>
+  </div>
+</section>
+
+{% if s.actif and e.etat in ('liste', 'lecture', 'export') %}
+<section class="carte" data-rafraichir="3">
+  <div class="carte-corps">
+    <h2>{{ {'liste': 'Liste de vos annonces chez eBay…', 'lecture': 'Sauvegarde des annonces et des photos…', 'export': 'Création du fichier…'}[e.etat] }}</h2>
+    <p><strong>{{ e.progres.faits }}</strong> / {{ e.progres.total or '…' }}{% if e.progres.en_cours %} — {{ e.progres.en_cours }}{% endif %}</p>
+    <progress max="{{ e.progres.total or 1 }}" value="{{ e.progres.faits }}" style="width:100%"></progress>
+    <p class="doux petit">Le travail continue si vous changez de page. La première fois, comptez 1 à 2 heures pour 3 000 annonces ; ensuite seules les annonces nouvelles ou modifiées sont relues.</p>
+    <form method="post" style="margin-top:8px"><input type="hidden" name="action" value="arreter"><button type="submit" class="secondaire">Arrêter (ce qui est fait est gardé)</button></form>
+  </div>
+</section>
+{% else %}
+<section class="carte">
+  <div class="carte-corps pile">
+    {% for m in e.messages %}<div class="encart {{ 'attention' if e.etat in ('erreur', 'interrompu') and loop.first else 'info' }}">{{ icone('info') }}<div>{{ m }}</div></div>{% endfor %}
+    {% if e.etat == 'interrompu' %}<div class="encart attention">{{ icone('alerte') }}<div>La dernière sauvegarde a été coupée (logiciel fermé ?). Relancez-la : elle reprend où elle s'était arrêtée.</div></div>{% endif %}
+    {% if e.export %}<div class="encart ok">{{ icone('valider') }}<div>Fichier prêt : <a href="{{ url_for('stock.ebay_sauvegarde_fichier', nom=e.export) }}"><strong>{{ e.export }}</strong></a> — gardez-le sur un disque externe ou un cloud.</div></div>{% endif %}
+    <div class="actions" style="flex-wrap:wrap">
+      <form method="post"><input type="hidden" name="action" value="lancer"><button type="submit" class="primaire grand" {{ 'disabled' if not connecte }}>{{ icone('sauvegarde') }}Sauvegarder mes annonces maintenant</button></form>
+      <form method="post"><input type="hidden" name="action" value="exporter"><button type="submit" class="secondaire" {{ 'disabled' if not s.total }}>{{ icone('telecharger') }}Tout mettre dans un fichier (zip)</button></form>
+      <a class="bouton secondaire" href="{{ url_for('stock.ebay_sauvegarde_inventaire') }}">{{ icone('telecharger') }}Liste Excel</a>
+      <form method="post"><input type="hidden" name="action" value="ouvrir"><button type="submit" class="secondaire">Ouvrir le dossier</button></form>
+      <form method="post"><input type="hidden" name="action" value="complet"><button type="submit" class="discret petit" {{ 'disabled' if not connecte or not s.total }} title="Relit toutes les annonces, même celles déjà à jour">Tout relire</button></form>
+    </div>
+    <p class="doux petit">Dossier : <span class="code">{{ s.dossier }}</span>. Il fait aussi partie de ce qu'il faut copier si vous changez de PC.</p>
+  </div>
+</section>
+{% endif %}
+
+<details class="carte">
+  <summary class="carte-tete"><h2>Sauvegarde automatique et copie de sécurité</h2></summary>
+  <div class="carte-corps">
+    <form method="post" class="pile">
+      <input type="hidden" name="action" value="reglages">
+      <label class="en-ligne" style="gap:8px"><input type="checkbox" name="auto" value="1" {{ 'checked' if s.reglages.auto }}> Sauvegarder automatiquement chaque semaine, le
+        <select name="jour">{% for j in s.jours %}<option value="{{ loop.index0 }}" {{ 'selected' if s.reglages.jour == loop.index0 }}>{{ j }}</option>{% endfor %}</select> à
+        <select name="heure">{% for h in range(24) %}<option value="{{ h }}" {{ 'selected' if s.reglages.heure == h }}>{{ h }} h</option>{% endfor %}</select></label>
+      <p class="doux petit">Le logiciel doit être ouvert. S'il était fermé à l'heure prévue, la sauvegarde se fait dès qu'il est rouvert. Si eBay limite les lectures du jour, la suite se fait le lendemain, toute seule.</p>
+      <label for="copie_dossier">Copier aussi la sauvegarde dans ce dossier (OneDrive, Google Drive, disque externe…)</label>
+      <input id="copie_dossier" type="text" name="copie_dossier" value="{{ s.reglages.copie_dossier }}" placeholder="ex. C:\Users\…\OneDrive  ou  E:\" class="code">
+      <p class="doux petit">Après chaque sauvegarde, seuls les fichiers nouveaux ou modifiés y sont copiés. Fortement conseillé : si le PC tombe en panne, la sauvegarde est ailleurs.</p>
+      <div><button type="submit" class="secondaire">Enregistrer</button></div>
+    </form>
+  </div>
+</details>
+
+{% if s.total %}
+<section class="carte">
+  <div class="carte-tete"><h2>{{ icone('recherche') }}Annonces sauvegardées</h2><span class="doux petit">{{ s.nb_lignes }} annonce(s){% if s.nb_lignes > s.lignes|length %} — {{ s.lignes|length }} affichées, précisez la recherche{% endif %}</span></div>
+  <div class="carte-corps pile">
+    <form method="get" class="en-ligne" style="gap:8px;flex-wrap:wrap">
+      <input type="search" name="q" value="{{ q }}" placeholder="Titre, SKU ou n° d'annonce" style="flex:1;min-width:240px">
+      <select name="filtre"><option value="">Toutes</option><option value="retirees" {{ 'selected' if filtre == 'retirees' }}>Plus en ligne</option><option value="incompletes" {{ 'selected' if filtre == 'incompletes' }}>Incomplètes (photos manquantes)</option></select>
+      <button type="submit" class="secondaire">{{ icone('recherche') }}Chercher</button>
+    </form>
+    <form method="post" id="remettre">
+      <input type="hidden" name="action" value="remettre">
+      <div class="tableau-defile"><table class="tableau">
+        <thead><tr><th><input type="checkbox" onclick="document.querySelectorAll('#remettre input[name=numeros]').forEach(c => c.checked = this.checked)" title="Tout cocher"></th><th></th><th>Titre</th><th>SKU</th><th>Prix</th><th>Qté</th><th>Photos</th><th>Statut</th></tr></thead>
+        <tbody>
+        {% for l in s.lignes %}
+          <tr>
+            <td><input type="checkbox" name="numeros" value="{{ l.item_id }}"></td>
+            <td>{% if l.miniature %}<img src="{{ url_for('stock.ebay_sauvegarde_photo', item_id=l.item_id, nom=l.miniature) }}" alt="" loading="lazy" style="width:48px;height:48px;object-fit:cover;border-radius:6px">{% endif %}</td>
+            <td><a href="{{ url_for('stock.ebay_sauvegarde_annonce', item_id=l.item_id) }}">{{ l.titre or l.item_id }}</a><div class="sous code">{{ l.item_id }}{% if l.categorie %} · {{ l.categorie }}{% endif %}</div></td>
+            <td class="code">{{ l.sku or '—' }}</td>
+            <td>{{ (l.prix ~ ' €') if l.prix else '—' }}</td>
+            <td>{{ l.quantite or '—' }}</td>
+            <td>{% if not l.lu_le %}<span class="pastille attention">à lire</span>{% elif l.photos_ok < l.photos %}<span class="pastille attention">{{ l.photos_ok }} / {{ l.photos }}</span>{% else %}{{ l.photos_ok }}{% endif %}</td>
+            <td>{% if l.en_ligne is sameas false %}<span class="pastille attention">plus en ligne depuis {{ l.retiree_le[:10] }}</span>{% else %}<span class="pastille ok">en ligne</span>{% endif %}{% if l.erreur %}<div class="sous">{{ l.erreur[:80] }}</div>{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      <div class="actions" style="margin-top:10px"><button type="submit" class="secondaire">{{ icone('lien') }}Remettre en ligne les annonces cochées</button>
+        <span class="doux petit">Prépare les annonces dans « Copier des annonces » (photos envoyées depuis le PC) : rien n'est publié avant que vous cliquiez « Publier ». Celles déjà en ligne sont décochées.</span></div>
+    </form>
+  </div>
+</section>
+{% else %}
+{{ vide("Aucune annonce sauvegardée pour l'instant", "Cliquez « Sauvegarder mes annonces maintenant ».") }}
+{% endif %}
+{% endblock %}

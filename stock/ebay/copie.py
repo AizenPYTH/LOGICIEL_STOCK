@@ -474,7 +474,14 @@ def recopier_photos(env: str, jeton: str, urls: list[str]) -> tuple[list[str], i
     resultat, echecs = [], 0
     for url in urls[:MAX_PHOTOS]:
         try:
-            statut, brut = client.envoyer("GET", url, {"User-Agent": AGENT, "Accept": "image/*"}, delai=45.0)
+            if url.startswith("file:"):            # photo gardée sur le PC (sauvegarde des annonces)
+                from urllib.request import url2pathname
+                try:
+                    statut, brut = 200, Path(url2pathname(urllib.parse.urlparse(url).path)).read_bytes()
+                except OSError as exc:
+                    raise ErreurEbay(f"photo introuvable sur le PC ({exc})") from exc
+            else:
+                statut, brut = client.envoyer("GET", url, {"User-Agent": AGENT, "Accept": "image/*"}, delai=45.0)
             type_contenu = _type_image(brut) if statut < 400 else None
             if not type_contenu:
                 raise ErreurEbay(f"photo illisible ({statut})")

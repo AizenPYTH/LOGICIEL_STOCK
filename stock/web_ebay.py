@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import re
+from datetime import datetime
 from pathlib import Path
 
 from flask import Response, abort, current_app, flash, jsonify, redirect, render_template, request, send_from_directory, url_for
@@ -1165,6 +1167,105 @@ def ebay_copier_fichier(nom):
     if not re.fullmatch(r"snowolf-annonces-[0-9-]+\.zip", nom):
         abort(404)
     return send_from_directory(copie.dossier_exports(_dossier_donnees()), nom, as_attachment=True)
+
+
+@bp.route("/ebay/sauvegarde", methods=["GET", "POST"])
+def ebay_sauvegarde():
+    """Sauvegarde complète des annonces eBay sur le PC (lecture seule chez eBay)."""
+    from .ebay import archive
+    donnees = _dossier_donnees()
+    if request.method == "POST":
+        action = request.form.get("action", "")
+        r = archive.racine(donnees)
+        if action in ("lancer", "complet"):
+            if not compte.connecte(compte.reglages(conn())):
+                flash("Connectez d'abord votre compte eBay (Paramètres → eBay).", "erreur")
+            elif not archive.lancer(current_app.config["CHEMIN_DB"], donnees, complet=action == "complet"):
+                flash("Une sauvegarde est déjà en cours.", "erreur")
+        elif action == "exporter":
+            if not archive.lire_index(r):
+                flash("Rien à mettre dans le fichier : faites d'abord une sauvegarde.", "erreur")
+            elif not archive.lancer_export(donnees):
+                flash("Un travail est déjà en cours : attendez qu'il se termine.", "erreur")
+        elif action == "arreter":
+            archive.arreter()
+        elif action == "reglages":
+            archive.enregistrer_reglages(r, request.form)
+            flash("Réglages enregistrés.", "ok")
+        elif action == "ouvrir":
+            try:
+                os.startfile(str(r))  # noqa: S606 - dossier de la sauvegarde, sur ce PC
+            except (AttributeError, OSError):
+                flash(f"Dossier de la sauvegarde : {r}", "info")
+        elif action == "remettre":
+            from .ebay import copie
+            numeros = [n for n in request.form.getlist("numeros") if n.isdigit()]
+            if copie.en_cours():
+                flash("La copie d'annonces est occupée : attendez qu'elle se termine.", "erreur")
+            elif not numeros:
+                flash("Cochez les annonces à remettre en ligne.", "erreur")
+            else:
+                n = archive.preparer_remise_en_ligne(conn(), donnees, numeros)
+                flash(f"{n} annonce(s) prêtes dans « Copier des annonces » : vérifiez, puis « Vérifier » et « Publier ».",
+                      "ok")
+                return redirect(url_for("stock.ebay_copier"))
+        return redirect(url_for("stock.ebay_sauvegarde", q=request.args.get("q", ""), filtre=request.args.get("filtre", "")))
+    q, filtre = request.args.get("q", "").strip(), request.args.get("filtre", "")
+    return render_template("ebay_sauvegarde.html", s=archive.resume(donnees, q, filtre), q=q, filtre=filtre,
+                           connecte=compte.connecte(compte.reglages(conn())))
+
+
+@bp.route("/ebay/sauvegarde/annonce/<item_id>")
+def ebay_sauvegarde_annonce(item_id):
+    from .ebay import archive
+    a = archive.lire_annonce(archive.racine(_dossier_donnees()), item_id)
+    if a is None:
+        abort(404)
+    entree = archive.lire_index(archive.racine(_dossier_donnees())).get(item_id, {})
+    return render_template("ebay_sauvegarde_annonce.html", a=a, e=entree)
+
+
+@bp.route("/ebay/sauvegarde/photo/<item_id>/<nom>")
+def ebay_sauvegarde_photo(item_id, nom):
+    from .ebay import archive
+    if not re.fullmatch(r"\d{2}\.(jpg|png|webp|gif)", nom):
+        abort(404)
+    try:
+        d = archive.dossier_annonce(archive.racine(_dossier_donnees()), item_id) / "photos"
+    except ValueError:
+        abort(404)
+    return send_from_directory(d, nom, max_age=86400)
+
+
+@bp.route("/ebay/sauvegarde/description/<item_id>")
+def ebay_sauvegarde_description(item_id):
+    from .ebay import archive
+    try:
+        d = archive.dossier_annonce(archive.racine(_dossier_donnees()), item_id)
+    except ValueError:
+        abort(404)
+    if not (d / "description.html").is_file():
+        abort(404)
+    rep = send_from_directory(d, "description.html")
+    rep.headers["Content-Security-Policy"] = "default-src 'none'; img-src * data:; style-src 'unsafe-inline'"
+    return rep
+
+
+@bp.route("/ebay/sauvegarde/fichier/<nom>")
+def ebay_sauvegarde_fichier(nom):
+    from .ebay import archive
+    chemin = archive.chemin_export(_dossier_donnees(), nom)
+    if chemin is None:
+        abort(404)
+    return send_from_directory(chemin.parent, chemin.name, as_attachment=True)
+
+
+@bp.route("/ebay/sauvegarde/inventaire.csv")
+def ebay_sauvegarde_inventaire():
+    from .ebay import archive
+    return Response(archive.inventaire_csv(archive.racine(_dossier_donnees())).encode("utf-8"),
+                    mimetype="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f"attachment; filename=annonces-ebay-{datetime.now():%Y%m%d}.csv"})
 
 
 @bp.route("/ebay/concurrence")

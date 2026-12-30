@@ -49,7 +49,7 @@ def conn() -> sqlite3.Connection:
 
 # Pages sensibles ouvertes seulement depuis le PC lui-même (pas depuis un autre appareil du réseau).
 CHEMINS_PC_SEUL = ("/parametres/ebay", "/ebay/connexion", "/ebay/code", "/ebay/reprendre", "/ebay/deconnexion",
-                   "/sauvegarde", "/parametres/sauvegardes",
+                   "/sauvegarde", "/parametres/sauvegardes", "/ebay/sauvegarde",
                    "/mise-a-jour")
 CHEMINS_TELEPHONE = {"/scan", "/api/statut", "/api/scan", "/api/bac/deplacer", "/api/imprimer", "/api/piece/action",
                      "/studio", "/api/studio/identifier", "/api/studio/declencheur"}

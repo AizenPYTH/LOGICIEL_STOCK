@@ -160,6 +160,8 @@ def demarrer_services(chemin_db, demo: bool = False) -> threading.Thread | None:
         finally:
             conn.close()
         synchro.demarrer(chemin_db)
+        from .ebay import archive
+        archive.demarrer(chemin_db, Path(chemin_db).parent)
 
     t = threading.Thread(target=lancer, daemon=True, name="demarrage-ebay")
     t.start()
