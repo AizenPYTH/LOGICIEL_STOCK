@@ -43,7 +43,7 @@
     <button type="submit" class="bouton" id="ia-envoyer" {{ 'disabled' if not reg.cle_presente }}>{{ icone('envoyer') }}Envoyer</button>
   </form>
   <div class="ia-dictee doux petit" id="ia-dictee" hidden></div>
-  <div class="ia-pied doux petit">Dépense estimée aujourd'hui : <span id="ia-depense">{{ '%.2f'|format(reg.depense) }}</span> $ / limite {{ '%g'|format(reg.budget) }} $</div>
+  <div class="ia-pied doux petit">Dépense estimée aujourd'hui : <span id="ia-depense">{{ '%.2f'|format(reg.depense) }}</span> $</div>
 </section>
 
 <details class="carte" id="ia-reglages" style="margin-top:14px">
