@@ -258,7 +258,7 @@ def deconnecter(conn) -> None:
 def jeton_utilisateur(conn) -> str:
     """Jeton d'accès valide ; rafraîchi (et enregistré) s'il expire dans moins de 30 s."""
     r = reglages(conn)
-    if r["ebay_jeton_acces"] and float(r["ebay_jeton_expire"] or 0) > time.time() + 30:
+    if r["ebay_jeton_acces"] and float(r["ebay_jeton_expire"] or 0) > time.time() + 300:
         return r["ebay_jeton_acces"]
     if not connecte(r):
         raise ErreurEbay("Compte eBay non connecté : Paramètres → eBay → « Connecter mon compte eBay ».")
@@ -268,6 +268,17 @@ def jeton_utilisateur(conn) -> str:
     _enregistrer_jetons(conn, donnees, garder_refresh=r["ebay_jeton_refresh"])
     conn.commit()
     return donnees["access_token"]
+
+
+def oublier_jeton_acces(conn) -> None:
+    """eBay dit que le jeton est expiré (horloge du PC décalée, autre poste…) : le prochain appel le renouvelle."""
+    conn.execute("UPDATE parametres SET valeur = '0' WHERE cle = 'ebay_jeton_expire'")
+    conn.commit()
+
+
+def est_jeton_expire(exc) -> bool:
+    texte = str(exc)
+    return "21917053" in texte or "IAF" in texte and "expir" in texte.lower() or "Invalid access token" in texte
 
 
 def jeton_application(conn) -> str:

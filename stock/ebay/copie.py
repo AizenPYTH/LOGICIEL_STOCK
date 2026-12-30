@@ -400,6 +400,16 @@ def politiques_disponibles(conn, destination: str) -> dict:
 
 
 def lire_annonce(conn, numero: str, jeton: str | None = None) -> dict:
+    try:
+        return _lire_annonce(conn, numero, jeton)
+    except ErreurEbay as exc:
+        if not compte.est_jeton_expire(exc):
+            raise
+        compte.oublier_jeton_acces(conn)          # jeton expiré : on le renouvelle et on réessaie une fois
+        return _lire_annonce(conn, numero, None)
+
+
+def _lire_annonce(conn, numero: str, jeton: str | None = None) -> dict:
     r = compte.reglages(conn)
     racine = _appel(r["ebay_environnement"], jeton or _jeton_lecture(conn), "GetItem",
                     f"<ItemID>{_x(numero)}</ItemID><DetailLevel>ReturnAll</DetailLevel>"
@@ -542,7 +552,6 @@ def _lire(chemin_db, dossier: Path, lot: dict) -> None:
         moi = "" if fichier else (r.get("ebay_dest_utilisateur" if autre else "ebay_utilisateur") or "").lower()
         titres = set() if autre or fichier else {x[0].strip().lower() for x in
                                       conn.execute("SELECT titre FROM ebay_annonces WHERE statut = 'en_ligne'")}
-        jeton = _jeton_lecture(conn)
         deja = historique(dossier)
         for n in numeros:
             if _travail["arret"]:
@@ -550,7 +559,7 @@ def _lire(chemin_db, dossier: Path, lot: dict) -> None:
                 break
             lot["progres"]["en_cours"] = n
             try:
-                a = lire_annonce(conn, n, jeton)
+                a = lire_annonce(conn, n)
             except ErreurEbay as exc:
                 a = {"item_id": n, "titre": f"Annonce {n}", "erreur": str(exc), "photos": [], "aspects": {}}
             a["choisie"] = True

@@ -390,3 +390,29 @@ def test_lien_de_240(conn, ebay):
     assert len(n2) == 120 and n2[0] == "226500000240" and not set(n1) & set(n2)
     n3, _ = copie.numeros_depuis_liens(conn, [lien.replace("_ipg=240", "_ipg=120") + "&_pgn=4"])
     assert len(n3) == 40 and len(set(n1 + n2 + n3)) == 400
+
+
+def test_jeton_expire_renouvele(client, app, conn, ebay):
+    """eBay répond « jeton IAF expiré » (21917053) : le logiciel renouvelle le jeton et continue."""
+    configurer(conn, connecte=True)
+    envoyes = []
+    trading_simule(ebay, envoyes)
+    refus = {"n": 0}
+    normal = ebay.reponses[("POST", "/ws/api.dll")] if hasattr(ebay, "reponses") and ("POST", "/ws/api.dll") in getattr(ebay, "reponses", {}) else None  # noqa: F841
+
+    def repondre(corps, params):
+        texte = corps.decode()
+        if "GetItemRequest" in texte and refus["n"] == 0:
+            refus["n"] += 1
+            return 200, ("<?xml version='1.0'?><GetItemResponse xmlns='urn:ebay:apis:eBLBaseComponents'><Ack>Failure</Ack>"
+                         "<Errors><ShortMessage>Le jeton IAF indiqué est expiré.</ShortMessage>"
+                         "<LongMessage>Le jeton IAF indiqué est expiré.</LongMessage><ErrorCode>21917053</ErrorCode>"
+                         "<SeverityCode>Error</SeverityCode></Errors></GetItemResponse>").encode()
+        n = texte.split("<ItemID>")[1].split("<")[0]
+        return 200, ITEM.format(n=n, titre=f"Ecran Redmi n{n}").encode()
+    ebay.repondre("POST", "/ws/api.dll", corps=repondre)
+    ebay.repondre("POST", "/identity/v1/oauth2/token", corps={"access_token": "NEUF", "expires_in": 7200})
+    client.post("/ebay/copier", data={"action": "lire", "liens": "226500000007\n226500000008", "destination": "fichier"})
+    copie.attendre()
+    lot = copie.lire_lot(app.config["DOSSIER_DONNEES"])
+    assert refus["n"] == 1 and len(lot["annonces"]) == 2 and not any(a.get("erreur") for a in lot["annonces"])
