@@ -114,7 +114,7 @@ Un même objet ne doit pas être en vente sur deux comptes en même temps.
 """
 
 
-def construire_zip(lot: dict, reglages: dict, telecharger=None) -> tuple[bytes, int]:
+def construire_zip(lot: dict, reglages: dict, telecharger=None, progres=None) -> tuple[bytes, int]:
     """Renvoie (contenu du zip, nombre d'annonces). `telecharger(url) -> bytes` pour joindre les photos."""
     choisies = [a for a in lot.get("annonces") or [] if a.get("choisie") and not a.get("erreur")]
     par_categorie: dict[str, list[dict]] = {}
@@ -127,8 +127,13 @@ def construire_zip(lot: dict, reglages: dict, telecharger=None) -> tuple[bytes, 
             nom = _nom_fichier(annonces[0].get("categorie_nom") or "")
             z.writestr(f"annonces-{cat}-{nom}.csv", csv_categorie(annonces, reglages).encode("utf-8"))
         if telecharger:
+            total = sum(len((a.get("photos") or [])[:MAX_PHOTOS]) for a in choisies)
+            faites = 0
             for a in choisies:
                 for i, url in enumerate((a.get("photos") or [])[:MAX_PHOTOS], 1):
+                    faites += 1
+                    if progres and (faites % 5 == 0 or faites == total):
+                        progres(faites, total)
                     try:
                         z.writestr(f"photos/{a['item_id']}/{i:02d}.jpg", telecharger(url),
                                    compress_type=zipfile.ZIP_STORED)

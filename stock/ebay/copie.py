@@ -671,8 +671,11 @@ def _exporter(dossier: Path, lot: dict) -> None:
         reglages = lot.get("export") or {}
         lot["progres"] = {"faits": 0, "total": 0, "en_cours": "préparation du fichier"}
         ecrire_lot(dossier, lot)
+        def avancer(faits, total):
+            lot["progres"] = {"faits": faits, "total": total, "en_cours": f"photo {faits} / {total}"}
+            ecrire_lot(dossier, lot)
         contenu, nombre = export_fichier.construire_zip(
-            lot, reglages, export_fichier.telecharger_photo if reglages.get("photos") else None)
+            lot, reglages, export_fichier.telecharger_photo if reglages.get("photos") else None, avancer)
         nom = f"snowolf-annonces-{datetime.now().strftime('%Y%m%d-%H%M%S')}.zip"
         sortie = _chemin(dossier).parent / "exports"
         sortie.mkdir(parents=True, exist_ok=True)
